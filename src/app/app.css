@@ -1,0 +1,49 @@
+/* 应用壳基础样式（E1S1/E2S1）：只引用 token，三平台 WebView 抹平从 E2S2 起补。 */
+
+:root {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg-base);
+  color: var(--color-text-primary);
+}
+
+.app-bootstrap {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  background: var(--color-bg-base);
+  color: var(--color-text-primary);
+}
+
+.app-bootstrap h1 {
+  font-size: var(--font-size-2xl);
+  margin: 0;
+}
+
+.app-bootstrap p {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.app-bootstrap-hint {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-tertiary);
+}
+
+.app-bootstrap-hint a {
+  color: var(--color-accent-fg);
+}
+
+.app-bootstrap-hint a:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-sm);
+}

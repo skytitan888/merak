@@ -11,8 +11,8 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
-    host: host ?? false,
-    hmr: host ? { protocol: 'ws', host, port: 1421 } : undefined,
+    // exactOptionalPropertyTypes 下不能给可选属性显式传 undefined，用条件展开保持属性缺席。
+    ...(host ? { host, hmr: { protocol: 'ws' as const, host, port: 1421 } } : {}),
     watch: {
       // Rust 侧变更由 cargo/tauri 监听，Vite 忽略避免双触发热更新。
       ignored: ['**/src-tauri/**'],
