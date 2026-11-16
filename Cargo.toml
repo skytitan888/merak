@@ -1,0 +1,16 @@
+# Merak 根 Cargo workspace（E1S1）。
+# 前端（package.json/pnpm）与 Rust workspace 并存于此单仓；Tauri 2.x 约定 Rust crate 位于 src-tauri/。
+[workspace]
+resolver = "2"
+members = ["src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.85"
+
+# 共享依赖/lint 配置在后续 Story 引入（E1S3 加 workspace lints，E1S2 加 tauri 依赖）。
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"

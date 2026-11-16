@@ -1,0 +1,27 @@
+# Merak Rust 端：core lib（merak，供集成测试复用）+ bin（桌面入口）分离。
+# E1S1 保持零外部依赖，确保联网后首个 `cargo run` 即可绿；tauri 依赖在 E1S2 脚手架打通时引入。
+[package]
+name = "merak"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Merak — local-first desktop AI agent workbench"
+
+[lib]
+# 标准 Tauri 三件套 crate-type：rlib 供集成测试，staticlib/cdylib 为未来移动端预留。
+name = "merak"
+path = "src/lib.rs"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "merak"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+# E1S2 预期引入（届时取消注释并补 tauri.conf.json）：
+# [dependencies]
+# tauri = { version = "2", features = [] }
+# tauri-build = { version = "2", ... } 走 [build-dependencies]

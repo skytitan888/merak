@@ -1,0 +1,34 @@
+# ---- Rust / Cargo ----
+/target
+src-tauri/target
+# 二进制应用提交 Cargo.lock（桌面产品非库），不要忽略它。
+
+# ---- Node / 前端 ----
+node_modules
+/dist
+/dist-ssr
+*.local
+
+# ---- Tauri 生成物 ----
+src-tauri/gen/schemas
+src-tauri/gen/wix
+src-tauri/gen/apple
+
+# ---- 环境与密钥（保险库明文永远不得入库，E3S4 负向测试会 grep 兜底）----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ---- 日志/临时 ----
+*.log
+.toolchain/tmp-junction
+.toolchain/*.tmp
+
+# ---- 操作系统 / IDE ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

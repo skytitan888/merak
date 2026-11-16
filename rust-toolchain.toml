@@ -1,0 +1,7 @@
+# Merak 工具链 pin（E1S1）。
+# 不写 targets：Windows 上 rustup 默认 host 即 x86_64-pc-windows-msvc（见拆解文档 §2.2），
+# 写死 target 会伤害 macOS/Linux 贡献者。gnu target 仅在 E1S5 预案中按需安装。
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
