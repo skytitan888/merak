@@ -1,0 +1,25 @@
+# 跨平台行尾策略：仓库内统一 LF，Windows 检出不做 CRLF 转换。
+# 不钉死会让 Rust/前端文件在多贡献者环境产生整文件 diff 噪声。
+* text=auto eol=lf
+
+# 明确文本类型，保证 diff/merge 走文本管线
+*.rs text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.toml text eol=lf
+*.md text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# 二进制不做任何转换
+*.png binary
+*.ico binary
+*.icns binary
+*.exe binary
+*.dll binary
+*.pdb binary
+*.lock text eol=lf
