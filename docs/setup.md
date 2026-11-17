@@ -139,6 +139,16 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 踩坑 12 — **cargo 配置发现与语法的四个细节**：① cargo 从**进程当前工作目录（CWD）向上**找 `.cargo/config`，`--manifest-path` **不改变**发现起点——在仓库根用 `cargo test --manifest-path src-tauri/Cargo.toml` 时，`src-tauri/.cargo/` 不在搜索链上会失效；唯一覆盖所有入口（根目录 `--manifest-path`、crate 内直跑）的位置是**工作区根 `.cargo/config.toml`**；② cargo 只认固定文件名 `config.toml`，没有 `config.local.toml` 约定（那是 git 思维）；③ TOML 基本字符串里 Windows 反斜杠 `\m` 是非法转义（`TOML parse error ... missing escaped value`），路径统一写**正斜杠** `E:/merak-link`；④ `[env]` 简单赋值默认 `force=false`，父进程已有 TEMP 时不覆盖，必须用表格式 `TEMP = { value = "...", force = true }`，否则日常终端（父 TEMP 是系统值）里测试仍失败。
 - 踩坑 13 — **PowerShell 5.1 写脚本的兼容坑**：无 BOM UTF-8 脚本里的中文注释会被按 GBK 误读导致 here-string 终止符报错；数组字面量里的 `'[env]'` 方括号被当索引符报 "Array index expression missing"。脚本最终全英文、用 `List[string].Add` 逐行 + `[System.IO.File]::WriteAllLines(..., UTF8Encoding($false))` 无 BOM 写入，section 头用字符串拼接。另：`Set-Content -Encoding utf8` 在 5.1 会写 BOM，commit message 文件带 BOM 会被 commitlint 拒，提交信息一律用无 BOM 写法 + `git commit -F`。
 
-## 9. 下一 Story 衔接
+## 9. 事件总线与前端订阅（E3S6，2026-11-17 落地，详见 ADR-0007）
+
+- 分层：`core::eventbus::EventBus`（`std::sync::Mutex` + `Arc<dyn Fn>` 手卷，**零 tauri/async 依赖**，无窗口单测）→ `ipc::commands::emit_domain_event` 唯一桥接缝 → 七个 tauri-specta 强类型事件 → 前端 `src/lib/events/useEvent.ts`。
+- 领域事件 `enum DomainEvent` 七变体对齐 §4.2 五命名空间（stream 拆 chunk/done/error）；事件 DTO 与命令共用 specta 派生，bindings.ts 自动生成 `events.*` 访问器，前端零手写频道名。
+- 总线作为 Tauri managed state（`Arc<EventBus>`）共享，E4S1 provider / E5 MCP 后续据此发布；`publish` 用快照派发 + `catch_unwind` 隔离订阅者 panic，回调内订阅不死锁。
+- 前端 `useEvent('streamChunkEvent', cb)`：payload 类型由 `EventPayloadMap` 约束，effect cleanup 自动 unlisten，非 Tauri 环境静默 no-op。
+- 测试：17 个单测（eventbus 新增 5 个：扇出/退订/全 payload/panic 隔离/重入订阅）。
+- 踩坑 14 — **trait object 不能 derive Debug，Copy 类型 forget 无效**：`Box/Arc<dyn Fn>` 字段让 `#[derive(Debug)]` 报 E0277，需手写 Debug 只打印可观测字段；`SubscriptionId` 是 `#[derive(Copy)]`，`std::mem::forget` 被 clippy 判为 no-op（`mem_forget_copy`），保留句柄应直接用 `let _subscription = ...` 表达生命周期意图。
+- 踩坑 15 — **react-hooks 7 禁止渲染期写 ref**：`callbackRef.current = fn` 直接写在函数体报 `Cannot access refs during render`，必须放进 `useEffect`；另泛型联合事件访问器不能直接 `as` 收窄（分发成交叉类型，TS2352），要经 `as unknown as { listen: ... }` 二次收敛。
+
+## 10. 下一 Story 衔接
 
 - **E1S4**：GitHub Actions 复用 `pnpm lint` 单命令做 fmt/clippy/test/tsc/eslint 门禁，Windows runner 出构建 artifact，mac/ubuntu 先 `cargo check` 编译门禁；签名与 release 留占位（需先建 GitHub 远端仓库）。

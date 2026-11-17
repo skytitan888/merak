@@ -9,6 +9,8 @@
 use serde::{Deserialize, Serialize};
 use tauri_specta::{collect_commands, collect_events, Builder, Event};
 
+use crate::core::eventbus::DomainEvent;
+
 use super::types::{
     AppConfig, AppError, ApprovalMode, AuditEvent, ConnectionTestResult, McpServerView,
     ProviderInfo, SecretWrite, SessionSummary, ThemePreference,
@@ -155,6 +157,51 @@ pub struct AuditEventEvent {
     pub event: AuditEvent,
 }
 
+/// `stream:done`：一次流正常结束。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct StreamDoneEvent {
+    pub session_id: String,
+}
+
+/// `stream:error`：流异常终止（可诊断错误码 + 英文技术消息）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct StreamErrorEvent {
+    pub session_id: String,
+    pub code: String,
+    pub message: String,
+}
+
+/// `timeline:event`：步骤节点。M0 承载已序列化节点（mock 驱动），真实节点类型 M1 定型。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct TimelineEvent {
+    pub session_id: String,
+    /// 已序列化的步骤节点 JSON（规划/工具/观察/产物），前端按需解析。
+    pub node_json: String,
+}
+
+/// `approval:request`：审批请求（M0 仅占位频道，M1 接 F3 真实拦截与四动作硬规则）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct ApprovalRequestEvent {
+    pub request_id: String,
+    /// 动作标识（付款/发信/删除/提交等），E3S7 起对齐权限引擎枚举。
+    pub action: String,
+    pub target: String,
+}
+
+/// `mcp:status`：MCP server 上下线/崩溃/重连（故障隔离的实时投影）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct McpStatusEvent {
+    pub server_id: String,
+    /// 线值对齐 McpServerStatus（configured/connected/failed）或重连中的扩展态。
+    pub status: String,
+    pub detail: Option<String>,
+}
+
 /// 在命令定义模块内完成登记。
 ///
 /// `#[tauri::command]` / `#[specta::specta]` 生成的是 `macro_rules!` 宏，
@@ -174,5 +221,90 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             query_audit_events,
             store_secret,
         ])
-        .events(collect_events![StreamChunkEvent, AuditEventEvent])
+        .events(collect_events![
+            StreamChunkEvent,
+            StreamDoneEvent,
+            StreamErrorEvent,
+            TimelineEvent,
+            ApprovalRequestEvent,
+            AuditEventEvent,
+            McpStatusEvent,
+        ])
+}
+
+/// 把 core 层 [`DomainEvent`] 桥接成对应的 tauri-specta 事件并发射到前端。
+///
+/// 这是 core 总线与传输层的唯一接缝：core 不认识 tauri，所有 `emit` 集中在这里。
+/// `timeline`/`audit` 两个携带 JSON 的变体在 core 侧已序列化为字符串，此处原样透传，
+/// 避免在桥接层二次反序列化。
+pub fn emit_domain_event(app: &tauri::AppHandle, event: &DomainEvent) {
+    let result = match event {
+        DomainEvent::StreamChunk {
+            session_id,
+            delta,
+            seq,
+        } => StreamChunkEvent {
+            session_id: session_id.clone(),
+            delta: delta.clone(),
+            seq: *seq,
+        }
+        .emit(app),
+        DomainEvent::StreamDone { session_id } => StreamDoneEvent {
+            session_id: session_id.clone(),
+        }
+        .emit(app),
+        DomainEvent::StreamError {
+            session_id,
+            code,
+            message,
+        } => StreamErrorEvent {
+            session_id: session_id.clone(),
+            code: code.clone(),
+            message: message.clone(),
+        }
+        .emit(app),
+        DomainEvent::Timeline {
+            session_id,
+            node_json,
+        } => TimelineEvent {
+            session_id: session_id.clone(),
+            node_json: node_json.clone(),
+        }
+        .emit(app),
+        DomainEvent::ApprovalRequest {
+            request_id,
+            action,
+            target,
+        } => ApprovalRequestEvent {
+            request_id: request_id.clone(),
+            action: action.clone(),
+            target: target.clone(),
+        }
+        .emit(app),
+        DomainEvent::Audit { event_json } => {
+            // audit 事件在 core 侧已是 AuditEvent JSON；解析回强类型再走强类型频道，
+            // 失败不 panic（一条坏审计投影不应打断主流程），降级为日志。
+            match serde_json::from_str::<AuditEvent>(event_json) {
+                Ok(audit) => AuditEventEvent { event: audit }.emit(app),
+                Err(err) => {
+                    eprintln!("eventbus bridge: skip malformed audit event: {err}");
+                    return;
+                }
+            }
+        }
+        DomainEvent::McpStatus {
+            server_id,
+            status,
+            detail,
+        } => McpStatusEvent {
+            server_id: server_id.clone(),
+            status: status.clone(),
+            detail: detail.clone(),
+        }
+        .emit(app),
+    };
+    if let Err(err) = result {
+        // 前端无监听者时 emit 也可能报错；总线不因此中断，记录待 E1S6 日志底座接管。
+        eprintln!("eventbus bridge: emit failed: {err}");
+    }
 }

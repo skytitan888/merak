@@ -20,8 +20,13 @@ export const commands = {
 
 /** Events */
 export const events = {
+	approvalRequestEvent: makeEvent<ApprovalRequestEvent, ApprovalRequestEvent>("approval-request-event"),
 	auditEventEvent: makeEvent<AuditEventEvent_Serialize, AuditEventEvent_Deserialize>("audit-event-event"),
+	mcpStatusEvent: makeEvent<McpStatusEvent_Serialize, McpStatusEvent_Deserialize>("mcp-status-event"),
 	streamChunkEvent: makeEvent<StreamChunkEvent, StreamChunkEvent>("stream-chunk-event"),
+	streamDoneEvent: makeEvent<StreamDoneEvent, StreamDoneEvent>("stream-done-event"),
+	streamErrorEvent: makeEvent<StreamErrorEvent, StreamErrorEvent>("stream-error-event"),
+	timelineEvent: makeEvent<TimelineEvent, TimelineEvent>("timeline-event"),
 };
 
 /* Types */
@@ -73,6 +78,14 @@ export type ApprovalMode =
 "strict" | 
 /**  低风险自动、高风险仍硬暂停。 */
 "balanced";
+
+/**  `approval:request`：审批请求（M0 仅占位频道，M1 接 F3 真实拦截与四动作硬规则）。 */
+export type ApprovalRequestEvent = {
+	requestId: string,
+	/**  动作标识（付款/发信/删除/提交等），E3S7 起对齐权限引擎枚举。 */
+	action: string,
+	target: string,
+};
 
 /**  审计动作分类（四动作硬规则在此枚举里固定，任何档位不可关，E3S7 接策略引擎）。 */
 export type AuditAction = "config_update" | "provider_connect" | "message_send" | "tool_call" | 
@@ -169,6 +182,25 @@ export type McpServerView = {
 	toolCount: number,
 } & McpServerConfig;
 
+/**  `mcp:status`：MCP server 上下线/崩溃/重连（故障隔离的实时投影）。 */
+export type McpStatusEvent = McpStatusEvent_Serialize | McpStatusEvent_Deserialize;
+
+/**  `mcp:status`：MCP server 上下线/崩溃/重连（故障隔离的实时投影）。 */
+export type McpStatusEvent_Deserialize = {
+	serverId: string,
+	/**  线值对齐 McpServerStatus（configured/connected/failed）或重连中的扩展态。 */
+	status: string,
+	detail?: string | null,
+};
+
+/**  `mcp:status`：MCP server 上下线/崩溃/重连（故障隔离的实时投影）。 */
+export type McpStatusEvent_Serialize = {
+	serverId: string,
+	/**  线值对齐 McpServerStatus（configured/connected/failed）或重连中的扩展态。 */
+	status: string,
+	detail: string | null,
+};
+
 export type McpTool = McpTool_Serialize | McpTool_Deserialize;
 
 export type McpTool_Deserialize = {
@@ -244,7 +276,26 @@ export type StreamChunkEvent = {
 	seq: number,
 };
 
+/**  `stream:done`：一次流正常结束。 */
+export type StreamDoneEvent = {
+	sessionId: string,
+};
+
+/**  `stream:error`：流异常终止（可诊断错误码 + 英文技术消息）。 */
+export type StreamErrorEvent = {
+	sessionId: string,
+	code: string,
+	message: string,
+};
+
 export type ThemePreference = "dark" | "light" | "system";
+
+/**  `timeline:event`：步骤节点。M0 承载已序列化节点（mock 驱动），真实节点类型 M1 定型。 */
+export type TimelineEvent = {
+	sessionId: string,
+	/**  已序列化的步骤节点 JSON（规划/工具/观察/产物），前端按需解析。 */
+	nodeJson: string,
+};
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

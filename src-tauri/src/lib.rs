@@ -1,8 +1,14 @@
 //! Merak core library（M0 骨架）。
 //!
-//! E1S2：Tauri Builder 入口。core/ 下各模块（config/storage/vault/audit/policy/eventbus）、
+//! E1S2：Tauri Builder 入口。core/ 下各模块（config/storage/vault/audit/policy）、
 //! providers、mcp 在后续 Story 挂载；E3S1 起 IPC 命令与事件统一经 `ipc` 模块的
 //! tauri-specta builder 登记，强类型绑定导出到前端 src/lib/ipc/bindings.ts。
+//! E3S6 起进程内事件总线（core::eventbus）作为 managed state 共享，经单一桥接缝
+//! 转发为前端强类型事件。
+
+use std::sync::Arc;
+
+use crate::core::eventbus::EventBus;
 
 pub mod core;
 pub mod ipc;
@@ -19,11 +25,23 @@ pub fn run() {
     // E3S1：构建 IPC 契约（debug 下同时导出 TS 绑定）。
     let specta_builder = ipc::build_specta_builder();
 
+    // E3S6：进程内事件总线，Arc 共享给命令/未来 provider 与 MCP 模块发布领域事件。
+    let event_bus = Arc::new(EventBus::new());
+
     tauri::Builder::default()
+        .manage(Arc::clone(&event_bus))
         .invoke_handler(specta_builder.invoke_handler())
         .setup(move |app| {
             // 事件频道挂载（E3S6 事件总线复用同一注册面）。
             specta_builder.mount_events(app);
+
+            // E3S6 桥接缝：core 领域事件 → tauri-specta 强类型前端事件。
+            // 订阅句柄绑定应用单例生命周期（setup 只跑一次、无热卸载），用下划线变量
+            // 显式表达"刻意保留、不退订"，而非 forget（SubscriptionId 是 Copy，forget 无效）。
+            let handle = app.handle().clone();
+            let _bridge_subscription = event_bus.subscribe(move |domain_event| {
+                ipc::commands::emit_domain_event(&handle, domain_event);
+            });
 
             // E1S2 验收点：窗口由 tauri.conf.json 声明创建，这里只做启动日志占位。
             // Tauri 2 的 App 无 platform() 方法，平台信息走 std::env::consts。
