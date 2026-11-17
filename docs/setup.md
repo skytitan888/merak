@@ -123,6 +123,7 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 踩坑 6 — **过程宏的模块文本作用域**：`#[tauri::command]`/`#[specta::specta]` 生成的 `macro_rules!`（`__cmd__*` 等）只在定义模块可见，`collect_commands!` 必须在 `commands.rs` 内展开（封装成 `pub fn register(builder)`），放兄弟模块会报 40 个 `cannot find macro`。
 - 踩坑 7 — **未被引用的 DTO 被树摇**：不出现在任何命令/事件签名里的类型不会导出，需 `Builder::typ::<T>()` 显式登记（本项目 `MessageRole`/`ChatMessage`/`McpTool`）。
 - 踩坑 8 — **生成文件不能过 ESLint**：specta 输出含 `type` 别名（触发 consistent-type-definitions）、内部 `any` 与断言，必须把 `src/lib/ipc/bindings.ts` 加进 `eslint.config.js` ignores 与 `.prettierignore`，而不是手改生成物。
+- 踩坑 9 — **lint-staged 显式传参会绕过 ignore 并触发 warning**：把生成文件加进 ESLint ignore 后，普通 `eslint .` 已跳过它，但 lint-staged 会把每个暂存文件路径**显式**作为参数传给 eslint，ESLint 对"显式传入却被忽略"的文件发 `File ignored because of a matching ignore pattern` warning，被 `--max-warnings=0` 判失败、pre-commit 红。解法是 lint-staged 的 eslint 命令加 `--no-warn-ignored`（`.lintstagedrc.json` 已配）。另：`.toolchain/*.txt`（`git commit -F` 用的临时提交信息）须进 `.gitignore`，否则会被误暂存。
 
 ## 8. 下一 Story 衔接
 
