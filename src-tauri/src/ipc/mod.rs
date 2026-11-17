@@ -7,7 +7,9 @@
 //! `types`（共享 DTO）→ 各域 command → [`builder`] 统一收集。
 
 pub mod builder;
+pub mod chat;
 pub mod commands;
 pub mod types;
 
 pub use builder::build_specta_builder;
+pub use chat::ChatRuntime;

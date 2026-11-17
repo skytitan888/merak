@@ -9,6 +9,7 @@
 use std::sync::Arc;
 
 use crate::core::eventbus::EventBus;
+use crate::ipc::ChatRuntime;
 
 pub mod core;
 pub mod ipc;
@@ -29,8 +30,12 @@ pub fn run() {
     // E3S6：进程内事件总线，Arc 共享给命令/未来 provider 与 MCP 模块发布领域事件。
     let event_bus = Arc::new(EventBus::new());
 
+    // E4S4：对话运行时（M0 为离线 MockProvider），复用同一总线把流式分片推给前端。
+    let chat_runtime = ChatRuntime::new_mock(Arc::clone(&event_bus));
+
     tauri::Builder::default()
         .manage(Arc::clone(&event_bus))
+        .manage(chat_runtime)
         .invoke_handler(specta_builder.invoke_handler())
         .setup(move |app| {
             // 事件频道挂载（E3S6 事件总线复用同一注册面）。

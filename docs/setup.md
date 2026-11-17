@@ -168,6 +168,14 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 测试/构建：`pnpm typecheck`、`pnpm lint` 全绿；`pnpm build` 后 CSS 23.04KB（gzip 4.30KB，含全部组件），JS gzip 仅增约 0.5KB。
 - 踩坑 17 — **glob 样式注入与三条 eslint 实规**：① `import.meta.glob` 带 `query:'?inline'` 只拿到 CSS 字符串不注入页面，收集样式必须用裸 `{ eager: true }`；② 项目未启用 `react/button-has-type` 规则，写对应 eslint-disable 会报 "rule not found"，删注释并在解构默认值里固定 `type='button'`；③ 布尔 `disabled || loading` 触发 `prefer-nullish-coalescing`，改三元 `disabled ? true : loading`；async 函数直接传给 onClick 触发 `no-misused-promises`，包成同步处理器内 `void promise.catch(...)`。
 
-## 12. 下一 Story 衔接
+## 12. 事件驱动对话运行时（E4S4，2026-11-17 落地，详见 ADR-0010）
+
+- 后端：`src-tauri/src/ipc/chat.rs` 的 `ChatRuntime`（managed state）持有 MockProvider + EventBus + `Mutex<HashMap<session, CancellationToken>>`；`send_message` spawn 后立即返回，token 经 StreamChunk 事件回流，结束发 StreamDone，失败发 StreamError；取消翻转令牌且收敛为 Done（取消不是错误），重复取消幂等。
+- 前端：`src/features/sessions/` 下 `useChat.ts`（三个 useEvent 订阅聚合、send/cancel/retry）、`ChatComposer`（Enter 发送/Shift+Enter 换行/IME 组合保护/流式切 Stop）、`MessageList`（role=log、aria-live、空态 EmptyState、自动滚底）、`MessageBubble`（react-markdown+remark-gfm，默认不渲染原始 HTML，错误态用 ErrorState）、`ChatView` 组装并接入 `App.tsx`（dev `#/style-guide` 路由保留）。
+- Markdown 依赖：`react-markdown 10.1.0` + `remark-gfm 4.0.1`（React 19 兼容，+96 包）；体积代价 JS gzip 70KB→125KB（总 403KB），M1 评估 lazy 分包。
+- 测试：40 个 Rust 单测（新增 ChatRuntime 5 个：空输入/并发拒绝/流式事件序列/取消发 Done/取消幂等）；`pnpm lint`/`pnpm build` 全绿。运行时端到端出字需 `pnpm tauri:dev` 人工验证。
+- 踩坑 18 — **React 19 类型与 hooks 规则四条实规**：① React 19 类型移除全局 `JSX` 命名空间，返回类型写 `React.JSX.Element`（不能再裸写 `JSX.Element`）；② `exactOptionalPropertyTypes:true` 下 `string | undefined` 不能直接赋可选 prop，用条件展开 `{...(value ? { prop: value } : {})}`；③ `react-hooks/refs` 禁止渲染期写 `ref.current`，需要随渲染同步的值直接用 state 并进 useCallback 依赖（本 Story 删掉 statusRef，status 进依赖），ref 只在事件回调/命令里读写；④ 相对 import 深度按实际目录算，`src/features/sessions/` 到 `src/components` 是 `../../` 不是 `../../../`，tsc TS2307 会直接报。
+
+## 13. 下一 Story 衔接
 
 - **E1S4**：GitHub Actions 复用 `pnpm lint` 单命令做 fmt/clippy/test/tsc/eslint 门禁，Windows runner 出构建 artifact，mac/ubuntu 先 `cargo check` 编译门禁；签名与 release 留占位（需先建 GitHub 远端仓库）。

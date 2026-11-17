@@ -1,0 +1,55 @@
+/* E4S4 输入区：取值全部引用 design token。 */
+
+.mk-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  max-width: 46rem;
+  margin: 0 auto;
+}
+
+.mk-composer__label {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+  font-weight: 600;
+}
+
+.mk-composer__row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-2);
+  transition: border-color var(--motion-fast) ease;
+}
+
+.mk-composer__row:focus-within {
+  border-color: var(--color-border-focus);
+  box-shadow: var(--focus-ring);
+}
+
+.mk-composer__input {
+  flex: 1;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: var(--font-size-base);
+  line-height: 1.5;
+  max-height: 200px;
+  padding: var(--space-1) var(--space-2);
+}
+
+.mk-composer__input::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.mk-composer__input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

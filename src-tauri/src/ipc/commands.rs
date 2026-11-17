@@ -7,9 +7,12 @@
 //! 命令必须双标注：`#[tauri::command]` 注册运行时调用，`#[specta::specta]` 暴露给类型生成。
 
 use serde::{Deserialize, Serialize};
+use tauri::State;
 use tauri_specta::{collect_commands, collect_events, Builder, Event};
 
 use crate::core::eventbus::DomainEvent;
+use crate::ipc::ChatRuntime;
+use crate::providers::error::ProviderError;
 
 use super::types::{
     AppConfig, AppError, ApprovalMode, AuditEvent, ConnectionTestResult, McpServerView,
@@ -85,22 +88,39 @@ pub fn list_sessions() -> Result<Vec<SessionSummary>, AppError> {
 
 #[tauri::command]
 #[specta::specta]
-pub async fn send_message(session_id: String, content: String) -> Result<(), AppError> {
-    // 异步、多入参（camelCase 转换由 tauri-specta 处理）；真实流式走事件总线 E3S6。
-    if session_id.is_empty() || content.is_empty() {
+pub async fn send_message(
+    session_id: String,
+    content: String,
+    runtime: State<'_, ChatRuntime>,
+) -> Result<(), AppError> {
+    // 入参先做面向前端的稳定错误（保留 E3S1 契约的 chat.invalid_input 线值）。
+    if session_id.trim().is_empty() || content.trim().is_empty() {
         return Err(AppError {
             code: "chat.invalid_input".to_string(),
             message: "session_id and content are required".to_string(),
         });
     }
-    Err(placeholder_error("send_message"))
+    // 流式结果只走事件总线（stream:chunk/done/error），命令本身立即返回。
+    runtime
+        .send_message(&session_id, &content)
+        .map_err(provider_to_app_error)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn cancel_stream(session_id: String) -> Result<(), AppError> {
-    let _ = session_id;
+pub fn cancel_stream(session_id: String, runtime: State<'_, ChatRuntime>) -> Result<(), AppError> {
+    // 幂等：无活跃流时也返回 Ok，前端重复点停止不报错。
+    runtime.cancel_stream(&session_id);
     Ok(())
+}
+
+/// provider 领域错误 → IPC 边界错误。错误码沿用 `provider.*` 稳定线值，
+/// 前端据码映射文案，不依赖 message 文本（ADR-0008）。
+fn provider_to_app_error(err: ProviderError) -> AppError {
+    AppError {
+        code: err.code().to_string(),
+        message: err.to_string(),
+    }
 }
 
 // ───────────────────────── mcp 域 ─────────────────────────

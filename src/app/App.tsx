@@ -1,6 +1,7 @@
-// E1S1 最小应用壳 + E2S1 dev Style guide 路由（hash 占位，E2S3 换正式路由）。
+// E4S4 主视图 ChatView + E2S1 dev Style guide 路由（hash 占位，E2S3 换正式路由）。
 // 生产构建剔除 style-guide：import.meta.env.DEV 保证路由与 chunk 不进 release。
 import { useEffect, useState } from 'react';
+import { ChatView } from '../features/sessions/ChatView';
 import { StyleGuide } from '../features/shell/StyleGuide';
 import '../features/shell/style-guide.css';
 import './app.css';
@@ -22,15 +23,5 @@ export function App() {
     return <StyleGuide />;
   }
 
-  return (
-    <main className="app-bootstrap">
-      <h1>Merak</h1>
-      <p>Local-first desktop AI agent workbench — M0 skeleton.</p>
-      {import.meta.env.DEV ? (
-        <p className="app-bootstrap-hint">
-          dev only: open <a href="#/style-guide">#/style-guide</a> for the token guide
-        </p>
-      ) : null}
-    </main>
-  );
+  return <ChatView />;
 }
