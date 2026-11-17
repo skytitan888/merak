@@ -149,6 +149,15 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 踩坑 14 — **trait object 不能 derive Debug，Copy 类型 forget 无效**：`Box/Arc<dyn Fn>` 字段让 `#[derive(Debug)]` 报 E0277，需手写 Debug 只打印可观测字段；`SubscriptionId` 是 `#[derive(Copy)]`，`std::mem::forget` 被 clippy 判为 no-op（`mem_forget_copy`），保留句柄应直接用 `let _subscription = ...` 表达生命周期意图。
 - 踩坑 15 — **react-hooks 7 禁止渲染期写 ref**：`callbackRef.current = fn` 直接写在函数体报 `Cannot access refs during render`，必须放进 `useEffect`；另泛型联合事件访问器不能直接 `as` 收窄（分发成交叉类型，TS2352），要经 `as unknown as { listen: ... }` 二次收敛。
 
-## 10. 下一 Story 衔接
+## 10. Provider 抽象（E4S1，2026-11-17 落地，详见 ADR-0008）
+
+- 定位：`src-tauri/src/providers/` 是与 `core` 同级的 **tauri-free 领域层**，本 Story 只定接缝与可测原语，**不引 HTTP 客户端**（reqwest 留给 E4S2 真实 adapter），不接真实 key。
+- 六文件：`error.rs`（`ProviderError` 八变体 + `provider.*` 稳定错误码）、`cancel.rs`（`CancellationToken` = `Arc<AtomicBool>` 可克隆取消句柄）、`types.rs`（厂商无关领域类型与 `StreamEvent`，不 derive serde）、`sse.rs`（纯状态机 SSE 解码器，只解帧不解析厂商 JSON）、`provider.rs`（`#[async_trait] ChatProvider`，`FnMut + Send` 回调出流）、`mock.rs`（确定性内存 provider，支持注入错误/预取消，供无网络单测与 E4S4 前端联调）。
+- 分层纪律：领域类型 / E4S2 线协议 DTO / IPC DTO 三套分离，禁止在领域层挂 serde 预判厂商 JSON 形状；命令层负责领域↔IPC 映射，并把 `StreamEvent` 经 §9 事件总线桥接为 `stream:*` 事件。
+- 依赖：新增直接依赖 `async-trait 0.1.92`；`tokio`（features `macros, rt`）仅进 dev-dependencies 驱动 `#[tokio::test]`，对齐 tauri 传递的 1.x，不引 multi-thread/网络特性。
+- 测试：35 个单测（原 17 + providers 18：error 2 / cancel 2 / sse 8 / mock 6），全部无窗口无网络。
+- 踩坑 16 — **async-trait 要求回调 Send，trait object 字段别忘了 Debug**：`#[async_trait]` 默认生成 Send future，trait 方法里跨 await 持有的 `&mut dyn FnMut` 若不带 `Send`，报 `future cannot be sent between threads safely`，类型别名须写成 `dyn FnMut(StreamEvent) + Send`；另 `CancellationToken` 含 `Arc<AtomicBool>`（本可 derive Debug）漏写时 clippy `missing_debug_implementations` 在 `-D warnings` 下即失败，新公开类型默认补 `#[derive(Debug, Clone)]`。
+
+## 11. 下一 Story 衔接
 
 - **E1S4**：GitHub Actions 复用 `pnpm lint` 单命令做 fmt/clippy/test/tsc/eslint 门禁，Windows runner 出构建 artifact，mac/ubuntu 先 `cargo check` 编译门禁；签名与 release 留占位（需先建 GitHub 远端仓库）。

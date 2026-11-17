@@ -49,6 +49,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.41.1", features = ["bundled"] }
 rusqlite_migration = "2.7"
+async-trait = "0.1.92"
 
 [build-dependencies]
 tauri-build = { version = "2.7", features = [] }
@@ -63,3 +64,7 @@ workspace = true
 
 [dev-dependencies]
 tempfile = "3.27.0"
+# E4S1：provider trait 是 async，单测需要一个最小运行期驱动 future；
+# 只开 current-thread rt + 宏，不引入 multi-thread/网络/时间等多余特性。
+# 版本对齐 tauri 传递依赖的 tokio 1.x，避免同图双版本。
+tokio = { version = "1", features = ["macros", "rt"] }
