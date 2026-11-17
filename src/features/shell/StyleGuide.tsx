@@ -1,6 +1,21 @@
 // E2S1 dev-only Style guide（拆解文档 §5 验收：Style guide 路由，仅 dev 可见）。
+// E2S5 起追加基础组件库展示区（10 组件 × 五态）。
 // 零路由依赖：通过 location.hash 切换（#/style-guide），E2S3 引入正式路由后替换。
 import { useState } from 'react';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorState,
+  Input,
+  Modal,
+  Select,
+  Skeleton,
+  SkeletonText,
+  Toast,
+  ToastViewport,
+  Tooltip,
+} from '../../components/ui';
 
 interface Swatch {
   name: string;
@@ -66,6 +81,7 @@ export function StyleGuide() {
   const [theme, setTheme] = useState<'dark' | 'light'>(
     document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
   );
+  const [modalOpen, setModalOpen] = useState(false);
 
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark';
@@ -160,6 +176,104 @@ export function StyleGuide() {
             ：40px
           </li>
         </ul>
+      </section>
+
+      <section aria-labelledby="sg-components">
+        <h2 id="sg-components">
+          基础组件库（E2S5，五态：default/loading/empty/error/success/disabled）
+        </h2>
+
+        <h3>Button</h3>
+        <div className="sg-component-row">
+          <Button variant="primary">Primary</Button>
+          <Button variant="secondary">Secondary</Button>
+          <Button variant="tertiary">Tertiary</Button>
+          <Button variant="danger">Danger</Button>
+          <Button variant="success">Success</Button>
+          <Button variant="ghost">Ghost</Button>
+          <Button size="sm">Small</Button>
+          <Button loading loadingLabel="处理中">
+            提交
+          </Button>
+          <Button disabled>Disabled</Button>
+        </div>
+
+        <h3>Input / Select</h3>
+        <div className="sg-component-grid">
+          <Input label="默认输入" placeholder="请输入…" />
+          <Input
+            label="错误态"
+            error="API Key 无效（provider.auth_failed）"
+            defaultValue="sk-bad"
+          />
+          <Input label="成功态" hint="连通性自测通过，142ms" defaultValue="sk-ok" />
+          <Input label="禁用态" disabled placeholder="不可编辑" />
+          <Select
+            label="模型提供商"
+            placeholder="请选择"
+            options={[
+              { value: 'openai', label: 'OpenAI' },
+              { value: 'anthropic', label: 'Anthropic' },
+              { value: 'ollama', label: 'Ollama（本地）' },
+            ]}
+          />
+          <Select label="错误态" error="必选" options={[{ value: 'x', label: '选项' }]} />
+        </div>
+
+        <h3>Badge / Tooltip</h3>
+        <div className="sg-component-row">
+          <Badge>neutral</Badge>
+          <Badge tone="accent" dot>
+            accent
+          </Badge>
+          <Badge tone="success">success</Badge>
+          <Badge tone="warning">warning</Badge>
+          <Badge tone="danger">danger</Badge>
+          <Badge tone="info">info</Badge>
+          <Tooltip content="未完成的入口在 E2S3 会显示 Coming soon">
+            <Button variant="ghost" size="sm">
+              悬停看 Tooltip
+            </Button>
+          </Tooltip>
+        </div>
+
+        <h3>Modal / Toast / Skeleton</h3>
+        <div className="sg-component-row">
+          <Button variant="secondary" onClick={() => setModalOpen(true)}>
+            打开 Modal
+          </Button>
+          <Skeleton width={120} height={36} shape="block" />
+          <Skeleton width={36} height={36} shape="circle" />
+        </div>
+        <SkeletonText lines={3} />
+        <Modal
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          title="审批确认（示例）"
+          footer={<Button onClick={() => setModalOpen(false)}>知道了</Button>}
+        >
+          破坏性动作将在 E3S7 权限引擎落地后强制走此弹窗，Esc 与遮罩点击可关闭。
+        </Modal>
+        <ToastViewport>
+          <Toast tone="success">成功：设置已保存</Toast>
+          <Toast tone="danger" onClose={() => undefined}>
+            错误：请求被取消（provider.cancelled）
+          </Toast>
+        </ToastViewport>
+
+        <h3>EmptyState / ErrorState</h3>
+        <div className="sg-component-grid">
+          <EmptyState
+            title="还没有会话"
+            description="新建第一个会话，或从模板开始。"
+            action={<Button size="sm">新建会话</Button>}
+          />
+          <ErrorState
+            message="无法连接到模型提供商"
+            diagnostic="provider.network: connection refused (http://localhost:11434)"
+            onRetry={() => undefined}
+          />
+        </div>
       </section>
     </main>
   );

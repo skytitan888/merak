@@ -1,0 +1,86 @@
+/* E2S5 Input —— 取值全部引用 design token。 */
+.mk-input {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.mk-input__label {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+
+.mk-input__wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mk-input__control {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  min-height: 36px;
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: var(--font-size-base);
+  transition:
+    border-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
+}
+
+.mk-input__control::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.mk-input__control:focus-visible {
+  outline: none;
+  border-color: var(--color-border-focus);
+  box-shadow: var(--focus-ring);
+}
+
+.mk-input__control:disabled {
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.mk-input__control--with-icon {
+  padding-left: var(--space-8);
+}
+
+.mk-input__icon {
+  position: absolute;
+  left: var(--space-3);
+  display: inline-flex;
+  color: var(--color-text-tertiary);
+  pointer-events: none;
+}
+
+/* error / success 只改边框与提示色，焦点环仍保留 */
+.mk-input__control--error {
+  border-color: var(--color-danger-border);
+}
+.mk-input__control--error:focus-visible {
+  border-color: var(--color-danger-fg);
+}
+.mk-input__control--success {
+  border-color: var(--color-success-border);
+}
+
+.mk-input__msg {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-base);
+}
+.mk-input__msg--error {
+  color: var(--color-danger-fg);
+}
+.mk-input__msg--hint {
+  color: var(--color-success-fg);
+}

@@ -1,0 +1,41 @@
+/* E2S5 EmptyState —— 居中、弱色，图标用 elevated 底承载。 */
+.mk-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-6);
+  color: var(--color-text-secondary);
+}
+
+.mk-empty-state__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-lg);
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text-tertiary);
+  margin-bottom: var(--space-1);
+}
+
+.mk-empty-state__title {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.mk-empty-state__desc {
+  margin: 0;
+  max-width: 360px;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-base);
+  color: var(--color-text-tertiary);
+}
+
+.mk-empty-state__action {
+  margin-top: var(--space-2);
+}

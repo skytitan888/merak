@@ -1,0 +1,72 @@
+/* E2S5 Select —— 原生 select + token 化外观，chevron 用边框画三角避免图标依赖。 */
+.mk-select {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.mk-select__label {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+
+.mk-select__wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mk-select__control {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-8) var(--space-2) var(--space-3);
+  min-height: 36px;
+  appearance: none;
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: var(--font-size-base);
+  cursor: pointer;
+  transition:
+    border-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
+}
+
+.mk-select__control:focus-visible {
+  outline: none;
+  border-color: var(--color-border-focus);
+  box-shadow: var(--focus-ring);
+}
+
+.mk-select__control:disabled {
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.mk-select__control--error {
+  border-color: var(--color-danger-border);
+}
+
+.mk-select__chevron {
+  position: absolute;
+  right: var(--space-3);
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--color-text-tertiary);
+  border-bottom: 2px solid var(--color-text-tertiary);
+  transform: rotate(45deg) translateY(-2px);
+  pointer-events: none;
+}
+
+.mk-select__msg {
+  margin: 0;
+  font-size: var(--font-size-xs);
+}
+.mk-select__msg--error {
+  color: var(--color-danger-fg);
+}

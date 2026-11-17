@@ -1,0 +1,124 @@
+/* E2S5 Button —— 全部取值引用 design token（src/tokens/tokens.css）。 */
+.mk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-tight);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+
+.mk-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.mk-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* 尺寸 */
+.mk-btn--md {
+  padding: var(--space-2) var(--space-4);
+  min-height: 36px;
+}
+
+.mk-btn--sm {
+  padding: var(--space-1) var(--space-3);
+  min-height: 28px;
+  font-size: var(--font-size-sm);
+}
+
+/* 变体：primary（强调实心） */
+.mk-btn--primary {
+  background-color: var(--color-accent-bg);
+  color: var(--color-accent-on);
+}
+.mk-btn--primary:hover:not(:disabled) {
+  background-color: var(--color-accent-bg-hover);
+}
+.mk-btn--primary:active:not(:disabled) {
+  background-color: var(--color-accent-bg-active);
+}
+
+/* secondary（描边） */
+.mk-btn--secondary {
+  background-color: var(--color-bg-subtle);
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+}
+.mk-btn--secondary:hover:not(:disabled) {
+  background-color: var(--color-bg-hover);
+}
+
+/* tertiary（弱填充） */
+.mk-btn--tertiary {
+  background-color: var(--color-accent-subtle);
+  color: var(--color-accent-fg);
+}
+.mk-btn--tertiary:hover:not(:disabled) {
+  background-color: var(--color-bg-active);
+}
+
+/* danger / success：语义三角色，颜色不单独承载信息（文案同时表义） */
+.mk-btn--danger {
+  background-color: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger-fg);
+}
+.mk-btn--danger:hover:not(:disabled) {
+  background-color: var(--color-bg-active);
+}
+
+.mk-btn--success {
+  background-color: var(--color-success-bg);
+  border-color: var(--color-success-border);
+  color: var(--color-success-fg);
+}
+.mk-btn--success:hover:not(:disabled) {
+  background-color: var(--color-bg-active);
+}
+
+/* ghost：无底色，用于工具条 */
+.mk-btn--ghost {
+  background-color: transparent;
+  color: var(--color-text-secondary);
+}
+.mk-btn--ghost:hover:not(:disabled) {
+  background-color: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+/* 加载态 spinner：用 token 边框做的旋转环，reduced-motion 由 tokens.css 全局归零 */
+.mk-btn__spinner {
+  width: var(--space-4);
+  height: var(--space-4);
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-full);
+  animation: mk-btn-spin var(--motion-slow) linear infinite;
+}
+
+@keyframes mk-btn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.mk-btn__icon {
+  display: inline-flex;
+  align-items: center;
+}

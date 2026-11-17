@@ -1,0 +1,40 @@
+/* E2S5 Skeleton —— 表面底色 + 微光扫过动画，颜色只引用 token。 */
+.mk-skeleton {
+  display: block;
+  background-color: var(--color-bg-subtle);
+  border-radius: var(--radius-md);
+  position: relative;
+  overflow: hidden;
+}
+
+.mk-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--color-bg-hover), transparent);
+  animation: mk-skeleton-shimmer 1.4s var(--ease-standard) infinite;
+}
+
+.mk-skeleton--text {
+  height: 14px;
+  border-radius: var(--radius-sm);
+}
+
+.mk-skeleton--circle {
+  border-radius: var(--radius-full);
+}
+
+.mk-skeleton-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+@keyframes mk-skeleton-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}

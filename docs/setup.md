@@ -158,6 +158,16 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 测试：35 个单测（原 17 + providers 18：error 2 / cancel 2 / sse 8 / mock 6），全部无窗口无网络。
 - 踩坑 16 — **async-trait 要求回调 Send，trait object 字段别忘了 Debug**：`#[async_trait]` 默认生成 Send future，trait 方法里跨 await 持有的 `&mut dyn FnMut` 若不带 `Send`，报 `future cannot be sent between threads safely`，类型别名须写成 `dyn FnMut(StreamEvent) + Send`；另 `CancellationToken` 含 `Arc<AtomicBool>`（本可 derive Debug）漏写时 clippy `missing_debug_implementations` 在 `-D warnings` 下即失败，新公开类型默认补 `#[derive(Debug, Clone)]`。
 
-## 11. 下一 Story 衔接
+## 11. 基础组件库（E2S5，2026-11-17 落地，详见 ADR-0009）
+
+- 定位：`src/components/ui/` 下 10 个零依赖自研组件（Button/Input/Select/Modal/Tooltip/Toast/Badge/Skeleton/EmptyState/ErrorState），每个 `Component/Component.tsx` + `Component.css`，class 统一 `mk-` 前缀，barrel 从 `src/components/ui` 导出。
+- token 纪律：组件 CSS 只引用 `src/tokens/tokens.css` 语义变量，grep 零 hex/rgb 字面量，层级只用 `--z-modal/--z-toast/--z-tooltip` 枚举；reduced-motion 由 token 层统一归零。
+- 样式加载：`styles.ts` 用 `import.meta.glob('./**/*.css', { eager: true })` 自动收集，`index.ts` 顶部 `import './styles'`，业务导入组件即带样式，新增组件无需登记。
+- 五态与 a11y：Button 内置 loading（spinner + `aria-busy`）；Input/Select 错误态走 `aria-invalid`+`aria-describedby`；Modal 为 `role=dialog`+`aria-modal`+Esc/遮罩关闭；Toast/ErrorState 用 `role=status|alert`，ToastViewport 是 E2S6 全局 live region 落点；Skeleton 用 `role=status`+`aria-busy`。
+- dev 走查：`#/style-guide` 追加组件展示区（双主题、五态），仅 dev 构建可见。
+- 测试/构建：`pnpm typecheck`、`pnpm lint` 全绿；`pnpm build` 后 CSS 23.04KB（gzip 4.30KB，含全部组件），JS gzip 仅增约 0.5KB。
+- 踩坑 17 — **glob 样式注入与三条 eslint 实规**：① `import.meta.glob` 带 `query:'?inline'` 只拿到 CSS 字符串不注入页面，收集样式必须用裸 `{ eager: true }`；② 项目未启用 `react/button-has-type` 规则，写对应 eslint-disable 会报 "rule not found"，删注释并在解构默认值里固定 `type='button'`；③ 布尔 `disabled || loading` 触发 `prefer-nullish-coalescing`，改三元 `disabled ? true : loading`；async 函数直接传给 onClick 触发 `no-misused-promises`，包成同步处理器内 `void promise.catch(...)`。
+
+## 12. 下一 Story 衔接
 
 - **E1S4**：GitHub Actions 复用 `pnpm lint` 单命令做 fmt/clippy/test/tsc/eslint 门禁，Windows runner 出构建 artifact，mac/ubuntu 先 `cargo check` 编译门禁；签名与 release 留占位（需先建 GitHub 远端仓库）。
