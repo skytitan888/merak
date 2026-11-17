@@ -1,0 +1,10 @@
+# Merak Rust 格式规范（cargo fmt 读取，根目录对整个 workspace 生效）。
+# 4 空格缩进沿用 Rust 官方默认；行宽 100 与前端 Prettier printWidth 对齐。
+# 仅使用 stable 可用项；imports_granularity/group_imports 需 nightly，不进稳定配置。
+edition = "2021"
+max_width = 100
+hard_tabs = false
+tab_spaces = 4
+newline_style = "Unix"
+use_field_init_shorthand = true
+use_try_shorthand = true

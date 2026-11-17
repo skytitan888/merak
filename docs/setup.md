@@ -5,14 +5,14 @@
 
 ## 1. 前置条件（版本以实测为准）
 
-| 工具 | 要求 | 本机实测（2026-11-17，已全部就绪） |
-|---|---|---|
-| Node.js | `>=22.12`（package.json engines 强制） | ✅ v26.13.0 |
-| pnpm | `>=10`（packageManager pin 12.14.0） | ✅ 12.14.0 |
-| git | 任意现代版本 | ✅ 2.56.0.windows.4 |
-| Visual Studio | 2022 Build Tools，含「使用 C++ 的桌面开发」（MSVC + Windows SDK） | ✅ 已检出 |
-| WebView2 Runtime | Windows 11 自带即可 | ✅ 157.0.4341.46 |
-| Rust / rustup | stable，默认 host `x86_64-pc-windows-msvc` | ✅ rustc/cargo 1.100.0（含 rustfmt 1.11 / clippy 0.1.100） |
+| 工具             | 要求                                                              | 本机实测（2026-11-17，已全部就绪）                         |
+| ---------------- | ----------------------------------------------------------------- | ---------------------------------------------------------- |
+| Node.js          | `>=22.12`（package.json engines 强制）                            | ✅ v26.13.0                                                |
+| pnpm             | `>=10`（packageManager pin 12.14.0）                              | ✅ 12.14.0                                                 |
+| git              | 任意现代版本                                                      | ✅ 2.56.0.windows.4                                        |
+| Visual Studio    | 2022 Build Tools，含「使用 C++ 的桌面开发」（MSVC + Windows SDK） | ✅ 已检出                                                  |
+| WebView2 Runtime | Windows 11 自带即可                                               | ✅ 157.0.4341.46                                           |
+| Rust / rustup    | stable，默认 host `x86_64-pc-windows-msvc`                        | ✅ rustc/cargo 1.100.0（含 rustfmt 1.11 / clippy 0.1.100） |
 
 ## 2. 已离线落地的内容（无需联网部分）
 
@@ -99,7 +99,20 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 1. **windows-gnu 测试崩溃 0xC0000139 ENTRYPOINT_NOT_FOUND**：根因是 MinGW 测试二进制缺 Common-Controls v6 SxS manifest（comctl32 v5.82 无 GetWindowSubclass/TaskDialogIndirect），非 ABI/非 WebView2Loader 问题。MSVC 默认 target 不触发；gnu 预案走 `build.rs` 的 `embed_gnu_common_controls_manifest()` + `cargo:rustc-link-arg-tests`，lib harness 还需 env `MERAK_TEST_COMMON_CONTROLS_MANIFEST=1`（cargo 1.99 无 link-arg-benches）。
 2. **tempfile 命中仓库 .git 误判**：测试 TMP/TEMP/TMPDIR 必须指向 junction（计划路径 `.toolchain/tmp-junction`，逻辑路径向上无 `.git`），CI 用固定 `TEST_TMPDIR`。
 
-## 6. 下一 Story 衔接
+## 6. 质量门禁（E1S3，2026-11-17 落地，`pnpm lint` 实测全绿）
 
-- **E1S2**：引入 `tauri = "2"` 依赖与 `src-tauri/tauri.conf.json`（devUrl 1420、frontendDist ../dist），把 `main.rs` 换成 `merak::run()` 的 Tauri Builder，跑通 `pnpm tauri dev` 空窗口；自定义标题栏留 M1。
-- **E1S3**：rustfmt/clippy（`-D warnings` 分级）、ESLint+Prettier、lint-staged pre-commit、commit 规范——本 Story 刻意不含这些配置，避免无网时无法验证 lint 规则。
+| 门禁                 | 配置文件                                                                                                                | 命令                                                                             |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| TypeScript strict    | `tsconfig.json`                                                                                                         | `pnpm typecheck`（tsc --noEmit）                                                 |
+| ESLint 9 flat config | `eslint.config.js`（src/ 走 recommendedTypeChecked + stylisticTypeChecked + react-hooks；配置脚本走 Node 非类型感知块） | `pnpm exec eslint .`                                                             |
+| Prettier             | `.prettierrc.json` / `.prettierignore`（printWidth 100，单引号，LF）                                                    | `pnpm exec prettier . --check`                                                   |
+| rustfmt              | `rustfmt.toml`（max_width 100，仅 stable 项）                                                                           | `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`                      |
+| Clippy               | `clippy.toml`（msrv 1.85，认知复杂度阈值 35）                                                                           | `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` |
+
+- 一键全量：`pnpm lint`（= `lint:web && lint:rust`，CI 复用同一条命令）；一键格式化：`pnpm format`。
+- Git 钩子（Husky 9，`core.hooksPath=.husky/_`，`prepare` 脚本自动安装）：`pre-commit` 跑 lint-staged（`.lintstagedrc.json`，TS 先 prettier 后 eslint --fix --max-warnings=0，Rust 跑 cargo fmt）；`commit-msg` 跑 commitlint（`commitlint.config.js`，Conventional Commits，type 白名单 11 项，规范全文见 `docs/commit-conventions.md`）。
+- 实测教训：① 自动修复顺序必须是 **prettier --write 之后不再跑 eslint --fix**，否则 eslint 的 `consistent-type-definitions`（type→interface）改写会留下 prettier 未覆盖的格式差，CI 红；② `rustfmt.toml` 的 `imports_granularity`/`group_imports` 是 nightly-only，stable 上只告警，已移除；③ `missing-errors-doc` 是 clippy lint 不是 `clippy.toml` 字段，写进配置会直接 E0001 未知字段编译失败，M2 收紧时在源码用 `#![warn(clippy::missing_errors_doc)]`；④ ESLint 10 刚发布时 `@eslint/js@10` 与 eslint 9 peer 冲突，本项目锁 eslint 9 系（9.39.5 + @eslint/js 9.39.5 + typescript-eslint 8.73 + react-hooks 7.1.1），升级 ESLint 10 等插件生态跟进。
+
+## 7. 下一 Story 衔接
+
+- **E1S4**：GitHub Actions 复用 `pnpm lint` 单命令做 fmt/clippy/test/tsc/eslint 门禁，Windows runner 出构建 artifact，mac/ubuntu 先 `cargo check` 编译门禁；签名与 release 留占位（需先建 GitHub 远端仓库）。

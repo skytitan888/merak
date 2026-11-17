@@ -2,7 +2,11 @@
 // 零路由依赖：通过 location.hash 切换（#/style-guide），E2S3 引入正式路由后替换。
 import { useState } from 'react';
 
-type Swatch = { name: string; token: string; note?: string };
+interface Swatch {
+  name: string;
+  token: string;
+  note?: string;
+}
 
 const bgSwatches: Swatch[] = [
   { name: 'base', token: 'var(--color-bg-base)' },
@@ -25,8 +29,23 @@ const semanticSwatches: Swatch[] = [
   { name: 'info', token: 'var(--color-info-fg)' },
 ];
 
-const spaceScale = ['--space-1', '--space-2', '--space-3', '--space-4', '--space-6', '--space-8', '--space-12'];
-const fontScale = ['--font-size-xs', '--font-size-sm', '--font-size-base', '--font-size-lg', '--font-size-xl', '--font-size-2xl'];
+const spaceScale = [
+  '--space-1',
+  '--space-2',
+  '--space-3',
+  '--space-4',
+  '--space-6',
+  '--space-8',
+  '--space-12',
+];
+const fontScale = [
+  '--font-size-xs',
+  '--font-size-sm',
+  '--font-size-base',
+  '--font-size-lg',
+  '--font-size-xl',
+  '--font-size-2xl',
+];
 const radiusScale = ['--radius-sm', '--radius-md', '--radius-lg', '--radius-full'];
 
 function SwatchRow({ swatches }: { swatches: Swatch[] }) {
@@ -45,7 +64,7 @@ function SwatchRow({ swatches }: { swatches: Swatch[] }) {
 
 export function StyleGuide() {
   const [theme, setTheme] = useState<'dark' | 'light'>(
-    document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
+    document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
   );
 
   const toggleTheme = () => {
@@ -76,7 +95,9 @@ export function StyleGuide() {
       <section aria-labelledby="sg-accent">
         <h2 id="sg-accent">强调色（单一 indigo）</h2>
         <div className="sg-row">
-          <button type="button" className="sg-btn-accent">Accent button</button>
+          <button type="button" className="sg-btn-accent">
+            Accent button
+          </button>
           <span className="sg-badge-accent">accent badge</span>
           <code>--color-accent-*</code>
         </div>
@@ -124,10 +145,20 @@ export function StyleGuide() {
       <section aria-labelledby="sg-misc">
         <h2 id="sg-misc">阴影 / 层级 / 动效</h2>
         <ul className="sg-meta-list">
-          <li><code>--shadow-sm / --shadow-md</code>：弱投影，深色主题进一步降透明度</li>
-          <li><code>--z-dropdown/sticky/overlay/modal/toast/tooltip</code>：固定枚举，禁止组件即兴 z-index</li>
-          <li><code>--motion-fast/base/slow</code>：150/200/250ms，prefers-reduced-motion 自动归零</li>
-          <li><code>--nav-width-collapsed/expanded</code>：56/220px；<code>--titlebar-height</code>：40px</li>
+          <li>
+            <code>--shadow-sm / --shadow-md</code>：弱投影，深色主题进一步降透明度
+          </li>
+          <li>
+            <code>--z-dropdown/sticky/overlay/modal/toast/tooltip</code>：固定枚举，禁止组件即兴
+            z-index
+          </li>
+          <li>
+            <code>--motion-fast/base/slow</code>：150/200/250ms，prefers-reduced-motion 自动归零
+          </li>
+          <li>
+            <code>--nav-width-collapsed/expanded</code>：56/220px；<code>--titlebar-height</code>
+            ：40px
+          </li>
         </ul>
       </section>
     </main>

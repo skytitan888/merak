@@ -5,11 +5,11 @@
 
 ## 1. 三层结构
 
-| 层 | 前缀 | 谁能引用 |
-|---|---|---|
-| Primitive 原始色板 | `--p-zinc-* / --p-indigo-* / --p-{green,amber,red,blue}-*` | 仅 tokens.css 内部组装 semantic，组件**禁止**引用 |
-| Semantic 语义 token | `--color-* / --space-* / --font-* / --radius-* / --shadow-* / --z-* / --motion-*` | 组件与页面唯一允许引用层 |
-| 组件 token | （M1 起按组件需要在 semantic 之上派生，如 `--button-primary-bg`） | 仅该组件内部 |
+| 层                  | 前缀                                                                              | 谁能引用                                          |
+| ------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Primitive 原始色板  | `--p-zinc-* / --p-indigo-* / --p-{green,amber,red,blue}-*`                        | 仅 tokens.css 内部组装 semantic，组件**禁止**引用 |
+| Semantic 语义 token | `--color-* / --space-* / --font-* / --radius-* / --shadow-* / --z-* / --motion-*` | 组件与页面唯一允许引用层                          |
+| 组件 token          | （M1 起按组件需要在 semantic 之上派生，如 `--button-primary-bg`）                 | 仅该组件内部                                      |
 
 ## 2. 主题策略
 
@@ -22,14 +22,14 @@
 
 深色（底取 zinc-950 `#09090b`）：
 
-| token | 近似值 | 对底色对比度 | 结论 |
-|---|---|---|---|
-| `--color-text-primary` | zinc-100 `#f4f4f5` | ≈15.4:1 | AAA |
-| `--color-text-secondary` | zinc-300 `#d4d4d8` | ≈12.4:1 | AAA |
-| `--color-text-tertiary` | zinc-400 `#a1a1aa` | ≈7.6:1 | AAA（高于 4.5:1 下限，留 WebView 渲染余量） |
-| `--color-text-disabled` | zinc-600 `#52525b` | ≈2.9:1 | 禁用态不承载信息，合规 |
-| `--color-accent-on` on accent-bg(indigo-600) | 白 on `#4f46e5` | ≈6.6:1 | AA |
-| 语义 fg（green/amber/red/blue-300） | 300 阶 | 6.3–9.8:1 | AA，且强制配图标/文字双编码 |
+| token                                        | 近似值             | 对底色对比度 | 结论                                        |
+| -------------------------------------------- | ------------------ | ------------ | ------------------------------------------- |
+| `--color-text-primary`                       | zinc-100 `#f4f4f5` | ≈15.4:1      | AAA                                         |
+| `--color-text-secondary`                     | zinc-300 `#d4d4d8` | ≈12.4:1      | AAA                                         |
+| `--color-text-tertiary`                      | zinc-400 `#a1a1aa` | ≈7.6:1       | AAA（高于 4.5:1 下限，留 WebView 渲染余量） |
+| `--color-text-disabled`                      | zinc-600 `#52525b` | ≈2.9:1       | 禁用态不承载信息，合规                      |
+| `--color-accent-on` on accent-bg(indigo-600) | 白 on `#4f46e5`    | ≈6.6:1       | AA                                          |
+| 语义 fg（green/amber/red/blue-300）          | 300 阶             | 6.3–9.8:1    | AA，且强制配图标/文字双编码                 |
 
 浅色（底取 white/zinc-50）：文本 primary zinc-900 ≈17:1、secondary zinc-700 ≈10.7:1、tertiary zinc-600 ≈7.6:1；语义 fg 改用 700 阶深色（如 danger `#b91c1c`）保证浅底 AA。
 

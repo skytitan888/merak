@@ -1,0 +1,2 @@
+# Husky 安装后由 git core.hooksPath 指向 .husky/；pnpm exec 保证用本地依赖。
+pnpm exec lint-staged

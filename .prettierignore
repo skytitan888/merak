@@ -1,0 +1,10 @@
+# 构建产物与依赖不格式化
+dist
+node_modules
+target
+src-tauri/icons
+pnpm-lock.yaml
+Cargo.lock
+
+# 生成产物（tauri icon / specta 生成的 TS 在 E3S1 后按目录再细化）
+src-tauri/gen

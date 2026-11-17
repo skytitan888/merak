@@ -54,59 +54,59 @@
 
 ### Epic E1：工程地基（6 PD）
 
-| ID | Story | 内容与验收 | 依赖 | PD |
-|---|---|---|---|---|
-| E1S1 | 仓库与 workspace 初始化 | git init；Cargo workspace（`src-tauri` core lib + bin 分离，lib 便于集成测试）；pnpm + Vite + React 18/19 + TS strict；目录结构（第 6 节）；rust-toolchain.toml  pin stable；.gitignore；engines | — | 1 |
-| E1S2 | Tauri 2.x 脚手架打通 | tauri.conf.json、窗口与 WebView 配置、dev 热更新（`tauri dev`）、MSVC target 跑通空窗口；自定义标题栏留 M1 | E1S1 | 1 |
-| E1S3 | 质量工具链 | rustfmt + clippy（-D warnings 分级）、ESLint + Prettier、tsc --noEmit strict、pre-commit（lint-staged）、commit 规范 | E1S1 | 1 |
-| E1S4 | CI 流水线 | GitHub Actions：fmt/clippy/test/tsc/eslint + Windows build 出 artifact；mac/ubuntu 先做 cargo check 编译门禁；签名与 release 留占位 | E1S3 | 1.5 |
-| E1S5 | 测试底座 | cargo test 集成测试目录、Vitest + React Testing Library、Tauri 测试模式；落地 §2.2 两条 gnu/tempfile 预案（MSVC 下先写文档与开关，不提前实现 gnu 分支） | E1S2 | 1 |
-| E1S6 | 日志与错误底座 | tracing + 滚动日志文件（app data 目录）；thiserror 统一错误类型并映射到前端可展示错误码；遥测开关默认关的配置位 | E1S1 | 0.5 |
+| ID   | Story                   | 内容与验收                                                                                                                                                                                      | 依赖 | PD  |
+| ---- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | --- |
+| E1S1 | 仓库与 workspace 初始化 | git init；Cargo workspace（`src-tauri` core lib + bin 分离，lib 便于集成测试）；pnpm + Vite + React 18/19 + TS strict；目录结构（第 6 节）；rust-toolchain.toml pin stable；.gitignore；engines | —    | 1   |
+| E1S2 | Tauri 2.x 脚手架打通    | tauri.conf.json、窗口与 WebView 配置、dev 热更新（`tauri dev`）、MSVC target 跑通空窗口；自定义标题栏留 M1                                                                                      | E1S1 | 1   |
+| E1S3 | 质量工具链              | rustfmt + clippy（-D warnings 分级）、ESLint + Prettier、tsc --noEmit strict、pre-commit（lint-staged）、commit 规范                                                                            | E1S1 | 1   |
+| E1S4 | CI 流水线               | GitHub Actions：fmt/clippy/test/tsc/eslint + Windows build 出 artifact；mac/ubuntu 先做 cargo check 编译门禁；签名与 release 留占位                                                             | E1S3 | 1.5 |
+| E1S5 | 测试底座                | cargo test 集成测试目录、Vitest + React Testing Library、Tauri 测试模式；落地 §2.2 两条 gnu/tempfile 预案（MSVC 下先写文档与开关，不提前实现 gnu 分支）                                         | E1S2 | 1   |
+| E1S6 | 日志与错误底座          | tracing + 滚动日志文件（app data 目录）；thiserror 统一错误类型并映射到前端可展示错误码；遥测开关默认关的配置位                                                                                 | E1S1 | 0.5 |
 
 ### Epic E2：应用外壳与设计系统（8 PD，可与 E3/E4 并行）
 
-| ID | Story | 内容与验收 | 依赖 | PD |
-|---|---|---|---|---|
-| E2S1 | Design token 初版 | 第 5 节全部 CSS Variables，深/浅双主题 + `prefers-color-scheme`，Token 文档页（Style guide 路由，仅 dev 可见） | E1S1 | 1.5 |
-| E2S2 | AppShell 三栏布局 | 窄导航/中栏/右栏 ResizablePanels；断点 ≥1200 三栏、860–1200 中栏折叠、<860 单栏+抽屉；窗口缩放走查 | E2S1 | 1.5 |
-| E2S3 | 一级导航与路由 | 7 个入口（会话/智能体/看板/知识库/市场/设备/设置），未做的入口 disabled + Coming soon  tooltip；路由状态持久化 | E2S2 | 1 |
-| E2S4 | 设置中心五层静态骨架 | 模型提供商 → MCP/工具 → 权限与安全 → 外观 → 数据与隐私，导航+空页+占位，顺序固定不可换 | E2S2 | 1 |
-| E2S5 | 基础组件库初版 | Button/Input/Select/Modal/Tooltip/Toast/Badge/Skeleton/EmptyState/ErrorState；每个组件齐五态（loading/empty/error/success/disabled） | E2S1 | 1.5 |
-| E2S6 | 无障碍基线 | 可见焦点环、tab 序检查、ARIA live region 全局容器、reduced-motion 媒体查询、文本对比度 ≥4.5:1 自查表 | E2S5 | 1 |
-| E2S7 | tray 与全局快捷键骨架 | 关窗驻留 tray、tray 菜单、快捷键唤起窗口（F15 的壳；默认 Win `Ctrl+Shift+M`，可配置位先建） | E1S2 | 0.5 |
+| ID   | Story                 | 内容与验收                                                                                                                           | 依赖 | PD  |
+| ---- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---- | --- |
+| E2S1 | Design token 初版     | 第 5 节全部 CSS Variables，深/浅双主题 + `prefers-color-scheme`，Token 文档页（Style guide 路由，仅 dev 可见）                       | E1S1 | 1.5 |
+| E2S2 | AppShell 三栏布局     | 窄导航/中栏/右栏 ResizablePanels；断点 ≥1200 三栏、860–1200 中栏折叠、<860 单栏+抽屉；窗口缩放走查                                   | E2S1 | 1.5 |
+| E2S3 | 一级导航与路由        | 7 个入口（会话/智能体/看板/知识库/市场/设备/设置），未做的入口 disabled + Coming soon tooltip；路由状态持久化                        | E2S2 | 1   |
+| E2S4 | 设置中心五层静态骨架  | 模型提供商 → MCP/工具 → 权限与安全 → 外观 → 数据与隐私，导航+空页+占位，顺序固定不可换                                               | E2S2 | 1   |
+| E2S5 | 基础组件库初版        | Button/Input/Select/Modal/Tooltip/Toast/Badge/Skeleton/EmptyState/ErrorState；每个组件齐五态（loading/empty/error/success/disabled） | E2S1 | 1.5 |
+| E2S6 | 无障碍基线            | 可见焦点环、tab 序检查、ARIA live region 全局容器、reduced-motion 媒体查询、文本对比度 ≥4.5:1 自查表                                 | E2S5 | 1   |
+| E2S7 | tray 与全局快捷键骨架 | 关窗驻留 tray、tray 菜单、快捷键唤起窗口（F15 的壳；默认 Win `Ctrl+Shift+M`，可配置位先建）                                          | E1S2 | 0.5 |
 
 ### Epic E3：Rust 核心与 IPC 骨架（9 PD，关键路径）
 
-| ID | Story | 内容与验收 | 依赖 | PD |
-|---|---|---|---|---|
-| E3S1 | IPC 契约与类型生成 | 第 4 节 command/event 清单定型；评估 **specta** 生成 TS 类型（spike 半天，含 React 19 + TS strict 兼容），备选手写 .d.ts；所有 IPC 强类型 | E1S2 | 1 |
-| E3S2 | 配置存储 | app config JSON + schema 版本号与迁移机制；默认安全值（遥测关、Strict 审批、最小权限开）；更新走单写入口 | E3S1 | 1 |
-| E3S3 | SQLite 持久化层 | rusqlite/sqlx 选型 spike（0.3d）→ 定库；session/message/audit/checkpoint 占位表 schema v1 + migration；连接单例与事务封装 | E3S1 | 1.5 |
-| E3S4 | 密钥保险库 | keyring crate 接 Windows Credential Manager；API key 不落明文、不进日志；trait 抽象预留 mac Keychain/Linux secret service | E3S2 | 1 |
-| E3S5 | 审计日志内核 | AuditEvent 结构（ts/action/target/decision/result/session_id/checkpoint_id）；写 SQLite + JSONL 导出 command（F10 底座） | E3S3 | 1.5 |
-| E3S6 | 事件总线 | Rust→前端推送频道（stream/timeline/approval/audit/mcp），事件类型与 IPC 契约同源；前端 useEvent hook | E3S1 | 1.5 |
-| E3S7 | 权限策略引擎骨架 | PolicyDecision(allow/ask/deny) + 四动作硬规则枚举（付款/发信/删除/提交，任何档位不可关）；M0 只建模型与单测，不接执行面 | E3S5 | 1 |
+| ID   | Story              | 内容与验收                                                                                                                                | 依赖 | PD  |
+| ---- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ---- | --- |
+| E3S1 | IPC 契约与类型生成 | 第 4 节 command/event 清单定型；评估 **specta** 生成 TS 类型（spike 半天，含 React 19 + TS strict 兼容），备选手写 .d.ts；所有 IPC 强类型 | E1S2 | 1   |
+| E3S2 | 配置存储           | app config JSON + schema 版本号与迁移机制；默认安全值（遥测关、Strict 审批、最小权限开）；更新走单写入口                                  | E3S1 | 1   |
+| E3S3 | SQLite 持久化层    | rusqlite/sqlx 选型 spike（0.3d）→ 定库；session/message/audit/checkpoint 占位表 schema v1 + migration；连接单例与事务封装                 | E3S1 | 1.5 |
+| E3S4 | 密钥保险库         | keyring crate 接 Windows Credential Manager；API key 不落明文、不进日志；trait 抽象预留 mac Keychain/Linux secret service                 | E3S2 | 1   |
+| E3S5 | 审计日志内核       | AuditEvent 结构（ts/action/target/decision/result/session_id/checkpoint_id）；写 SQLite + JSONL 导出 command（F10 底座）                  | E3S3 | 1.5 |
+| E3S6 | 事件总线           | Rust→前端推送频道（stream/timeline/approval/audit/mcp），事件类型与 IPC 契约同源；前端 useEvent hook                                      | E3S1 | 1.5 |
+| E3S7 | 权限策略引擎骨架   | PolicyDecision(allow/ask/deny) + 四动作硬规则枚举（付款/发信/删除/提交，任何档位不可关）；M0 只建模型与单测，不接执行面                   | E3S5 | 1   |
 
 ### Epic E4：模型 Provider 接入（F1，8 PD）
 
-| ID | Story | 内容与验收 | 依赖 | PD |
-|---|---|---|---|---|
-| E4S1 | provider 抽象 | Rust trait：chat 流式（SSE）/取消/模型列表/消息与 tool_call 结构；OpenAI 兼容协议优先 | E3S6 | 1 |
-| E4S2 | 三家适配 | OpenAI、Anthropic、OpenAI-compatible 自定义 base URL（覆盖 OpenRouter 与本地 Ollama，落实 OQ-6"只做接口不绑推理二进制"） | E4S1 | 1.5 |
-| E4S3 | provider 设置表单 | 前端表单 + key 录入走保险库 + **连通性自测按钮**（1-token ping，失败给可诊断错误码与文档链接） | E4S4↔E3S4 | 1 |
-| E4S4 | ChatComposer 与消息流 | 流式 token 渲染、中断取消、重试、基础 Markdown、错误态；严格走事件总线 | E4S1, E2S5 | 1.5 |
-| E4S5 | 会话管理（F9 底座） | 新建/列表/重命名/删除/持久化，重启完整恢复；本地搜索先 LIKE 实现，100+ 会话性能验证项挂 M1 | E3S3, E4S4 | 1.5 |
-| E4S6 | timeline 数据骨架（F2 前置） | 步骤节点数据结构（规划/工具/观察/产物 + 耗时/状态/来源）与折叠 UI，用 mock 事件驱动验证，真实事件 M1 接 | E3S6, E2S5 | 1.5 |
+| ID   | Story                        | 内容与验收                                                                                                               | 依赖       | PD  |
+| ---- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------- | --- |
+| E4S1 | provider 抽象                | Rust trait：chat 流式（SSE）/取消/模型列表/消息与 tool_call 结构；OpenAI 兼容协议优先                                    | E3S6       | 1   |
+| E4S2 | 三家适配                     | OpenAI、Anthropic、OpenAI-compatible 自定义 base URL（覆盖 OpenRouter 与本地 Ollama，落实 OQ-6"只做接口不绑推理二进制"） | E4S1       | 1.5 |
+| E4S3 | provider 设置表单            | 前端表单 + key 录入走保险库 + **连通性自测按钮**（1-token ping，失败给可诊断错误码与文档链接）                           | E4S4↔E3S4  | 1   |
+| E4S4 | ChatComposer 与消息流        | 流式 token 渲染、中断取消、重试、基础 Markdown、错误态；严格走事件总线                                                   | E4S1, E2S5 | 1.5 |
+| E4S5 | 会话管理（F9 底座）          | 新建/列表/重命名/删除/持久化，重启完整恢复；本地搜索先 LIKE 实现，100+ 会话性能验证项挂 M1                               | E3S3, E4S4 | 1.5 |
+| E4S6 | timeline 数据骨架（F2 前置） | 步骤节点数据结构（规划/工具/观察/产物 + 耗时/状态/来源）与折叠 UI，用 mock 事件驱动验证，真实事件 M1 接                  | E3S6, E2S5 | 1.5 |
 
 ### Epic E5：MCP client（F5，7 PD）
 
-| ID | Story | 内容与验收 | 依赖 | PD |
-|---|---|---|---|---|
-| E5S1 | MCP 协议 spike 与适配 | 评估官方 **rmcp** Rust SDK（stdio transport）成熟度（spike 0.5d），备选手写 JSON-RPC；实现 initialize/tools.list/tools.call | E3S1 | 1.5 |
-| E5S2 | server 配置管理 | 增删启停 MCP server（command/args/env），配置入库与密钥注入（env 从保险库取，不明文落配置） | E5S1, E3S4 | 1 |
-| E5S3 | 工具调用链 | LLM tool_call → 审批钩子（M0 写审计+ask UI 占位，不真拦截）→ MCP call → 结果回灌上下文；超时与取消 | E5S2, E4S1 | 1.5 |
-| E5S4 | MCP 设置 UI 与故障隔离 | server 卡片/工具列表/连通状态；子进程崩溃隔离与自动重连，单 server 失败不拖垮主进程（有测试） | E5S2, E2S5 | 1.5 |
-| E5S5 | 端到端演示场景 | filesystem MCP + 一个社区 server（如 fetch/time）跑通"对话→工具发现→调用→结果回灌→审计可见"，录屏入档 | E5S3, E5S4 | 1.5 |
+| ID   | Story                  | 内容与验收                                                                                                                  | 依赖       | PD  |
+| ---- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------- | --- |
+| E5S1 | MCP 协议 spike 与适配  | 评估官方 **rmcp** Rust SDK（stdio transport）成熟度（spike 0.5d），备选手写 JSON-RPC；实现 initialize/tools.list/tools.call | E3S1       | 1.5 |
+| E5S2 | server 配置管理        | 增删启停 MCP server（command/args/env），配置入库与密钥注入（env 从保险库取，不明文落配置）                                 | E5S1, E3S4 | 1   |
+| E5S3 | 工具调用链             | LLM tool_call → 审批钩子（M0 写审计+ask UI 占位，不真拦截）→ MCP call → 结果回灌上下文；超时与取消                          | E5S2, E4S1 | 1.5 |
+| E5S4 | MCP 设置 UI 与故障隔离 | server 卡片/工具列表/连通状态；子进程崩溃隔离与自动重连，单 server 失败不拖垮主进程（有测试）                               | E5S2, E2S5 | 1.5 |
+| E5S5 | 端到端演示场景         | filesystem MCP + 一个社区 server（如 fetch/time）跑通"对话→工具发现→调用→结果回灌→审计可见"，录屏入档                       | E5S3, E5S4 | 1.5 |
 
 **合计 38 理想人日**：1 人约 8 周（含 20% 缓冲）；2 人并行（E2 与 E3/E4/E5 两条线）约 4.5–5 周。排期需 OQ-10 输入后转日历计划。
 
@@ -116,22 +116,22 @@
 
 ### 4.1 Commands（前端 → Rust）
 
-| 域 | command | 入参（摘要） | 返回 | 备注 |
-|---|---|---|---|---|
-| config | `get_config` | — | AppConfig | |
-| | `update_config` | partial AppConfig | AppConfig | 单写入口，触发审计 |
-| provider | `list_providers` / `list_models` | provider_id? | 列表 | |
-| | `test_provider_connection` | provider 配置（不含明文 key，取保险库） | {ok, latency_ms, error?} | 连通性自测 |
-| chat | `create_session` / `list_sessions` / `rename_session` / `delete_session` | — | Session/Session[] | |
-| | `send_message` | session_id, content | ()，结果走事件 | 异步 |
-| | `cancel_stream` | session_id | () | |
-| mcp | `list_mcp_servers` / `upsert_mcp_server` / `remove_mcp_server` | 配置 | 列表/() | |
-| | `list_mcp_tools` | server_id? | Tool[] | |
-| | `call_mcp_tool` | server_id, tool, args | ToolResult | M0 仅手动/调试入口 |
-| audit | `query_audit_events` | filter（时间/动作/session） | AuditEvent[] | |
-| | `export_audit_jsonl` | filter, path | 文件路径 | |
-| vault | `store_secret` / `get_secret` / `delete_secret` | key, value? | —/value | 对接 Credential Manager |
-| system | `register_hotkey` / `show_main_window` | — | () | E2S7 |
+| 域       | command                                                                  | 入参（摘要）                            | 返回                     | 备注                    |
+| -------- | ------------------------------------------------------------------------ | --------------------------------------- | ------------------------ | ----------------------- |
+| config   | `get_config`                                                             | —                                       | AppConfig                |                         |
+|          | `update_config`                                                          | partial AppConfig                       | AppConfig                | 单写入口，触发审计      |
+| provider | `list_providers` / `list_models`                                         | provider_id?                            | 列表                     |                         |
+|          | `test_provider_connection`                                               | provider 配置（不含明文 key，取保险库） | {ok, latency_ms, error?} | 连通性自测              |
+| chat     | `create_session` / `list_sessions` / `rename_session` / `delete_session` | —                                       | Session/Session[]        |                         |
+|          | `send_message`                                                           | session_id, content                     | ()，结果走事件           | 异步                    |
+|          | `cancel_stream`                                                          | session_id                              | ()                       |                         |
+| mcp      | `list_mcp_servers` / `upsert_mcp_server` / `remove_mcp_server`           | 配置                                    | 列表/()                  |                         |
+|          | `list_mcp_tools`                                                         | server_id?                              | Tool[]                   |                         |
+|          | `call_mcp_tool`                                                          | server_id, tool, args                   | ToolResult               | M0 仅手动/调试入口      |
+| audit    | `query_audit_events`                                                     | filter（时间/动作/session）             | AuditEvent[]             |                         |
+|          | `export_audit_jsonl`                                                     | filter, path                            | 文件路径                 |                         |
+| vault    | `store_secret` / `get_secret` / `delete_secret`                          | key, value?                             | —/value                  | 对接 Credential Manager |
+| system   | `register_hotkey` / `show_main_window`                                   | —                                       | ()                       | E2S7                    |
 
 ### 4.2 Events（Rust → 前端，命名空间固定）
 
@@ -147,21 +147,21 @@
 
 ## 5. Design Token 清单（E2S1 落地为 `src/tokens/tokens.css`）
 
-| 类别 | Token（示例名） | 值/阶 |
-|---|---|---|
-| 背景 | `--color-bg-base / surface / elevated` | 深色默认：zinc-950/900/800；浅色等质映射 |
-| 边框 | `--color-border-subtle / strong` | 明度差受控，面板与窗口明度差 ≤2 级 |
-| 文本 | `--color-text-primary / secondary / tertiary / disabled` | 对比度 ≥4.5:1 |
-| 强调 | `--color-accent-*`（indigo 500/600/700 + on-accent） | 单一强调色 |
-| 语义 | `--color-success / warning / danger / info`（各含 bg/fg/border 三角色） | 不单独承载信息，配图标/文字 |
-| 间距 | `--space-0/1/2/3/4/6/8/12` | 0/4/8/12/16/24/32/48px，4px 网格 |
-| 字号 | `--font-size-xs/sm/base/lg/xl/2xl` | 12/13/14/16/20/24；行高 1.5 |
-| 字体 | `--font-sans / --font-mono` | 系统无衬线 + 等宽 |
-| 圆角 | `--radius-sm/md/lg/full` | 6/8/12/9999px |
-| 阴影 | `--shadow-sm/md` | 弱投影，禁止重阴影 |
-| 层级 | `--z-dropdown/modal/overlay/toast/tooltip` | 固定枚举 |
-| 动效 | `--motion-fast/base/slow` + `--ease-standard` | 150/200/250ms；reduced-motion 时归零 |
-| 布局 | `--nav-width-collapsed/expanded`、面板 min-width | 56/220px |
+| 类别 | Token（示例名）                                                         | 值/阶                                    |
+| ---- | ----------------------------------------------------------------------- | ---------------------------------------- |
+| 背景 | `--color-bg-base / surface / elevated`                                  | 深色默认：zinc-950/900/800；浅色等质映射 |
+| 边框 | `--color-border-subtle / strong`                                        | 明度差受控，面板与窗口明度差 ≤2 级       |
+| 文本 | `--color-text-primary / secondary / tertiary / disabled`                | 对比度 ≥4.5:1                            |
+| 强调 | `--color-accent-*`（indigo 500/600/700 + on-accent）                    | 单一强调色                               |
+| 语义 | `--color-success / warning / danger / info`（各含 bg/fg/border 三角色） | 不单独承载信息，配图标/文字              |
+| 间距 | `--space-0/1/2/3/4/6/8/12`                                              | 0/4/8/12/16/24/32/48px，4px 网格         |
+| 字号 | `--font-size-xs/sm/base/lg/xl/2xl`                                      | 12/13/14/16/20/24；行高 1.5              |
+| 字体 | `--font-sans / --font-mono`                                             | 系统无衬线 + 等宽                        |
+| 圆角 | `--radius-sm/md/lg/full`                                                | 6/8/12/9999px                            |
+| 阴影 | `--shadow-sm/md`                                                        | 弱投影，禁止重阴影                       |
+| 层级 | `--z-dropdown/modal/overlay/toast/tooltip`                              | 固定枚举                                 |
+| 动效 | `--motion-fast/base/slow` + `--ease-standard`                           | 150/200/250ms；reduced-motion 时归零     |
+| 布局 | `--nav-width-collapsed/expanded`、面板 min-width                        | 56/220px                                 |
 
 ---
 
@@ -208,14 +208,14 @@ merak002/
 
 ## 8. M0 风险登记
 
-| 风险 | 等级 | 对策 |
-|---|---|---|
-| windows-gnu manifest 崩溃（0xC0000139）复发 | 高 | 默认 MSVC；build.rs 预案与测试 env 开关写进 E1S5，不主动开 gnu target |
-| rmcp / specta SDK 成熟度不足 | 中 | 各设 0.5d spike 门，备选手写 JSON-RPC / 手写 .d.ts，spike 失败当周转备选不恋战 |
-| 包体积超预算（长期 ≤30MB） | 中 | M0 建体积基线表（每个 release 记录），Rust 依赖严格 feature 裁剪，sqlx 慎选 TLS/runtime 特性 |
-| 工具调用链的审批占位在 M1 返工 | 低 | E3S7 策略模型与 E5S3 钩子按最终 F3 形态设计接口，M0 只缺真实拦截器 |
-| 单人力关键路径无缓冲 | 中 | E2 先行并行化；spike 类故事超时即升级，不静默延期 |
-| 测试 tempfile 命中 .git 误判 | 中 | §2.2 junction 方案文档化进 E1S5，CI 用固定 TEST_TMPDIR |
+| 风险                                        | 等级 | 对策                                                                                         |
+| ------------------------------------------- | ---- | -------------------------------------------------------------------------------------------- |
+| windows-gnu manifest 崩溃（0xC0000139）复发 | 高   | 默认 MSVC；build.rs 预案与测试 env 开关写进 E1S5，不主动开 gnu target                        |
+| rmcp / specta SDK 成熟度不足                | 中   | 各设 0.5d spike 门，备选手写 JSON-RPC / 手写 .d.ts，spike 失败当周转备选不恋战               |
+| 包体积超预算（长期 ≤30MB）                  | 中   | M0 建体积基线表（每个 release 记录），Rust 依赖严格 feature 裁剪，sqlx 慎选 TLS/runtime 特性 |
+| 工具调用链的审批占位在 M1 返工              | 低   | E3S7 策略模型与 E5S3 钩子按最终 F3 形态设计接口，M0 只缺真实拦截器                           |
+| 单人力关键路径无缓冲                        | 中   | E2 先行并行化；spike 类故事超时即升级，不静默延期                                            |
+| 测试 tempfile 命中 .git 误判                | 中   | §2.2 junction 方案文档化进 E1S5，CI 用固定 TEST_TMPDIR                                       |
 
 ---
 
@@ -231,12 +231,12 @@ merak002/
 
 全部 36 张卡片（5 Epic 父卡 + 29 Story 子卡，父子层级 depth 0/1）位于看板 **backlog** 列，不会自动执行；开工时由人工移 todo 后再 run。工作区 86e019b2-a036-4082-8e89-166ad6a96faa，标签统一含 `M0` + Epic 标签，关键路径 Story 额外带 `关键路径` 标签。
 
-| Epic | 父卡 ID | 子卡数 |
-|---|---|---|
-| E1 工程地基 | cb43ff9c-1566-4e05-b869-56f1c54ba8c7 | 6 |
-| E2 外壳设计 | 413cedfc-cc22-4a23-8dea-503637f5491c | 7 |
-| E3 Rust 核心 | df0e7562-f8fc-4c15-9fa7-54af388f7f4c | 7 |
-| E4 Provider | 5409e2a7-4f20-4d28-a7b3-a1b8ee5bbaf5 | 6 |
-| E5 MCP | 301c743a-1fce-41e5-a71b-05d7e0b46d23 | 5 |
+| Epic         | 父卡 ID                              | 子卡数 |
+| ------------ | ------------------------------------ | ------ |
+| E1 工程地基  | cb43ff9c-1566-4e05-b869-56f1c54ba8c7 | 6      |
+| E2 外壳设计  | 413cedfc-cc22-4a23-8dea-503637f5491c | 7      |
+| E3 Rust 核心 | df0e7562-f8fc-4c15-9fa7-54af388f7f4c | 7      |
+| E4 Provider  | 5409e2a7-4f20-4d28-a7b3-a1b8ee5bbaf5 | 6      |
+| E5 MCP       | 301c743a-1fce-41e5-a71b-05d7e0b46d23 | 5      |
 
 每张 Story 子卡的执行 prompt 内含：前置依赖、分步实施、可验证验收（与本文第 3 节一致）、证据要求；spike 类（E3S1 specta、E3S3 选库、E5S1 rmcp）均带限时与备选方案，超时当周转备选不恋战。

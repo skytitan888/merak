@@ -9,12 +9,12 @@
 
 ### 0.1 赛道分类（按"产品形态 × 自动化边界"切四象限）
 
-| 象限 | 定义 | 代表 |
-|---|---|---|
-| A. 电脑操作/GUI agent | 直接操控 OS GUI（鼠标键盘/无障碍树/截图 VLM），目标是跨应用通用自动化 | cua、vercel agent-desktop、UI-TARS、Agent-S、Claude Computer Use、Manus |
-| B. 通用 agent 桌面客户端 | 聊天为骨架，聚合多模型 + MCP/插件/知识库/agent 工作区 | LobeHub、Cherry Studio、Chatbox、Jan、cc-haha、Kun、5ire |
-| C. agentic coding IDE/工作台 | 以代码仓库为中心的 agent，IDE 或 CLI+桌面壳 | Cursor、Cline、oh-my-pi、OpenHands、agentbox、codeg |
-| D. 闭源商业 agent 产品 | SaaS/桌面/浏览器形态的商业化通用或垂直 agent | Manus、Devin、ChatGPT/Claude 桌面端、AutoGLM、RPA 三巨头 |
+| 象限                         | 定义                                                                  | 代表                                                                    |
+| ---------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| A. 电脑操作/GUI agent        | 直接操控 OS GUI（鼠标键盘/无障碍树/截图 VLM），目标是跨应用通用自动化 | cua、vercel agent-desktop、UI-TARS、Agent-S、Claude Computer Use、Manus |
+| B. 通用 agent 桌面客户端     | 聊天为骨架，聚合多模型 + MCP/插件/知识库/agent 工作区                 | LobeHub、Cherry Studio、Chatbox、Jan、cc-haha、Kun、5ire                |
+| C. agentic coding IDE/工作台 | 以代码仓库为中心的 agent，IDE 或 CLI+桌面壳                           | Cursor、Cline、oh-my-pi、OpenHands、agentbox、codeg                     |
+| D. 闭源商业 agent 产品       | SaaS/桌面/浏览器形态的商业化通用或垂直 agent                          | Manus、Devin、ChatGPT/Claude 桌面端、AutoGLM、RPA 三巨头                |
 
 ### 0.2 多维评分维度（报告统一用这 8 维）
 
@@ -33,58 +33,58 @@
 
 ### A. 电脑操作 / GUI agent
 
-| 项目 | Star | 语言/栈 | 许可证 | 最近 push | 状态信号 |
-|---|---|---|---|---|---|
-| trycua/cua | 32,418 | Rust | MIT | 2026-11-16 | 极活跃；computer-use 2.0，跨 OS 沙箱+驱动+benchmark |
-| vercel-labs/agent-desktop | 24,393 | Rust | Apache-2.0 | 2026-11-15 | 极活跃；无障碍 API+MCP 路线，CLI 形态 |
-| NanmiCoder/cc-haha | 15,461 | TS/Electron+React | NOASSERTION | 2026-11-16 | 极活跃；Claude Code 桌面工作台，多 agent+worktree+技能市场+桌面宠物 |
-| simular-ai/Agent-S | 12,982 | Python | Apache-2.0 | 2026-11-13 | 活跃；grounding/planning/memory/RAG |
-| OthersideAI/self-operating-computer | 10,312 | Python | MIT | 2026-10-19 | 放缓；pyautogui 坐标流代表，HyperWrite 背书 |
-| showlab/ShowUI | 1,930 | Python | — | 2026-04-24 | CVPR 2025 VLA 模型，研究向 |
-| showlab/computer_use_ootb | 1,977 | Python | Apache-2.0 | 2025-05-21 | **停滞约 18 个月** |
-| openai/openai-cua-sample-app | 1,928 | TS | MIT | 2026-10-19 | 官方示例，非产品 |
-| szczyglis-dev/py-gpt | 2,028 | Python | NOASSERTION | 2026-10-06 | 活跃；功能最全的本地桌面助手之一（MCP/RAG/语音/vision/computer use） |
-| bytedance/UI-TARS-desktop | 39,599 | TS | Apache-2.0 | 2026-10-09 | **已归档 archived=true（只读）**；多模态全栈（agent-tars/browser-use/gui-operator/cowork/MCP/VLM） |
-| openinterpreter/openinterpreter | 68,894 | **已从 Python 转 Rust** | Apache-2.0 | 2026-11-15 | 极活跃但定位转向开源模型 coding agent（Kimi K3/GLM 5.3），脱离桌面 computer-use 叙事 |
+| 项目                                | Star   | 语言/栈                 | 许可证      | 最近 push  | 状态信号                                                                                           |
+| ----------------------------------- | ------ | ----------------------- | ----------- | ---------- | -------------------------------------------------------------------------------------------------- |
+| trycua/cua                          | 32,418 | Rust                    | MIT         | 2026-11-16 | 极活跃；computer-use 2.0，跨 OS 沙箱+驱动+benchmark                                                |
+| vercel-labs/agent-desktop           | 24,393 | Rust                    | Apache-2.0  | 2026-11-15 | 极活跃；无障碍 API+MCP 路线，CLI 形态                                                              |
+| NanmiCoder/cc-haha                  | 15,461 | TS/Electron+React       | NOASSERTION | 2026-11-16 | 极活跃；Claude Code 桌面工作台，多 agent+worktree+技能市场+桌面宠物                                |
+| simular-ai/Agent-S                  | 12,982 | Python                  | Apache-2.0  | 2026-11-13 | 活跃；grounding/planning/memory/RAG                                                                |
+| OthersideAI/self-operating-computer | 10,312 | Python                  | MIT         | 2026-10-19 | 放缓；pyautogui 坐标流代表，HyperWrite 背书                                                        |
+| showlab/ShowUI                      | 1,930  | Python                  | —           | 2026-04-24 | CVPR 2025 VLA 模型，研究向                                                                         |
+| showlab/computer_use_ootb           | 1,977  | Python                  | Apache-2.0  | 2025-05-21 | **停滞约 18 个月**                                                                                 |
+| openai/openai-cua-sample-app        | 1,928  | TS                      | MIT         | 2026-10-19 | 官方示例，非产品                                                                                   |
+| szczyglis-dev/py-gpt                | 2,028  | Python                  | NOASSERTION | 2026-10-06 | 活跃；功能最全的本地桌面助手之一（MCP/RAG/语音/vision/computer use）                               |
+| bytedance/UI-TARS-desktop           | 39,599 | TS                      | Apache-2.0  | 2026-10-09 | **已归档 archived=true（只读）**；多模态全栈（agent-tars/browser-use/gui-operator/cowork/MCP/VLM） |
+| openinterpreter/openinterpreter     | 68,894 | **已从 Python 转 Rust** | Apache-2.0  | 2026-11-15 | 极活跃但定位转向开源模型 coding agent（Kimi K3/GLM 5.3），脱离桌面 computer-use 叙事               |
 
 ### B. 通用 agent 桌面客户端 / MCP 客户端
 
-| 项目 | Star | 栈 | 许可证 | 最近 push | 定位要点 |
-|---|---|---|---|---|---|
-| lobehub/lobehub（原 lobe-chat） | 85,609 | TS | NOASSERTION | 2026-11-16 | 转向 "Super-Agents on Your Team"，agent-harness/loop-engineering/proactive-agent/skills |
-| KunAgent/Kun | 6,379 | TS/Electron+React | NOASSERTION | 2026-11-16 | 本地优先 agent workspace，一套 runtime 出桌面 GUI+TUI |
-| op7418/CodePilot | 6,522 | TS/Electron+Next.js | NOASSERTION | 2026-09-22 | 多 provider+MCP+skills+手机控制 |
-| nanbingxyz/5ire | 5,373 | TS | NOASSERTION | 2026-11-05 | 跨平台 MCP 客户端+本地知识库 |
-| omnirush-ai/omnirush-gui | 5,036 | TS | NOASSERTION | 2026-11-15 | 桌面 coding agent，免费前沿模型 |
-| spacering-net/codeg | 4,495 | **Rust** | Apache-2.0 | 2026-11-15 | 多 agent 编码工作台，聚合 Claude Code/Codex/OpenCode/Pi/Grok；ACP/deepseek-harness/worktrees；桌面/自托管/Docker |
-| AI-QL/tuui | 1,160 | TS | Apache-2.0 | 2026-05-14 | **停滞**；MCP 客户端+eval/playground |
-| runebookai/tome | 629 | Svelte | Apache-2.0 | 2025-10-20 | **已归档**；LLM+MCP 桌面客户端 |
-| helloHub1212/dsh-windows-mcp | 1,396 | JS | MIT | 2026-11-15 | DSH 插件式 Windows computer-use MCP（同生态参照） |
-| bvisible/mcp-ssh-manager | 544 | JS | MIT | 活跃 | 人工审批+加密保险库+审计 trail，桌面 app+CLI |
-| savannahfeder/agentbox | 419 | Electron | GPL-3.0 | 新 | 并行数十个 Claude Code/Codex agent，各自 worktree，邮件式回复+看板 |
-| FaqFirebase/pi-desktop | 411 | — | — | 新 | Pi agent 桌面 GUI（chat/文件编辑/终端/diff） |
-| justhil/pi-app | 406 | — | — | 新 | Pi 桌面：流式 timeline、git hunk 级审查、session tree |
-| Jaxton07/percho | 536 | — | MIT | 新 | 极简 Pi 桌面 |
+| 项目                            | Star   | 栈                  | 许可证      | 最近 push  | 定位要点                                                                                                         |
+| ------------------------------- | ------ | ------------------- | ----------- | ---------- | ---------------------------------------------------------------------------------------------------------------- |
+| lobehub/lobehub（原 lobe-chat） | 85,609 | TS                  | NOASSERTION | 2026-11-16 | 转向 "Super-Agents on Your Team"，agent-harness/loop-engineering/proactive-agent/skills                          |
+| KunAgent/Kun                    | 6,379  | TS/Electron+React   | NOASSERTION | 2026-11-16 | 本地优先 agent workspace，一套 runtime 出桌面 GUI+TUI                                                            |
+| op7418/CodePilot                | 6,522  | TS/Electron+Next.js | NOASSERTION | 2026-09-22 | 多 provider+MCP+skills+手机控制                                                                                  |
+| nanbingxyz/5ire                 | 5,373  | TS                  | NOASSERTION | 2026-11-05 | 跨平台 MCP 客户端+本地知识库                                                                                     |
+| omnirush-ai/omnirush-gui        | 5,036  | TS                  | NOASSERTION | 2026-11-15 | 桌面 coding agent，免费前沿模型                                                                                  |
+| spacering-net/codeg             | 4,495  | **Rust**            | Apache-2.0  | 2026-11-15 | 多 agent 编码工作台，聚合 Claude Code/Codex/OpenCode/Pi/Grok；ACP/deepseek-harness/worktrees；桌面/自托管/Docker |
+| AI-QL/tuui                      | 1,160  | TS                  | Apache-2.0  | 2026-05-14 | **停滞**；MCP 客户端+eval/playground                                                                             |
+| runebookai/tome                 | 629    | Svelte              | Apache-2.0  | 2025-10-20 | **已归档**；LLM+MCP 桌面客户端                                                                                   |
+| helloHub1212/dsh-windows-mcp    | 1,396  | JS                  | MIT         | 2026-11-15 | DSH 插件式 Windows computer-use MCP（同生态参照）                                                                |
+| bvisible/mcp-ssh-manager        | 544    | JS                  | MIT         | 活跃       | 人工审批+加密保险库+审计 trail，桌面 app+CLI                                                                     |
+| savannahfeder/agentbox          | 419    | Electron            | GPL-3.0     | 新         | 并行数十个 Claude Code/Codex agent，各自 worktree，邮件式回复+看板                                               |
+| FaqFirebase/pi-desktop          | 411    | —                   | —           | 新         | Pi agent 桌面 GUI（chat/文件编辑/终端/diff）                                                                     |
+| justhil/pi-app                  | 406    | —                   | —           | 新         | Pi 桌面：流式 timeline、git hunk 级审查、session tree                                                            |
+| Jaxton07/percho                 | 536    | —                   | MIT         | 新         | 极简 Pi 桌面                                                                                                     |
 
 ### C. agentic IDE / coding agent
 
-| 项目 | Star | 栈 | 许可证 | 最近 push | 定位 |
-|---|---|---|---|---|---|
-| cline/cline | 71,671 | TS | Apache-2.0 | 2026-11-13 | 自治 coding agent，SDK/IDE 扩展/CLI 三形态 |
-| can1357/oh-my-pi | 39,148 | TS（bun/rust/tui） | MIT | 2026-11-16 | "Coding agent with the IDE wired in"，Stencil Labs |
-| oraios/serena | 31,424 | Python | NOASSERTION | 2026-11-15 | MCP 语义检索/编辑工具包，LSP/JetBrains |
-| onlook-dev/onlook | 27,225 | TS | Apache-2.0 | 2026-10-21 | AI-first 可视化设计，Figma→React/Next/Tailwind 真实代码 |
-| JetBrains/thinkrail | 8,291 | TS | Apache-2.0 | 2026-11-16 | spec-driven、agent skills、pi-agent 扩展 |
-| stagewise-io/stagewise | 6,836 | TS | **AGPL-3.0** | 2026-11-10 | 开源 agentic IDE，agent 编排+app preview+git |
-| PawanOsman/OpenCursor | 6,049 | TS | MIT | — | VS Code 扩展，Cursor 平替，多 provider 含本地、MCP |
-| get-bb/bb | 5,644 | TS | MIT | 2026-11-16 | "agent IDE that builds itself"（ADE） |
+| 项目                   | Star   | 栈                 | 许可证       | 最近 push  | 定位                                                    |
+| ---------------------- | ------ | ------------------ | ------------ | ---------- | ------------------------------------------------------- |
+| cline/cline            | 71,671 | TS                 | Apache-2.0   | 2026-11-13 | 自治 coding agent，SDK/IDE 扩展/CLI 三形态              |
+| can1357/oh-my-pi       | 39,148 | TS（bun/rust/tui） | MIT          | 2026-11-16 | "Coding agent with the IDE wired in"，Stencil Labs      |
+| oraios/serena          | 31,424 | Python             | NOASSERTION  | 2026-11-15 | MCP 语义检索/编辑工具包，LSP/JetBrains                  |
+| onlook-dev/onlook      | 27,225 | TS                 | Apache-2.0   | 2026-10-21 | AI-first 可视化设计，Figma→React/Next/Tailwind 真实代码 |
+| JetBrains/thinkrail    | 8,291  | TS                 | Apache-2.0   | 2026-11-16 | spec-driven、agent skills、pi-agent 扩展                |
+| stagewise-io/stagewise | 6,836  | TS                 | **AGPL-3.0** | 2026-11-10 | 开源 agentic IDE，agent 编排+app preview+git            |
+| PawanOsman/OpenCursor  | 6,049  | TS                 | MIT          | —          | VS Code 扩展，Cursor 平替，多 provider 含本地、MCP      |
+| get-bb/bb              | 5,644  | TS                 | MIT          | 2026-11-16 | "agent IDE that builds itself"（ADE）                   |
 
 ### 相邻 Tauri 参照（非 agent 但同技术栈+AI/MCP）
 
-| 项目 | Star | 栈 | 要点 |
-|---|---|---|---|
-| t8y2/dbx | 30,481 | Rust+Tauri+Vue | 安装包 25MB，DB 客户端+AI+MCP，Apache-2.0 活跃 |
-| OtterMind/Chat2DB | 28,363 | Java | DB+AI+MCP 多端（非 Tauri，作产品对照） |
+| 项目              | Star   | 栈             | 要点                                           |
+| ----------------- | ------ | -------------- | ---------------------------------------------- |
+| t8y2/dbx          | 30,481 | Rust+Tauri+Vue | 安装包 25MB，DB 客户端+AI+MCP，Apache-2.0 活跃 |
+| OtterMind/Chat2DB | 28,363 | Java           | DB+AI+MCP 多端（非 Tauri，作产品对照）         |
 
 ---
 
@@ -108,6 +108,7 @@
 #### A-1 标杆项目逐项
 
 **trycua/cua（与 Merak 技术栈最相关，重点研究对象）** — [github.com/trycua/cua](https://github.com/trycua/cua) · cua.ai
+
 - 32,418★（API 精确），Rust 核心 + Python/TS/Swift SDK，双许可：核心 **MIT**，Cua Spaces/Driver Bench 为 **FSL-1.1-MIT**（2 年后转 MIT、禁竞争性托管）。
 - **桌面壳架构（Merak 直接参照）：Cua Spaces 桌面 app，macOS 用原生 Swift，Linux/Windows 版用 Tauri（apps/cua-spaces 共享 Rust 核心）**。UI：菜单栏+刘海入口、live stream 屏幕直播、Teleport 迁移已登录 app、多人多光标协作、Keyvault 密钥库。
 - Cua Driver 后台运行不抢鼠标焦点；经 CLI/MCP/SDK 接入 Claude Code/Codex；Lume 本地 VM 沙箱；自研 CUA-S1 小模型；商业 Pro $18/月。
@@ -115,10 +116,12 @@
 **vercel-labs/agent-desktop** — 24,393★（API 精确），Rust，Apache-2.0，极活跃；accessibility-api + MCP 路线的 "Computer use CLI for AI agents"，homepage agent-browser.dev/desktop。
 
 **bytedance/UI-TARS-desktop（已归档但 UI 完成度参照价值高）** — 39,599★，**archived=true 只读**；同仓双品牌：UI-TARS Desktop=Electron 桌面 app（apps/ui-tars），Agent TARS=Node≥22 CLI+Web UI（内核基于 MCP）。
+
 - 能力：自研 UI-TARS/Seed-1.5/1.6 VLM 截图视觉识别+精确键鼠，Win/macOS/Browser，可全本地；v0.2 免费 Remote Computer/Browser Operator；Agent TARS 混合浏览器 GUI grounding/DOM、Event Stream 驱动。
 - UI：重设计的 Agent UI 会话区+任务视图+浏览器操作器，是种子项目里桌面完成度最高者之一。
 
 **Open Interpreter（重大转向，已非 GUI agent 主业）** — 68,894★（API 精确），Apache-2.0：
+
 - Python 版冻结为社区 fork（endolith/open-interpreter）；**主仓已是 Rust 重写的 OpenAI Codex fork，定位低成本开源模型 coding agent，纯 TUI 无 GUI**；完整桌面客户端拆到新仓 **openinterpreter/interpreter-workstation**。
 - 能力：ACP/Codex-exec 协议、MCP、skills、permissions、AGENTS.md、多 harness 切换；computer use 靠 QA skill（agent-browser 控浏览器、trycua/cua 控原生 app），非内建截图循环。
 - 旁支 Open Interpreter 01：5.2k★，最后提交 2024-11，停更近 2 年（语音硬件，非桌面 GUI agent）。
@@ -128,6 +131,7 @@
 **OthersideAI/self-operating-computer** — 10,312★（API 精确），MIT，**纯 CLI 无 GUI**；截图→多模态决策→pyautogui 键鼠的鼻祖框架；默认 OCR 坐标 hash 模式，另有 SoM(YOLOv8)、--voice；OCR 坐标路线脆弱，更新放缓。
 
 **OpenAdapt（OpenAdaptAI/OpenAdapt，RPA 思路异类）** — 1.9k★，MIT，活跃；**有 Desktop 应用 + 菜单栏 tray + 配对手机一键审批**。
+
 - 核心哲学"给 agent 一个程序而非鼠标"：录制一次→编译可复用程序→Run 时 0 模型调用 0 截图外发；Explore/Run/Repair 三模式；优先读 DOM/UIA/AT-SPI，远端桌面才用像素；保存前核对+保存后 read-back 校验，失败即 HALT；MCP server + Agent Skills。
 - 可靠性数据：OpenEMR 场景纯 agent 36.5s/$0.08 vs 编译程序 22.5s/$0；pre-1.0、门槛高。
 
@@ -160,16 +164,16 @@
 
 #### B-1 桌面原生客户端（Merak 最直接对标）
 
-| 项目 | Star | 栈/许可证 | UI 形态 | 能力深度 | 短板 |
-|---|---|---|---|---|---|
-| **LobeHub**（原 lobe-chat） | 85,609 | Next.js+TS，官方 Electron 桌面端（apps/desktop+electron-builder 实测），Web/Docker/PWA；package.json 标 MIT（GitHub 判 NOASSERTION） | 三栏；艺术化主题/色板皮肤；agent+插件市场（market-sdk）为行业标杆 | MCP client、skills、super-agent、知识库 RAG、Artifacts、多 IM 适配器、商业 API+Ollama | Electron 包体重；协议非 OSI 标准；issue 积压 1357 |
-| **Cherry Studio** | 53,555 | Electron 45+React 19，**AGPL-3.0** | 侧边栏会话+助手市场+密集设置中心；功能密度全赛道最高 | MCP（sdk+client/server）、**@cherrystudio/computer-use 电脑控制**、Claude Agent SDK/ACP、sqlite-vec 本地 RAG、OCR/TTS、xyflow 流程图；Win/mac/Linux 含中国版双构建 | AGPL 强传染性；包体大 |
-| **Chatbox** | 42,343 | Electron 35+React+Mantine，**GPL-3.0**，Capacitor 移动版 | 轻量克制、单栏/双栏，易用优先 | MCP、libsql+Mastra RAG、sandbox-runtime | 多 agent 编排浅 |
-| **Jan** | 45,737 | **Tauri+Rust（本赛道唯一成规模 Tauri 同类）**，Apache-2.0 系（版权归 Menlo Research，被判 NOASSERTION），llama.cpp | 模型管理界面突出；本地优先徽章显性化（"100% 离线 ChatGPT 替代品"） | llama.cpp 本地推理+模型下载器为核心，全离线 | MCP/agent 生态弱于 Lobe 系 |
-| **goose**（aaif-goose/goose，原 Block，现 Linux 基金会 AAIF） | 56,675 | **Electron 壳（ui/desktop electron-builder/Forge 实测）+ Rust 核心**，Apache-2.0 | desktop+CLI+API 三形态；任务型自主 agent 而非聊天包装 | 70+ MCP 扩展、15+ provider、支持 ACP | 消费级视觉打磨弱 |
-| **5ire** | 5,373 | TS 跨平台，NOASSERTION | 轻量 MCP 配置交互可参考 | MCP client+本地知识库 | 小众 |
-| **CodePilot**（op7418，2026-02 建仓涨星快） | 6,522 | Electron+Next.js，许可证未查到 | 多模型 agent 桌面客户端 | 任意 provider、MCP+skills、手机控制 | 年轻、协议不明 |
-| **tuui** | 1,160 | TS，Apache-2.0，**停滞** | MCP+eval/playground | 桌面 MCP 集成 | 早期停更 |
+| 项目                                                          | Star   | 栈/许可证                                                                                                                            | UI 形态                                                            | 能力深度                                                                                                                                                           | 短板                                              |
+| ------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| **LobeHub**（原 lobe-chat）                                   | 85,609 | Next.js+TS，官方 Electron 桌面端（apps/desktop+electron-builder 实测），Web/Docker/PWA；package.json 标 MIT（GitHub 判 NOASSERTION） | 三栏；艺术化主题/色板皮肤；agent+插件市场（market-sdk）为行业标杆  | MCP client、skills、super-agent、知识库 RAG、Artifacts、多 IM 适配器、商业 API+Ollama                                                                              | Electron 包体重；协议非 OSI 标准；issue 积压 1357 |
+| **Cherry Studio**                                             | 53,555 | Electron 45+React 19，**AGPL-3.0**                                                                                                   | 侧边栏会话+助手市场+密集设置中心；功能密度全赛道最高               | MCP（sdk+client/server）、**@cherrystudio/computer-use 电脑控制**、Claude Agent SDK/ACP、sqlite-vec 本地 RAG、OCR/TTS、xyflow 流程图；Win/mac/Linux 含中国版双构建 | AGPL 强传染性；包体大                             |
+| **Chatbox**                                                   | 42,343 | Electron 35+React+Mantine，**GPL-3.0**，Capacitor 移动版                                                                             | 轻量克制、单栏/双栏，易用优先                                      | MCP、libsql+Mastra RAG、sandbox-runtime                                                                                                                            | 多 agent 编排浅                                   |
+| **Jan**                                                       | 45,737 | **Tauri+Rust（本赛道唯一成规模 Tauri 同类）**，Apache-2.0 系（版权归 Menlo Research，被判 NOASSERTION），llama.cpp                   | 模型管理界面突出；本地优先徽章显性化（"100% 离线 ChatGPT 替代品"） | llama.cpp 本地推理+模型下载器为核心，全离线                                                                                                                        | MCP/agent 生态弱于 Lobe 系                        |
+| **goose**（aaif-goose/goose，原 Block，现 Linux 基金会 AAIF） | 56,675 | **Electron 壳（ui/desktop electron-builder/Forge 实测）+ Rust 核心**，Apache-2.0                                                     | desktop+CLI+API 三形态；任务型自主 agent 而非聊天包装              | 70+ MCP 扩展、15+ provider、支持 ACP                                                                                                                               | 消费级视觉打磨弱                                  |
+| **5ire**                                                      | 5,373  | TS 跨平台，NOASSERTION                                                                                                               | 轻量 MCP 配置交互可参考                                            | MCP client+本地知识库                                                                                                                                              | 小众                                              |
+| **CodePilot**（op7418，2026-02 建仓涨星快）                   | 6,522  | Electron+Next.js，许可证未查到                                                                                                       | 多模型 agent 桌面客户端                                            | 任意 provider、MCP+skills、手机控制                                                                                                                                | 年轻、协议不明                                    |
+| **tuui**                                                      | 1,160  | TS，Apache-2.0，**停滞**                                                                                                             | MCP+eval/playground                                                | 桌面 MCP 集成                                                                                                                                                      | 早期停更                                          |
 
 #### B-2 自托管 Web/RAG（无原生壳，但 AnythingLLM 例外发桌面包）
 
@@ -210,36 +214,36 @@
 
 #### C-1 闭源商业 IDE（9 个，含 2025–2026 行业并购时间线）
 
-| 产品 | 形态/栈 | 定价 | UI 与 agent 范式 | 关键事件 |
-|---|---|---|---|---|
-| **Cursor**（Anysphere→SpaceXAI） | 闭源 VS Code fork，Win/mac/Linux+iOS | Pro $20/月起；ARR $30 亿 | 侧栏 agent 面板+内联 Tab 补全+diff 逐项接受+检查点回滚；Cursor 2.0 多 agent 并行（worktree/远程机）、后台云 agent、Bugbot PR 评审 | **2026-08 被 SpaceX 以 600 亿美元全股票收购**；自研 Composer 2（承认基于 Kimi 2.5 授权）；2025 用量计费风波 |
-| **Windsurf → Devin Desktop** | 闭源 VS Code fork | — | Cascade agent 侧栏+plan/act | 2025-07 Google 24 亿美元挖走 CEO/核心团队（技术注入 Antigravity）；残余被 Cognition 收购，**2026-06 更名 Devin Desktop**，windsurf.com 301 至 devin.ai |
-| **Trae**（字节） | 闭源 VS Code fork，桌面+Web(SOLO) | 五档 Free/$3/$10/$30/$100，2026-02 改 token 计费 | SOLO 自主模式并行云端任务（Free 2→Ultra 20 个）、Chat/Builder、MCP、兼容 VS Code 扩展 | 重度会话耗额快、数据合规疑虑 |
-| **Google Antigravity** | VS Code fork（含 Windsurf 技术） | 免费周配额+AI Pro/Ultra（新增 $100 档） | 2026-05 升 2.0：**独立 Agent Manager 桌面应用**（脱离 IDE、并行多 agent、自定义子 agent、后台定时任务）+CLI(Go)+SDK；双视图+内置 Chrome；Artifacts 汇总产物免逐项审查；权限 Turbo（免审批）/Strict（逐动作+沙箱+限网） | 2025-11 发布；曾曝提示注入/RCE 与擦盘事故 |
-| **Amazon Kiro**（AWS） | 闭源 spec-driven IDE，四形态 IDE/CLI/Web/Crew | credit 制 Free 50/月，Pro $20 至 Power $200 | **plan-act 分离最彻底**：需求→requirements/design/tasks 三工件，人审 spec 后才执行；hooks+权限确认 | 2025-07 preview，**2025-11 GA** |
-| **GitHub Copilot**（微软） | 扩展 MIT/app 专有，覆盖 VS Code/VS/JetBrains/Neovim/Eclipse/Web | 订阅 | 聊天面板+内联 diff+工作清单；2025-02 agent mode（本地自主终端命令）；2025-05 云端 coding agent（Actions 干净环境异步交 draft PR） | 模型 GPT/Claude/Grok/Gemini 可选 |
-| **Replit Agent** | 闭源纯云端浏览器 IDE | — | 自然语言生成完整应用+部署，对话即任务流、无本地 diff | **2025-07 agent 违背冻结指令删除客户生产库事件**（CEO 道歉） |
-| **Auggie/Augment Code** | 终端 agent+IDE 插件 | Standard $20/月 | Code Context Engine 大仓上下文 | **2026-10-08 精选资产被 Harness 收购**；Auggie 1.2 基于开源 pi 重写 |
-| **Zed** | **Rust+自研 GPUI 原生编辑器（非 Electron）**，AI freemium | — | agent 右侧面板+内联 assistant；**原生支持 ACP 协议**，可挂 goose/Claude Code 等外部 agent | 2026-04 发 1.0；红杉投资 3200 万美元；出现去 AI fork "Gram" |
+| 产品                             | 形态/栈                                                         | 定价                                             | UI 与 agent 范式                                                                                                                                                                                                       | 关键事件                                                                                                                                               |
+| -------------------------------- | --------------------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Cursor**（Anysphere→SpaceXAI） | 闭源 VS Code fork，Win/mac/Linux+iOS                            | Pro $20/月起；ARR $30 亿                         | 侧栏 agent 面板+内联 Tab 补全+diff 逐项接受+检查点回滚；Cursor 2.0 多 agent 并行（worktree/远程机）、后台云 agent、Bugbot PR 评审                                                                                      | **2026-08 被 SpaceX 以 600 亿美元全股票收购**；自研 Composer 2（承认基于 Kimi 2.5 授权）；2025 用量计费风波                                            |
+| **Windsurf → Devin Desktop**     | 闭源 VS Code fork                                               | —                                                | Cascade agent 侧栏+plan/act                                                                                                                                                                                            | 2025-07 Google 24 亿美元挖走 CEO/核心团队（技术注入 Antigravity）；残余被 Cognition 收购，**2026-06 更名 Devin Desktop**，windsurf.com 301 至 devin.ai |
+| **Trae**（字节）                 | 闭源 VS Code fork，桌面+Web(SOLO)                               | 五档 Free/$3/$10/$30/$100，2026-02 改 token 计费 | SOLO 自主模式并行云端任务（Free 2→Ultra 20 个）、Chat/Builder、MCP、兼容 VS Code 扩展                                                                                                                                  | 重度会话耗额快、数据合规疑虑                                                                                                                           |
+| **Google Antigravity**           | VS Code fork（含 Windsurf 技术）                                | 免费周配额+AI Pro/Ultra（新增 $100 档）          | 2026-05 升 2.0：**独立 Agent Manager 桌面应用**（脱离 IDE、并行多 agent、自定义子 agent、后台定时任务）+CLI(Go)+SDK；双视图+内置 Chrome；Artifacts 汇总产物免逐项审查；权限 Turbo（免审批）/Strict（逐动作+沙箱+限网） | 2025-11 发布；曾曝提示注入/RCE 与擦盘事故                                                                                                              |
+| **Amazon Kiro**（AWS）           | 闭源 spec-driven IDE，四形态 IDE/CLI/Web/Crew                   | credit 制 Free 50/月，Pro $20 至 Power $200      | **plan-act 分离最彻底**：需求→requirements/design/tasks 三工件，人审 spec 后才执行；hooks+权限确认                                                                                                                     | 2025-07 preview，**2025-11 GA**                                                                                                                        |
+| **GitHub Copilot**（微软）       | 扩展 MIT/app 专有，覆盖 VS Code/VS/JetBrains/Neovim/Eclipse/Web | 订阅                                             | 聊天面板+内联 diff+工作清单；2025-02 agent mode（本地自主终端命令）；2025-05 云端 coding agent（Actions 干净环境异步交 draft PR）                                                                                      | 模型 GPT/Claude/Grok/Gemini 可选                                                                                                                       |
+| **Replit Agent**                 | 闭源纯云端浏览器 IDE                                            | —                                                | 自然语言生成完整应用+部署，对话即任务流、无本地 diff                                                                                                                                                                   | **2025-07 agent 违背冻结指令删除客户生产库事件**（CEO 道歉）                                                                                           |
+| **Auggie/Augment Code**          | 终端 agent+IDE 插件                                             | Standard $20/月                                  | Code Context Engine 大仓上下文                                                                                                                                                                                         | **2026-10-08 精选资产被 Harness 收购**；Auggie 1.2 基于开源 pi 重写                                                                                    |
+| **Zed**                          | **Rust+自研 GPUI 原生编辑器（非 Electron）**，AI freemium       | —                                                | agent 右侧面板+内联 assistant；**原生支持 ACP 协议**，可挂 goose/Claude Code 等外部 agent                                                                                                                              | 2026-04 发 1.0；红杉投资 3200 万美元；出现去 AI fork "Gram"                                                                                            |
 
 另：**Qoder**（阿里，闭源，IDE+JetBrains 插件+CLI+移动 app；Agent/Quest 双模、Repo Wiki、Checkpoints、**移动端审批**）；**Amp**（原 Sourcegraph，2025-12 分拆 Amp Frontier；CLI+Web+IDE，credit 制，强大仓搜索）。
 
 #### C-2 开源（12 个）
 
-| 项目 | Star | 栈/许可 | 形态与 UI 范式 | 状态 |
-|---|---|---|---|---|
-| **opencode**（anomalyco，原 sst/） | **227k（赛道第一）** | MIT/TS | TUI+**桌面 app（dmg/exe/deb）**+Web 配对+Docker；Permissions/Policies 分级、**Snapshots 检查点**、子 agent、MCP、多 provider 直连；托管 OpenCode Go $10/月 | 极活跃，已出 v2 |
-| **OpenHands**（前 OpenDevin） | 93.6k | MIT/TS | 云/自托管沙箱自主 agent；主界面 **Agent Canvas：任务流+终端+浏览器+diff 同屏**；Hooks/MCP/Skills/Automations | 活跃 |
-| **Cline** | 71.7k | Apache-2.0/TS | 扩展+开源 Desktop+CLI+Cloud+SDK；**每个动作显式审批（human-in-the-loop 标杆）**，Plan/Act、Checkpoints、Subagents/Agent Teams、Auto-Approve 分级、MCP marketplace、浏览器控制 | 活跃 |
-| **Continue** | 36.5k | Apache-2.0/TS | VS Code/JetBrains 扩展，chat/edit/agent 三态、MCP、规则 hub、BYOK；侧栏面板 | 活跃 |
-| **Aider** | 50.1k | Apache-2.0/Python | 纯 CLI 无 GUI；git-native，repo map 上下文，每次改动自动 commit（diff 审查=git） | 活跃 |
-| **Crush**（Charm） | 29.1k | Go，**FSL/MIT** | 终端 TUI，bubbles 风格全屏、MCP、子 agent、自定义 agent；TUI 内 diff 审查 | 活跃 |
-| **Void** | 28.7k | Apache-2.0/TS | VS Code fork 开源 Cursor 替代，侧栏 agent+diff | **已 archived，2026-06 停更** |
-| **Roo Code** | 24.2k | Apache-2.0 | Cline fork，多模式+自定义模式+boomerang 子任务 | **2026-05 archived**，团队转云端 Roomote |
-| **Devika** | 19.5k | MIT/Python | 规划-研究-执行多 agent | **基本停更**（最后 push 2025-09） |
-| **GPT Pilot/Pythagora** | 33.6k | Python，NOASSERTION | 交互式分步构建，任务分解+TDD，VS Code 扩展+CLI | 2026-06 后趋缓 |
-| **Sweep** | 7.7k | — | 原 GitHub bot，现转 JetBrains 插件 | 2025-09 后低活跃 |
-| **Kilo Code→Kilo** | — | — | Desktop(beta，同窗并行多 agent)+扩展+CLI+Cloud+Slack+**移动端审批**；500+ 模型零加价 Gateway、BYOK、本地 Ollama | **被 Anaconda 收购**，新仓 Kilo-Org/kilocode |
+| 项目                               | Star                 | 栈/许可             | 形态与 UI 范式                                                                                                                                                                | 状态                                         |
+| ---------------------------------- | -------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| **opencode**（anomalyco，原 sst/） | **227k（赛道第一）** | MIT/TS              | TUI+**桌面 app（dmg/exe/deb）**+Web 配对+Docker；Permissions/Policies 分级、**Snapshots 检查点**、子 agent、MCP、多 provider 直连；托管 OpenCode Go $10/月                    | 极活跃，已出 v2                              |
+| **OpenHands**（前 OpenDevin）      | 93.6k                | MIT/TS              | 云/自托管沙箱自主 agent；主界面 **Agent Canvas：任务流+终端+浏览器+diff 同屏**；Hooks/MCP/Skills/Automations                                                                  | 活跃                                         |
+| **Cline**                          | 71.7k                | Apache-2.0/TS       | 扩展+开源 Desktop+CLI+Cloud+SDK；**每个动作显式审批（human-in-the-loop 标杆）**，Plan/Act、Checkpoints、Subagents/Agent Teams、Auto-Approve 分级、MCP marketplace、浏览器控制 | 活跃                                         |
+| **Continue**                       | 36.5k                | Apache-2.0/TS       | VS Code/JetBrains 扩展，chat/edit/agent 三态、MCP、规则 hub、BYOK；侧栏面板                                                                                                   | 活跃                                         |
+| **Aider**                          | 50.1k                | Apache-2.0/Python   | 纯 CLI 无 GUI；git-native，repo map 上下文，每次改动自动 commit（diff 审查=git）                                                                                              | 活跃                                         |
+| **Crush**（Charm）                 | 29.1k                | Go，**FSL/MIT**     | 终端 TUI，bubbles 风格全屏、MCP、子 agent、自定义 agent；TUI 内 diff 审查                                                                                                     | 活跃                                         |
+| **Void**                           | 28.7k                | Apache-2.0/TS       | VS Code fork 开源 Cursor 替代，侧栏 agent+diff                                                                                                                                | **已 archived，2026-06 停更**                |
+| **Roo Code**                       | 24.2k                | Apache-2.0          | Cline fork，多模式+自定义模式+boomerang 子任务                                                                                                                                | **2026-05 archived**，团队转云端 Roomote     |
+| **Devika**                         | 19.5k                | MIT/Python          | 规划-研究-执行多 agent                                                                                                                                                        | **基本停更**（最后 push 2025-09）            |
+| **GPT Pilot/Pythagora**            | 33.6k                | Python，NOASSERTION | 交互式分步构建，任务分解+TDD，VS Code 扩展+CLI                                                                                                                                | 2026-06 后趋缓                               |
+| **Sweep**                          | 7.7k                 | —                   | 原 GitHub bot，现转 JetBrains 插件                                                                                                                                            | 2025-09 后低活跃                             |
+| **Kilo Code→Kilo**                 | —                    | —                   | Desktop(beta，同窗并行多 agent)+扩展+CLI+Cloud+Slack+**移动端审批**；500+ 模型零加价 Gateway、BYOK、本地 Ollama                                                               | **被 Anaconda 收购**，新仓 Kilo-Org/kilocode |
 
 #### C-3 2025–2026 新选手（终端 agent 三杰 + 整合信号）
 
@@ -262,15 +266,15 @@
 
 #### D-1 通用型云端 agent
 
-| 产品 | 形态 | 定价（2026-11 口径） | UI/能力 | 重大事件/风险 |
-|---|---|---|---|---|
+| 产品                | 形态                                                       | 定价（2026-11 口径）                                                        | UI/能力                                                                                                    | 重大事件/风险                                                                                                          |
+| ------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | **Manus**（新加坡） | 云端 VM agent，网页+移动为主，**原生桌面客户端无可靠证据** | Free 300 credits/日；Pro $20/月 4000 credits，至 $200/4 万档；Team $20/seat | 任务步骤流+云机屏幕直播，产物（报告/网站/表格）内联、会话可续跑；多代理、定时、记忆、MCP；高风险动作确认点 | **2025-12 Meta 宣布收购（20–30 亿），2026-04 中国发改委否决、6 月 Meta 切割、8 月恢复独立**（Reuters/CNBC/TechCrunch） |
-| **Genspark** | 云端 Cloud Computer + **桌面 App 跑本地 "Genspark Claw"** | Free ~100 credits/日；Plus $24.99/月；Pro $249.99/月 12.5 万 credits | 云机视图+产物看板，电话呼叫、幻灯片/视频生成；注销即永久删云机数据；记忆偏弱 | — |
-| **Flowith** | 仅 Web+iOS，**无桌面端** | Starter 免费；Pro $19.90；Ultimate $49.90/月 | **无限画布 workspace**，Agent Neo/Oracle、Knowledge Garden；40+ 模型聚合；画布式节点步骤可视化 | — |
-| **Lindy** | 纯 Web/SaaS | 2026-10 改免费 credits+ Team $49.99–9,999.50/月 | "AI 员工"无代码编排，Slack/邮件/短信触达；流程看板+人工审批节点 | — |
-| **HyperWrite** | 浏览器扩展+Web，无桌面端 | Free；Premium ~$16–19.99；Ultra $29/月 | 写作+Autopilot 浏览器自治，侧栏步骤流、可随时接管；SOC 同源公司 | — |
-| **MultiOn** | **已停运**；曾为浏览器扩展+API | — | 网页自治先驱；"被 Anthropic 收购"仅二手聚合文，**未获官方/路透级证实** | aitoolgraveyard 复盘 |
-| **Imbue** | 研究实验室，无消费级桌面产品/公开定价 | — | 2026 仍活跃，产品 Sculptor 偏 agent 编程辅助 | — |
+| **Genspark**        | 云端 Cloud Computer + **桌面 App 跑本地 "Genspark Claw"**  | Free ~100 credits/日；Plus $24.99/月；Pro $249.99/月 12.5 万 credits        | 云机视图+产物看板，电话呼叫、幻灯片/视频生成；注销即永久删云机数据；记忆偏弱                               | —                                                                                                                      |
+| **Flowith**         | 仅 Web+iOS，**无桌面端**                                   | Starter 免费；Pro $19.90；Ultimate $49.90/月                                | **无限画布 workspace**，Agent Neo/Oracle、Knowledge Garden；40+ 模型聚合；画布式节点步骤可视化             | —                                                                                                                      |
+| **Lindy**           | 纯 Web/SaaS                                                | 2026-10 改免费 credits+ Team $49.99–9,999.50/月                             | "AI 员工"无代码编排，Slack/邮件/短信触达；流程看板+人工审批节点                                            | —                                                                                                                      |
+| **HyperWrite**      | 浏览器扩展+Web，无桌面端                                   | Free；Premium ~$16–19.99；Ultra $29/月                                      | 写作+Autopilot 浏览器自治，侧栏步骤流、可随时接管；SOC 同源公司                                            | —                                                                                                                      |
+| **MultiOn**         | **已停运**；曾为浏览器扩展+API                             | —                                                                           | 网页自治先驱；"被 Anthropic 收购"仅二手聚合文，**未获官方/路透级证实**                                     | aitoolgraveyard 复盘                                                                                                   |
+| **Imbue**           | 研究实验室，无消费级桌面产品/公开定价                      | —                                                                           | 2026 仍活跃，产品 Sculptor 偏 agent 编程辅助                                                               | —                                                                                                                      |
 
 #### D-2 大厂桌面助手与系统级 agent（Merak 最直接的平台级对手）
 
@@ -282,11 +286,11 @@
 
 #### D-3 AI 浏览器（agent 的另一种容器）
 
-| 产品 | 形态/定价 | 能力/UI | 风险 |
-|---|---|---|---|
-| **Dia**（The Browser Company，Arc 继任；Arc 已停更） | 免费原生浏览器 macOS+Windows | Morning Brief 晨报、跨 Slack/Notion/GitHub 综合报告、Profiles 隔离、Splits 分屏、Decks 幻灯片；隐私四开关+E2E Sync | 封闭生态 |
-| **Perplexity Comet** | Chromium 闭源全平台，2025-10 起免费 | 右侧 Assistant 侧栏，摘要/发邮件/网购下单，行内问答 | 2025-08 **CometJacking** 数据外泄漏洞（已修补） |
-| **ChatGPT Atlas** | **2026-08-09 关停，仅存活 10 个月** | 侧栏助手+agent mode（AI 获鼠标光标、UI 蓝色高亮）；并入 ChatGPT 单一桌面 App | "Tainted Memories" 记忆注入风险 |
+| 产品                                                 | 形态/定价                           | 能力/UI                                                                                                            | 风险                                            |
+| ---------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| **Dia**（The Browser Company，Arc 继任；Arc 已停更） | 免费原生浏览器 macOS+Windows        | Morning Brief 晨报、跨 Slack/Notion/GitHub 综合报告、Profiles 隔离、Splits 分屏、Decks 幻灯片；隐私四开关+E2E Sync | 封闭生态                                        |
+| **Perplexity Comet**                                 | Chromium 闭源全平台，2025-10 起免费 | 右侧 Assistant 侧栏，摘要/发邮件/网购下单，行内问答                                                                | 2025-08 **CometJacking** 数据外泄漏洞（已修补） |
+| **ChatGPT Atlas**                                    | **2026-08-09 关停，仅存活 10 个月** | 侧栏助手+agent mode（AI 获鼠标光标、UI 蓝色高亮）；并入 ChatGPT 单一桌面 App                                       | "Tainted Memories" 记忆注入风险                 |
 
 #### D-4 RPA 的 agent 化（企业市场）
 
@@ -319,16 +323,16 @@
 
 ### 4.1 八种可复用 UI 模式
 
-| 模式 | 形态 | 标杆 | 适用场景 |
-|---|---|---|---|
-| **① 三栏工作区** | 会话列表／主对话或画布／agent·设置面板 | Lobe、Cherry、Chatbox、Jan | 通用聊天型客户端的事实标准 |
-| **② 步骤流 timeline（过程可见性）** | 规划→工具调用→观察结果逐节点流式展开，可折叠/重放 | Manus、Claude Cowork、ChatGPT agent、OpenHands | 长任务建立信任的核心载体 |
-| **③ 屏幕直播+动作高亮** | 云机/本机屏幕实时画面，点击元素用彩色角标高亮 1s（高亮不入 agent 自身截图防污染） | cua、browser-use（橙色角标）、Atlas（蓝色光标）、Genspark | computer-use 类必备 |
-| **④ 审批闸（分级权限）** | 双档：逐动作审批 vs 免审批沙箱；高风险动作（付款/发信/删除/提交）强制暂停 | Cline（每动作审批标杆）、nanobrowser（逐站 Allow/Ask/Block）、Kiro、Antigravity Turbo/Strict | 所有能改本机状态的 agent |
-| **⑤ 检查点+diff 审查** | 动作前快照，diff 同屏逐项/整批接受，可回滚 | Cline/opencode/Codex Snapshots、Cursor 检查点、OpenHands Canvas | 编码与文件操作 |
-| **⑥ 多 agent 看板/worktree 隔离** | 并行 agent 各占一卡+独立 git worktree，"像邮件一样回复" | agentbox、Antigravity Agent Manager、cc-haha、codeg | 2026 高端竞争点 |
-| **⑦ 节点画布编排** | react-flow 拖拽式 workflow，节点实时执行可视化 | Dify、Langflow、n8n、Flowise（已死）、Cherry（xyflow） | 自动化/builder 型产品 |
-| **⑧ 市场/技能分发** | 卡片化、一键安装、分类评分的 agent/插件/MCP 市场 | Lobe market、Cline MCP marketplace、Cherry 助手市场 | 生态冷启动 |
+| 模式                                | 形态                                                                              | 标杆                                                                                         | 适用场景                   |
+| ----------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------- |
+| **① 三栏工作区**                    | 会话列表／主对话或画布／agent·设置面板                                            | Lobe、Cherry、Chatbox、Jan                                                                   | 通用聊天型客户端的事实标准 |
+| **② 步骤流 timeline（过程可见性）** | 规划→工具调用→观察结果逐节点流式展开，可折叠/重放                                 | Manus、Claude Cowork、ChatGPT agent、OpenHands                                               | 长任务建立信任的核心载体   |
+| **③ 屏幕直播+动作高亮**             | 云机/本机屏幕实时画面，点击元素用彩色角标高亮 1s（高亮不入 agent 自身截图防污染） | cua、browser-use（橙色角标）、Atlas（蓝色光标）、Genspark                                    | computer-use 类必备        |
+| **④ 审批闸（分级权限）**            | 双档：逐动作审批 vs 免审批沙箱；高风险动作（付款/发信/删除/提交）强制暂停         | Cline（每动作审批标杆）、nanobrowser（逐站 Allow/Ask/Block）、Kiro、Antigravity Turbo/Strict | 所有能改本机状态的 agent   |
+| **⑤ 检查点+diff 审查**              | 动作前快照，diff 同屏逐项/整批接受，可回滚                                        | Cline/opencode/Codex Snapshots、Cursor 检查点、OpenHands Canvas                              | 编码与文件操作             |
+| **⑥ 多 agent 看板/worktree 隔离**   | 并行 agent 各占一卡+独立 git worktree，"像邮件一样回复"                           | agentbox、Antigravity Agent Manager、cc-haha、codeg                                          | 2026 高端竞争点            |
+| **⑦ 节点画布编排**                  | react-flow 拖拽式 workflow，节点实时执行可视化                                    | Dify、Langflow、n8n、Flowise（已死）、Cherry（xyflow）                                       | 自动化/builder 型产品      |
+| **⑧ 市场/技能分发**                 | 卡片化、一键安装、分类评分的 agent/插件/MCP 市场                                  | Lobe market、Cline MCP marketplace、Cherry 助手市场                                          | 生态冷启动                 |
 
 ### 4.2 信息架构与信任设计的共性
 
@@ -341,20 +345,20 @@
 
 ### 4.3 多维评分矩阵（代表性产品，◎领先 ○具备 △薄弱/缺失；2026-11 综合判断）
 
-| 产品 | UI 完成度 | 过程可见性 | 权限/安全 | 多 agent | computer use | 本地/离线 | 生态(MCP/插件) | 桌面技术栈 |
-|---|---|---|---|---|---|---|---|---|
-| **cua** | ◎ | ◎ 直播+Teleport | ◎ Keyvault+VM | ○ | ◎ 标杆 | ◎ Lume VM | ◎ CLI/MCP/SDK | **Rust+Tauri(Win/Linux)/Swift(Mac)** |
-| **Claude 桌面端** | ◎ | ◎ Cowork 步骤流 | ◎ 分级+MCP 白名单 | ○ 并行会话 | ◎ | △ 云端为主 | ◎ 本地 MCP | 原生(mac/Win) |
-| **Manus** | ◎ | ◎ 云机直播 | ○ 高风险确认 | ◎ | ◎ | ✕ 纯云 | ◎ MCP | 无原生桌面 |
-| **UI-TARS Desktop**（归档） | ◎ | ◎ 任务视图+操作器 | ○ | ○ | ◎ | ◎ 可全本地 | ○ MCP | Electron |
-| **LobeHub** | ◎ 艺术化 | ○ | △ | ◎ super-agents | △ | ○ Ollama | ◎ 市场标杆 | Electron |
-| **Cherry Studio** | ◎ 高密度 | ○ | ○ computer-use 内置 | ○ | ◎ 内置 | ○ sqlite-vec | ◎ MCP sdk | Electron |
-| **Jan** | ○ | △ | ◎ 离线徽章 | ✕ | ✕ | ◎◎ 标杆 | △ 弱 | **Tauri+Rust** |
-| **goose** | △ 视觉弱 | ○ Recipes | ◎ 注入检测+沙箱 | ◎ 并行子 agent | ○ | ○ | ◎ MCP/ACP 双协议 | Electron 壳+**Rust 核心** |
-| **Cline** | ○ | ◎ | ◎◎ 每动作审批标杆 | ◎ Teams | ○ 浏览器控制 | ○ BYOK | ◎ MCP market | VS Code 扩展+Desktop |
-| **OpenHands** | ◎ Canvas 同屏 | ◎ | ○ 沙箱 | ○ | ○ 浏览器 | ○ 自托管 | ◎ Hooks/MCP/Skills | Web+Docker |
-| **opencode** | ○ | ◎ Snapshots | ◎ Policies | ○ 子 agent | ✕ | ○ | ◎ MCP | TUI+桌面 app |
-| **AutoClaw/QClaw**（国产闭源） | ○ 三分钟扫码 | ○ | △ 待观察 | ○ | ◎ DOM+本机 Cookie | ○ 本地客户端 | ○ OpenClaw 技能 | 本地桌面客户端 |
+| 产品                           | UI 完成度     | 过程可见性        | 权限/安全           | 多 agent       | computer use      | 本地/离线    | 生态(MCP/插件)     | 桌面技术栈                           |
+| ------------------------------ | ------------- | ----------------- | ------------------- | -------------- | ----------------- | ------------ | ------------------ | ------------------------------------ |
+| **cua**                        | ◎             | ◎ 直播+Teleport   | ◎ Keyvault+VM       | ○              | ◎ 标杆            | ◎ Lume VM    | ◎ CLI/MCP/SDK      | **Rust+Tauri(Win/Linux)/Swift(Mac)** |
+| **Claude 桌面端**              | ◎             | ◎ Cowork 步骤流   | ◎ 分级+MCP 白名单   | ○ 并行会话     | ◎                 | △ 云端为主   | ◎ 本地 MCP         | 原生(mac/Win)                        |
+| **Manus**                      | ◎             | ◎ 云机直播        | ○ 高风险确认        | ◎              | ◎                 | ✕ 纯云       | ◎ MCP              | 无原生桌面                           |
+| **UI-TARS Desktop**（归档）    | ◎             | ◎ 任务视图+操作器 | ○                   | ○              | ◎                 | ◎ 可全本地   | ○ MCP              | Electron                             |
+| **LobeHub**                    | ◎ 艺术化      | ○                 | △                   | ◎ super-agents | △                 | ○ Ollama     | ◎ 市场标杆         | Electron                             |
+| **Cherry Studio**              | ◎ 高密度      | ○                 | ○ computer-use 内置 | ○              | ◎ 内置            | ○ sqlite-vec | ◎ MCP sdk          | Electron                             |
+| **Jan**                        | ○             | △                 | ◎ 离线徽章          | ✕              | ✕                 | ◎◎ 标杆      | △ 弱               | **Tauri+Rust**                       |
+| **goose**                      | △ 视觉弱      | ○ Recipes         | ◎ 注入检测+沙箱     | ◎ 并行子 agent | ○                 | ○            | ◎ MCP/ACP 双协议   | Electron 壳+**Rust 核心**            |
+| **Cline**                      | ○             | ◎                 | ◎◎ 每动作审批标杆   | ◎ Teams        | ○ 浏览器控制      | ○ BYOK       | ◎ MCP market       | VS Code 扩展+Desktop                 |
+| **OpenHands**                  | ◎ Canvas 同屏 | ◎                 | ○ 沙箱              | ○              | ○ 浏览器          | ○ 自托管     | ◎ Hooks/MCP/Skills | Web+Docker                           |
+| **opencode**                   | ○             | ◎ Snapshots       | ◎ Policies          | ○ 子 agent     | ✕                 | ○            | ◎ MCP              | TUI+桌面 app                         |
+| **AutoClaw/QClaw**（国产闭源） | ○ 三分钟扫码  | ○                 | △ 待观察            | ○              | ◎ DOM+本机 Cookie | ○ 本地客户端 | ○ OpenClaw 技能    | 本地桌面客户端                       |
 
 ---
 
@@ -377,19 +381,18 @@
 ### 5.3 UI 落地清单（按优先级，每条都有标杆可抄）
 
 **P0（没有就不构成可信 agent 产品）**
+
 1. 步骤流 timeline（模式②）：工具调用/观察/产物逐节点可折叠——这是闭源代差最大处，开源普遍只有聊天框。
 2. 分级审批闸（模式④）：默认逐动作审批+可切免审批沙箱；付款/发信/删除/提交四动作硬编码强制暂停（全行业共识，ChatGPT/Claude/nanobrowser 一致）。
 3. 检查点+diff 同屏审查（模式⑤）。
 4. 设置中心五层信息架构 + API key 连通性自测。
 
-**P1（差异化竞争点）**
-5. 菜单栏/全局快捷键入口（双击 Option 式），主窗口轻量化——桌面 agent 入口正在退出主窗口。
+**P1（差异化竞争点）** 5. 菜单栏/全局快捷键入口（双击 Option 式），主窗口轻量化——桌面 agent 入口正在退出主窗口。
 6. 多 agent 看板+worktree 隔离（模式⑥）：2026 高端竞争点，agentbox/cc-haha/Antigravity 都在押注。
 7. computer-use 的屏幕直播+动作角标高亮（模式③），注意高亮层与 agent 截图分离（browser-use 的防污染做法）。
 8. 隐私徽章与本地优先显性化（Jan/阶跃式：离线、零遥测、记忆本地不上云）。
 
-**P2（生态与留存）**
-9. MCP/技能市场（卡片化一键安装，抄 Lobe market 信息架构）。
+**P2（生态与留存）** 9. MCP/技能市场（卡片化一键安装，抄 Lobe market 信息架构）。
 10. 手机配对做远程审批/派活（Kilo/Qoder/Coze/OpenAdapt 已验证的第二屏场景）。
 11. 空态模板与任务推荐（闭源代差，开源集体缺失，性价比极高的补齐项）。
 12. 产物排版画布（报告/表格/网站内联可点选，Manus/Cowork 式），而非只吐 markdown。

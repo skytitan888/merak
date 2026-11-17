@@ -54,7 +54,7 @@
   --color-bg-elevated: var(--p-zinc-800);
   --color-bg-subtle: var(--p-zinc-800);
   --color-bg-hover: rgba(255, 255, 255, 0.06);
-  --color-bg-active: rgba(255, 255, 255, 0.10);
+  --color-bg-active: rgba(255, 255, 255, 0.1);
   --color-bg-overlay: rgba(9, 9, 11, 0.72);
 
   /* 2.2 边框 */
@@ -113,10 +113,10 @@
   --line-height-base: 1.5;
 
   /* 2.8 字体族 */
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
-    "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --font-mono: "SF Mono", "Cascadia Code", "JetBrains Mono", Consolas,
-    "Courier New", monospace;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'PingFang SC',
+    'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: 'SF Mono', 'Cascadia Code', 'JetBrains Mono', Consolas, 'Courier New', monospace;
 
   /* 2.9 圆角 */
   --radius-sm: 6px;
@@ -126,7 +126,7 @@
 
   /* 2.10 弱投影（深色主题再降透明度，禁止重阴影） */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.40);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
 
   /* 2.11 z 层级固定枚举，禁止组件即兴写 z-index */
   --z-dropdown: 1000;
@@ -151,12 +151,13 @@
   /* 2.14 焦点环（可见焦点是 a11y 硬要求，WCAG 2.2 AA） */
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
-  --focus-ring: 0 0 0 var(--focus-ring-width) var(--color-bg-base),
+  --focus-ring:
+    0 0 0 var(--focus-ring-width) var(--color-bg-base),
     0 0 0 calc(var(--focus-ring-width) + var(--focus-ring-offset)) var(--color-border-focus);
 }
 
 /* ============ 3. 浅色主题：等质映射（仅覆盖颜色，结构 token 不变） ============ */
-:root[data-theme="light"] {
+:root[data-theme='light'] {
   color-scheme: light;
 
   --color-bg-base: var(--p-zinc-50);
@@ -178,7 +179,7 @@
   --color-text-disabled: var(--p-zinc-400);
   --color-text-inverse: var(--p-white);
 
-  --color-accent-subtle: rgba(79, 70, 229, 0.10);
+  --color-accent-subtle: rgba(79, 70, 229, 0.1);
   --color-accent-bg: var(--p-indigo-600);
   --color-accent-bg-hover: var(--p-indigo-500);
   --color-accent-bg-active: var(--p-indigo-700);
@@ -188,16 +189,16 @@
 
   --color-success-bg: rgba(22, 163, 74, 0.12);
   --color-success-fg: #15803d;
-  --color-success-border: rgba(22, 163, 74, 0.40);
+  --color-success-border: rgba(22, 163, 74, 0.4);
   --color-warning-bg: rgba(217, 119, 6, 0.12);
   --color-warning-fg: #b45309;
-  --color-warning-border: rgba(217, 119, 6, 0.40);
+  --color-warning-border: rgba(217, 119, 6, 0.4);
   --color-danger-bg: rgba(220, 38, 38, 0.12);
   --color-danger-fg: #b91c1c;
-  --color-danger-border: rgba(220, 38, 38, 0.40);
+  --color-danger-border: rgba(220, 38, 38, 0.4);
   --color-info-bg: rgba(37, 99, 235, 0.12);
   --color-info-fg: #1d4ed8;
-  --color-info-border: rgba(37, 99, 235, 0.40);
+  --color-info-border: rgba(37, 99, 235, 0.4);
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.08);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.12);
@@ -222,21 +223,21 @@
     --color-text-tertiary: var(--p-zinc-600);
     --color-text-disabled: var(--p-zinc-400);
     --color-text-inverse: var(--p-white);
-    --color-accent-subtle: rgba(79, 70, 229, 0.10);
+    --color-accent-subtle: rgba(79, 70, 229, 0.1);
     --color-accent-fg: var(--p-indigo-700);
     --color-accent-border: var(--p-indigo-600);
     --color-success-fg: #15803d;
     --color-success-bg: rgba(22, 163, 74, 0.12);
-    --color-success-border: rgba(22, 163, 74, 0.40);
+    --color-success-border: rgba(22, 163, 74, 0.4);
     --color-warning-fg: #b45309;
     --color-warning-bg: rgba(217, 119, 6, 0.12);
-    --color-warning-border: rgba(217, 119, 6, 0.40);
+    --color-warning-border: rgba(217, 119, 6, 0.4);
     --color-danger-fg: #b91c1c;
     --color-danger-bg: rgba(220, 38, 38, 0.12);
-    --color-danger-border: rgba(220, 38, 38, 0.40);
+    --color-danger-border: rgba(220, 38, 38, 0.4);
     --color-info-fg: #1d4ed8;
     --color-info-bg: rgba(37, 99, 235, 0.12);
-    --color-info-border: rgba(37, 99, 235, 0.40);
+    --color-info-border: rgba(37, 99, 235, 0.4);
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.08);
     --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.12);
   }
