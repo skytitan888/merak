@@ -4,6 +4,7 @@
 //! providers、mcp 在后续 Story 挂载；E3S1 起 IPC 命令与事件统一经 `ipc` 模块的
 //! tauri-specta builder 登记，强类型绑定导出到前端 src/lib/ipc/bindings.ts。
 
+pub mod core;
 pub mod ipc;
 
 /// 应用名，跨 Rust/前端/日志统一引用，禁止散落字符串字面量。

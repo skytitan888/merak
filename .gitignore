@@ -1,6 +1,8 @@
 # ---- Rust / Cargo ----
 /target
 src-tauri/target
+# 本机 TEMP junction 重定向配置（scripts/setup-temp-junction.ps1 生成，不入库、不影响 CI）
+.cargo/config.toml
 # 二进制应用提交 Cargo.lock（桌面产品非库），不要忽略它。
 
 # ---- Node / 前端 ----
@@ -26,6 +28,9 @@ src-tauri/gen/apple
 .toolchain/tmp-junction
 .toolchain/*.tmp
 .toolchain/*.txt
+# 本机排查/构建临时产物（junction 物理目录、cl 验证目录等），保留 .gitkeep
+.toolchain/*/
+!.toolchain/.gitkeep
 
 # ---- 操作系统 / IDE ----
 .DS_Store

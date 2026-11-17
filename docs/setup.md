@@ -125,6 +125,20 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 踩坑 8 — **生成文件不能过 ESLint**：specta 输出含 `type` 别名（触发 consistent-type-definitions）、内部 `any` 与断言，必须把 `src/lib/ipc/bindings.ts` 加进 `eslint.config.js` ignores 与 `.prettierignore`，而不是手改生成物。
 - 踩坑 9 — **lint-staged 显式传参会绕过 ignore 并触发 warning**：把生成文件加进 ESLint ignore 后，普通 `eslint .` 已跳过它，但 lint-staged 会把每个暂存文件路径**显式**作为参数传给 eslint，ESLint 对"显式传入却被忽略"的文件发 `File ignored because of a matching ignore pattern` warning，被 `--max-warnings=0` 判失败、pre-commit 红。解法是 lint-staged 的 eslint 命令加 `--no-warn-ignored`（`.lintstagedrc.json` 已配）。另：`.toolchain/*.txt`（`git commit -F` 用的临时提交信息）须进 `.gitignore`，否则会被误暂存。
 
-## 8. 下一 Story 衔接
+## 8. 本地持久化（E3S2/E3S3，2026-11-17 落地，详见 ADR-0006）
+
+- 选型：`rusqlite 0.41.1`（feature `bundled`，libsqlite3-sys 0.39.1 静态编入）+ `rusqlite_migration 2.7.0`，dev-dep `tempfile 3.27`。不引入 sqlx（async/TLS 重，桌面本地库过度设计）。
+- 版本钉死原因：rusqlite 0.43 已切 libsqlite3-sys 0.40，而 rusqlite_migration 2.7 依赖 `rusqlite ^0.41`（0.39），同图两个 `links="sqlite3"` 会被 cargo 拒绝；故停在 0.41.x，等 migration crate 兼容后整体评审升级。
+- 代码：`core/storage`（`Db{ Mutex<Connection> }`、迁移、PRAGMA、`with_conn`/`with_tx`）与 `core/config`（JSON 原子写、默认安全值、schema 版本迁移挂载点），纯 Rust 不依赖 tauri，12 个单测。
+- 踩坑 10 — **360 拦截 cl.exe 写 TEMP（D8050）与 tempfile 建目录（os error 5）**：libsqlite3-sys `bundled` 用 cc-rs 编 sqlite3.c，cl.exe 报 `D8050 无法执行 c1.dll：未能将命令行放入调试记录中`；`tempfile::tempdir()` 在 cargo 测试进程内报 `PermissionDenied os code 5`（手动 PowerShell 进程不受影响，确认是按父进程链拦截）。系统 TEMP 的 ACL、磁盘空间、INCLUDE/LIB、cl/c1.dll 存在性均已排除，vcvars64 下手动编 hello.c 正常。
+- 踩坑 11 — **解法：junction 重定向 TEMP（脚本固化）**：物理目录 `.toolchain/tmp-junction/`，逻辑 junction `E:\merak-link`（逻辑路径向上无 `.git`，tempfile 不会误判 is_repo）。一键脚本（本机执行，需 Bypass 执行策略）：
+  ```powershell
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-temp-junction.ps1
+  ```
+  脚本生成工作区根 `.cargo/config.toml`（已 gitignore，仅本机、CI 不受影响），用 `[env]` 把 `TEMP/TMP/TMPDIR` 注入每个 cargo 子进程。
+- 踩坑 12 — **cargo 配置发现与语法的四个细节**：① cargo 从**进程当前工作目录（CWD）向上**找 `.cargo/config`，`--manifest-path` **不改变**发现起点——在仓库根用 `cargo test --manifest-path src-tauri/Cargo.toml` 时，`src-tauri/.cargo/` 不在搜索链上会失效；唯一覆盖所有入口（根目录 `--manifest-path`、crate 内直跑）的位置是**工作区根 `.cargo/config.toml`**；② cargo 只认固定文件名 `config.toml`，没有 `config.local.toml` 约定（那是 git 思维）；③ TOML 基本字符串里 Windows 反斜杠 `\m` 是非法转义（`TOML parse error ... missing escaped value`），路径统一写**正斜杠** `E:/merak-link`；④ `[env]` 简单赋值默认 `force=false`，父进程已有 TEMP 时不覆盖，必须用表格式 `TEMP = { value = "...", force = true }`，否则日常终端（父 TEMP 是系统值）里测试仍失败。
+- 踩坑 13 — **PowerShell 5.1 写脚本的兼容坑**：无 BOM UTF-8 脚本里的中文注释会被按 GBK 误读导致 here-string 终止符报错；数组字面量里的 `'[env]'` 方括号被当索引符报 "Array index expression missing"。脚本最终全英文、用 `List[string].Add` 逐行 + `[System.IO.File]::WriteAllLines(..., UTF8Encoding($false))` 无 BOM 写入，section 头用字符串拼接。另：`Set-Content -Encoding utf8` 在 5.1 会写 BOM，commit message 文件带 BOM 会被 commitlint 拒，提交信息一律用无 BOM 写法 + `git commit -F`。
+
+## 9. 下一 Story 衔接
 
 - **E1S4**：GitHub Actions 复用 `pnpm lint` 单命令做 fmt/clippy/test/tsc/eslint 门禁，Windows runner 出构建 artifact，mac/ubuntu 先 `cargo check` 编译门禁；签名与 release 留占位（需先建 GitHub 远端仓库）。

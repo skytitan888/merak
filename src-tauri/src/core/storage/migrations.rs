@@ -1,0 +1,107 @@
+//! 数据库 schema 与版本迁移。
+//!
+//! 设计：
+//! - 迁移用 `rusqlite_migration`，schema 版本由库内部维护（SQLite `PRAGMA user_version`），
+//!   每个迁移是一个不可变的 `M::up(...)`，**一经发布永不原地修改**，只能新增迁移。
+//! - M0 只有 schema v1（索引从 1 起），四张核心表均为后续 Story 的持久化底座：
+//!   `sessions`/`messages`（E4S5 会话）、`audit_events`（E3S5 审计）、`checkpoints`（回滚点，M1 接面）。
+//! - 时间戳统一存 `REAL`，承载 Unix epoch 毫秒（与 IPC 的 f64 约定同源，见 `ipc::types` 模块头）。
+//!   不用 64 位整数：跨 IPC 受 specta bigint-forbidden 限制，且 epoch ms 在 2^53 内毫秒无损。
+//! - ID 一律 `TEXT`（应用层生成字符串 id，M0 不绑定 uuid 生成器）。
+//! - 每张表显式 `STRICT` 不可用（SQLite 版本由 bundled 决定），改用显式类型 + NOT NULL 约束；
+//!   外键在连接层 `PRAGMA foreign_keys = ON` 开启（见 [`super::Db::open`]）。
+
+use rusqlite_migration::{Migrations, M};
+
+/// schema v1 建表 SQL。单个迁移内用分号分隔多条语句，rusqlite_migration 在一个事务内执行。
+const SCHEMA_V1: &str = "
+CREATE TABLE sessions (
+    id          TEXT PRIMARY KEY,
+    title       TEXT NOT NULL,
+    created_at  REAL NOT NULL,
+    updated_at  REAL NOT NULL
+);
+
+CREATE TABLE messages (
+    id          TEXT PRIMARY KEY,
+    session_id  TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    role        TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system', 'tool')),
+    content     TEXT NOT NULL,
+    created_at  REAL NOT NULL
+);
+CREATE INDEX idx_messages_session ON messages(session_id, created_at);
+
+CREATE TABLE audit_events (
+    id             TEXT PRIMARY KEY,
+    ts             REAL NOT NULL,
+    action         TEXT NOT NULL,
+    target         TEXT NOT NULL,
+    decision       TEXT NOT NULL CHECK (decision IN ('allow', 'ask', 'deny')),
+    result         TEXT NOT NULL,
+    session_id     TEXT,
+    checkpoint_id  TEXT
+);
+CREATE INDEX idx_audit_ts ON audit_events(ts);
+CREATE INDEX idx_audit_action ON audit_events(action);
+
+CREATE TABLE checkpoints (
+    id          TEXT PRIMARY KEY,
+    session_id  TEXT REFERENCES sessions(id) ON DELETE SET NULL,
+    label       TEXT NOT NULL,
+    created_at  REAL NOT NULL,
+    payload     TEXT NOT NULL
+);
+CREATE INDEX idx_checkpoints_session ON checkpoints(session_id, created_at);
+";
+
+/// 构建全量迁移序列。新增 schema 版本时向 Vec 末尾追加 `M::up(...)`，禁止改动既有项。
+#[must_use]
+pub fn migrations() -> Migrations<'static> {
+    Migrations::new(vec![M::up(SCHEMA_V1)])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::Connection;
+
+    #[test]
+    fn migration_creates_all_tables_at_version_1() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        let m = migrations();
+        m.to_latest(&mut conn).unwrap();
+
+        // 四张表都应存在。
+        let tables: Vec<String> = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        for expected in ["audit_events", "checkpoints", "messages", "sessions"] {
+            assert!(
+                tables.contains(&expected.to_string()),
+                "missing table {expected}"
+            );
+        }
+
+        // 迁移版本停在 1。
+        let user_version: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(user_version, 1);
+    }
+
+    #[test]
+    fn migration_is_idempotent_on_reopen() {
+        // 同一迁移序列对已迁移库再次 to_latest 应无操作、无报错。
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrations().to_latest(&mut conn).unwrap();
+        migrations().to_latest(&mut conn).unwrap();
+        let user_version: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(user_version, 1);
+    }
+}
