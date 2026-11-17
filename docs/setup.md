@@ -204,6 +204,15 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 踩坑 25 — **vault 子模块私有**：`core::vault::{error,memory,store}` 是私有 mod，外部只能走 `core::vault` 根的 re-export（`VaultError/InMemorySecretStore/SecretStore`），写全路径 `vault::error::VaultError` 会 E0603。
 - 踩坑 26 — **clippy 两连**：`Box::new(|| f())` 触发 redundant_closure，直接传函数项 `Box::new(f)`；仅测试用的 import 要放进 `#[cfg(test)] mod tests` 而非模块顶部，否则生产构建 unused-imports 失败。
 
-## 16. 下一 Story 衔接
+## 16. MCP 工具调用运行时（E5S3，2026-11-17 落地，详见 ADR-0014）
+
+- 结论：`mcp::McpRuntime` 组合 `dyn ToolBackend`（生产 `StdioToolBackend`/测试 `MemoryToolBackend`）、`AuditStore`、`EventBus`、`dyn ApprovalGate`，编排"审批门 → ask 审计 → select 三路竞争（取消轮询/超时/真实调用）→ 结果审计 → timeline 回灌"。`cargo test --lib` 63 passed（mcp 15、audit 4），clippy `-D warnings` 净。
+- 代码索引：`src-tauri/src/mcp/{runtime,stdio,backend,error,types}.rs` 与 `src-tauri/src/core/audit/`；默认超时 `DEFAULT_TOOL_TIMEOUT_MS=30000`，错误码前缀 `mcp.runtime.*`。
+- 踩坑 27 — **`Peer<RoleClient>` 没有关闭方法**：rmcp 的关闭能力在 `RunningService`（`cancel`/`close`）与 `running.cancellation_token()` 上，返回的 `RunningServiceCancellationToken` 位于 `rmcp::service` 模块（**未在 crate 根 re-export**，写 `rmcp::RunningServiceCancellationToken` 报 E0432）。连接表存 `{ peer, cancel }` 二元组，`disconnect` 调 `cancel.cancel()`（消费 self），子进程由 `TokioChildProcess` 的 Drop 回收。
+- 踩坑 28 — **借用型 AuditStore 与长生命周期服务冲突（E0597/E0505）**：`AuditStore<'a>` 借 `&Db`/`&EventBus` 时，无法作为 `Arc<AuditStore<'static>>` 进 managed state。重构为持有 `Arc<Db>` + `Option<Arc<EventBus>>`、去掉生命周期参数；构造走 `new(Arc<Db>)`/`with_bus(Arc<Db>, Arc<EventBus>)`，测试随之删掉 `Box::leak` 造 `'static` Db 的写法。
+- 踩坑 29 — **clippy `too_many_arguments (8/7)`**：`AuditStore::record` 散参超阈值。引入不含时间戳的 `AuditEntry` 结构（`ts` 仍由仓储时钟填），运行时侧再包私有 `audit_tool_call` helper 收敛 6 个调用点。
+- 踩坑 30 — **`if let Some(bus) = self.bus` 移动了 `&Option` 内部值（E0507）**：共享引用下要写 `if let Some(bus) = &self.bus`，借引用而非尝试移出。
+
+## 17. 下一 Story 衔接
 
 - **E1S4**：GitHub Actions 复用 `pnpm lint` 单命令做 fmt/clippy/test/tsc/eslint 门禁，Windows runner 出构建 artifact，mac/ubuntu 先 `cargo check` 编译门禁；签名与 release 留占位（需先建 GitHub 远端仓库）。

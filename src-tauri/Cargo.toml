@@ -50,6 +50,10 @@ serde_json = "1"
 rusqlite = { version = "0.41.1", features = ["bundled"] }
 rusqlite_migration = "2.7"
 async-trait = "0.1.92"
+# E5S3：MCP 运行时（select 超时/取消、RwLock 连接表）与 stdio 后端（process::Command）
+# 在生产代码直接使用 tokio，必须是正式依赖；feature 只开实际用到的子集。
+# 版本对齐 tauri/rmcp 传递依赖的 tokio 1.x，避免同图双版本。
+tokio = { version = "1", features = ["macros", "rt", "sync", "time", "process"] }
 # E5S1 spike：官方 MCP Rust SDK。Merak 生产侧只做 MCP client，stdio 经子进程 transport；
 # server/macros 仅测试脚手架（内存双端协议往返）需要，放 dev-dependencies，不进生产产物。
 rmcp = { version = "3.10.0", default-features = false, features = [
@@ -74,10 +78,7 @@ workspace = true
 
 [dev-dependencies]
 tempfile = "3.27.0"
-# E4S1：provider trait 是 async，单测需要一个最小运行期驱动 future；
-# 只开 current-thread rt + 宏，不引入 multi-thread/网络/时间等多余特性。
-# 版本对齐 tauri 传递依赖的 tokio 1.x，避免同图双版本。
-tokio = { version = "1", features = ["macros", "rt"] }
+# tokio 已在正式依赖声明（含 macros/rt/sync/time/process），dev 测试复用同一版本即可。
 # E5S1：内存双端测试 server 才需要的 rmcp feature（dev 与 normal 特性自动并集，测试可见 client+server）。
 rmcp = { version = "3.10.0", default-features = false, features = [
   "client",
