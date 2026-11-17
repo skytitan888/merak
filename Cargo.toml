@@ -8,7 +8,8 @@ members = ["src-tauri"]
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-rust-version = "1.85"
+# E5S1：rmcp 3.10（MCP 官方 SDK）MSRV=1.88，workspace 下限随之上调（本机 stable 1.100）。
+rust-version = "1.88"
 
 # 共享依赖/lint 配置在后续 Story 引入（E1S3 加 workspace lints，E1S2 加 tauri 依赖）。
 [workspace.lints.rust]

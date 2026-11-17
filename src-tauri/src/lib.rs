@@ -13,6 +13,7 @@ use crate::ipc::ChatRuntime;
 
 pub mod core;
 pub mod ipc;
+pub mod mcp;
 pub mod providers;
 
 /// 应用名，跨 Rust/前端/日志统一引用，禁止散落字符串字面量。

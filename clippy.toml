@@ -1,6 +1,7 @@
 # Clippy 可调参数（lint level 在 CI 的 -D warnings 与源码内 #![warn(clippy::*)] 控制）。
 # 与 workspace.package.rust-version 保持一致，避免建议使用高于 MSRV 的 API。
-msrv = "1.85.0"
+# E5S1：rmcp 3.10 要求 1.88，workspace MSRV 随之上调（见 ADR-0011）。
+msrv = "1.88.0"
 # 单函数认知复杂度上限，超过给 warning（CI -D warnings 时硬失败，逼拆分长函数）。
 cognitive-complexity-threshold = 35
 # missing_errors_doc 是 pedantic lint（默认 allow），不是 clippy.toml 字段；

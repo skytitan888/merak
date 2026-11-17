@@ -5,14 +5,14 @@
 
 ## 1. 前置条件（版本以实测为准）
 
-| 工具             | 要求                                                              | 本机实测（2026-11-17，已全部就绪）                         |
-| ---------------- | ----------------------------------------------------------------- | ---------------------------------------------------------- |
-| Node.js          | `>=22.12`（package.json engines 强制）                            | ✅ v26.13.0                                                |
-| pnpm             | `>=10`（packageManager pin 12.14.0）                              | ✅ 12.14.0                                                 |
-| git              | 任意现代版本                                                      | ✅ 2.56.0.windows.4                                        |
-| Visual Studio    | 2022 Build Tools，含「使用 C++ 的桌面开发」（MSVC + Windows SDK） | ✅ 已检出                                                  |
-| WebView2 Runtime | Windows 11 自带即可                                               | ✅ 157.0.4341.46                                           |
-| Rust / rustup    | stable，默认 host `x86_64-pc-windows-msvc`                        | ✅ rustc/cargo 1.100.0（含 rustfmt 1.11 / clippy 0.1.100） |
+| 工具             | 要求                                                                                                 | 本机实测（2026-11-17，已全部就绪）                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Node.js          | `>=22.12`（package.json engines 强制）                                                               | ✅ v26.13.0                                                |
+| pnpm             | `>=10`（packageManager pin 12.14.0）                                                                 | ✅ 12.14.0                                                 |
+| git              | 任意现代版本                                                                                         | ✅ 2.56.0.windows.4                                        |
+| Visual Studio    | 2022 Build Tools，含「使用 C++ 的桌面开发」（MSVC + Windows SDK）                                    | ✅ 已检出                                                  |
+| WebView2 Runtime | Windows 11 自带即可                                                                                  | ✅ 157.0.4341.46                                           |
+| Rust / rustup    | stable ≥1.88（E5S1 起 rmcp MSRV；workspace `rust-version=1.88`），默认 host `x86_64-pc-windows-msvc` | ✅ rustc/cargo 1.100.0（含 rustfmt 1.11 / clippy 0.1.100） |
 
 ## 2. 已离线落地的内容（无需联网部分）
 
@@ -176,6 +176,16 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 测试：40 个 Rust 单测（新增 ChatRuntime 5 个：空输入/并发拒绝/流式事件序列/取消发 Done/取消幂等）；`pnpm lint`/`pnpm build` 全绿。运行时端到端出字需 `pnpm tauri:dev` 人工验证。
 - 踩坑 18 — **React 19 类型与 hooks 规则四条实规**：① React 19 类型移除全局 `JSX` 命名空间，返回类型写 `React.JSX.Element`（不能再裸写 `JSX.Element`）；② `exactOptionalPropertyTypes:true` 下 `string | undefined` 不能直接赋可选 prop，用条件展开 `{...(value ? { prop: value } : {})}`；③ `react-hooks/refs` 禁止渲染期写 `ref.current`，需要随渲染同步的值直接用 state 并进 useCallback 依赖（本 Story 删掉 statusRef，status 进依赖），ref 只在事件回调/命令里读写；④ 相对 import 深度按实际目录算，`src/features/sessions/` 到 `src/components` 是 `../../` 不是 `../../../`，tsc TS2307 会直接报。
 
-## 13. 下一 Story 衔接
+## 13. MCP 协议 spike 与 rmcp 选型（E5S1，2026-11-17 落地，详见 ADR-0011）
+
+- 结论：采用官方 MCP Rust SDK **rmcp 3.10.0**，spike 限时内给出真实协议往返证据，不启用手写 JSON-RPC 备选。
+- 依赖分层：`[dependencies] rmcp` 只开 `client` + `transport-child-process`（stdio 子进程，生产无 HTTP 栈，实测仅 +8 crate：process-wrap/nix/tokio-stream/futures 等）；`[dev-dependencies] rmcp` 追加 `server`+`macros`+`transport-async-rw` 与 `schemars`，仅供内存双端测试。
+- 硬验证：`src-tauri/tests/mcp_rmcp_spike.rs` 用 `tokio::io::duplex` 内存双端，`#[tool_router]` 最小 server（echo 无参 + add 带 JsonSchema 入参）对空 client 跑通 initialize 握手 → `list_all_tools`（2 工具、inputSchema 非空且 type=object）→ 两次 `call_tool`（固定串 / 40+2="42"）→ `cancel()` 优雅关闭。`cargo test`：40 lib 单测 + 1 集成测试全绿。
+- 生产占位：`src-tauri/src/mcp/mod.rs` 的 `McpSubsystem` 仅做 `TokioChildProcess`/`ServiceExt` 编译期引用，避免 normal 依赖悬空；E5S2 起填真实子进程生命周期。
+- 踩坑 19 — **rmcp model 类型不是标准库原样**：`Tool.name` 是 `Cow<'static, str>`，不能 `.as_str()`（触发未稳定的 `str_as_str` E0658），用 `.as_ref()` 取 `&str`；`Tool.input_schema` 是 `Arc<JsonObject>`（=`Arc<Map<String,Value>>`），没有 `Value::is_object()`，改用 `!is_empty()` + `get("type").and_then(as_str)` 断言。
+- 踩坑 20 — **unused-dependency 的正解是让依赖被真实引用，不是删依赖**：rmcp 加入后 E5S2/E5S3 才写生产代码，短期空引用会被 `cargo clippy` 报 manifest warning（-D warnings 下失败）。在 `mcp/mod.rs` 用 `#[allow(unused_imports)] use rmcp::{transport::TokioChildProcess, ServiceExt}` 固定编译期引用并注释后续去向，比全局关 lint 诚实。
+- MSRV：rmcp 3.10 要求 rustc 1.88，workspace `rust-version` 已从 1.85 上调到 1.88；`rust-toolchain.toml` 用 stable 通道自动满足，本机 stable 1.100。
+
+## 14. 下一 Story 衔接
 
 - **E1S4**：GitHub Actions 复用 `pnpm lint` 单命令做 fmt/clippy/test/tsc/eslint 门禁，Windows runner 出构建 artifact，mac/ubuntu 先 `cargo check` 编译门禁；签名与 release 留占位（需先建 GitHub 远端仓库）。
