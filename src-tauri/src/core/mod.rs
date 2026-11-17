@@ -5,6 +5,7 @@
 //! - `storage`：SQLite 持久化层（rusqlite + rusqlite_migration，schema v1 占位表，E3S3）。
 //! - `eventbus`：tauri 无关的进程内事件总线（订阅/退订/同步扇出，E3S6）。
 //! - `vault`：密钥保险库（SecretStore trait + keyring 原生后端 + 内存后端，E3S4）。
+//! - `mcp`：MCP server 配置仓储与密钥注入（SQLite + vault 组合，E5S2）。
 //! - `audit`/`policy`：后续 Story 挂载（E3S5/E3S7）。
 //!
 //! core 不依赖 tauri，便于在普通 `cargo test` 里无窗口单测；传输层（`crate::ipc`）
@@ -12,5 +13,6 @@
 
 pub mod config;
 pub mod eventbus;
+pub mod mcp;
 pub mod storage;
 pub mod vault;

@@ -195,6 +195,15 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 踩坑 22 — **keyring 本体漏 v1 即编译失败**：`default-features=false` 后必须显式 `features=["v1"]`，否则 `compile_error!("At least one of the features 'v1' or 'cli' must be enabled")`；`keyring-core` 也要显式声明（代码用 `set_default_store`/`Error`），不吃传递依赖。
 - 踩坑 23 — **含密钥的类型手写 redacted Debug**：`missing_debug_implementations` 在 `-D warnings` 下要求 Debug，但默认 derive 会把整张密钥 HashMap 打进格式化输出。`InMemorySecretStore` 手写 `fmt::Debug` 只输出 `secret_count` 与 `secrets: "<redacted>"`，且不实现 `Serialize`，配负向单测固定该不变量。
 
-## 15. 下一 Story 衔接
+## 15. MCP server 配置与密钥注入（E5S2，2026-11-17 落地，详见 ADR-0013）
+
+- 结论：`core::mcp::McpConfigStore` 组合 SQLite（schema v2 `mcp_servers` 表）与 `SecretStore`；明文 env 入 `env_json`，敏感 env 只把**变量名**存 `secret_env_keys_json`，值经保险库键 `mcp.<server-id>.env.<var>` 存平台凭据库，库与日志零密钥值。
+- 代码索引：`src-tauri/src/core/mcp/{mod,error,config}.rs`；仓储方法 `create/update/delete/get/list/resolved_env`，更新做密钥集合差量同步、删除级联清 vault、`resolved_env` 缺密钥即报错不空值启动。
+- 验收：`cargo test --lib` 51 passed（mcp 配置 7：往返持久化/重复与非法拒绝/声明值集合匹配/更新增删/删除级联/缺密钥报错/排序，含"DB JSON 不含密钥值"负向断言）；`clippy -D warnings` 净、`pnpm lint` 绿。
+- 踩坑 24 — **存储闭包只能返回 StorageError**：`with_tx/with_conn` 闭包里不能用 `?` 抛 `serde_json::Error`、也不能直接构造 `McpConfigError`。JSON 序列化全部移到闭包外，业务判定（重复 id、`affected==0` 的 NotFound）在闭包外用返回值处理；`McpConfigError` 补 `From<rusqlite::Error>`，闭包内裸 `query_row` 用 `Ok(...?)` 包成 `StorageResult`。
+- 踩坑 25 — **vault 子模块私有**：`core::vault::{error,memory,store}` 是私有 mod，外部只能走 `core::vault` 根的 re-export（`VaultError/InMemorySecretStore/SecretStore`），写全路径 `vault::error::VaultError` 会 E0603。
+- 踩坑 26 — **clippy 两连**：`Box::new(|| f())` 触发 redundant_closure，直接传函数项 `Box::new(f)`；仅测试用的 import 要放进 `#[cfg(test)] mod tests` 而非模块顶部，否则生产构建 unused-imports 失败。
+
+## 16. 下一 Story 衔接
 
 - **E1S4**：GitHub Actions 复用 `pnpm lint` 单命令做 fmt/clippy/test/tsc/eslint 门禁，Windows runner 出构建 artifact，mac/ubuntu 先 `cargo check` 编译门禁；签名与 release 留占位（需先建 GitHub 远端仓库）。

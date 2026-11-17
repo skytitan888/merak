@@ -54,10 +54,30 @@ CREATE TABLE checkpoints (
 CREATE INDEX idx_checkpoints_session ON checkpoints(session_id, created_at);
 ";
 
+/// schema v2：MCP server 配置（E5S2）。
+///
+/// 安全边界：本表只存非敏感数据。
+/// - `env_json`：明文环境变量（JSON 对象），只允许放非密钥值；
+/// - `secret_env_keys_json`：需要从保险库注入的环境变量**键名数组**（JSON 数组），
+///   对应值只存在 SecretStore（keyring），键约定 `mcp.<server_id>.env.<var>`，
+///   数据库与配置文件里永不出现密钥值。
+const SCHEMA_V2: &str = "
+CREATE TABLE mcp_servers (
+    id                     TEXT PRIMARY KEY,
+    display_name           TEXT NOT NULL,
+    command                TEXT NOT NULL,
+    args_json              TEXT NOT NULL DEFAULT '[]',
+    env_json               TEXT NOT NULL DEFAULT '{}',
+    secret_env_keys_json   TEXT NOT NULL DEFAULT '[]',
+    created_at             REAL NOT NULL,
+    updated_at             REAL NOT NULL
+);
+";
+
 /// 构建全量迁移序列。新增 schema 版本时向 Vec 末尾追加 `M::up(...)`，禁止改动既有项。
 #[must_use]
 pub fn migrations() -> Migrations<'static> {
-    Migrations::new(vec![M::up(SCHEMA_V1)])
+    Migrations::new(vec![M::up(SCHEMA_V1), M::up(SCHEMA_V2)])
 }
 
 #[cfg(test)]
@@ -66,12 +86,12 @@ mod tests {
     use rusqlite::Connection;
 
     #[test]
-    fn migration_creates_all_tables_at_version_1() {
+    fn migration_creates_all_tables_at_latest_version() {
         let mut conn = Connection::open_in_memory().unwrap();
         let m = migrations();
         m.to_latest(&mut conn).unwrap();
 
-        // 四张表都应存在。
+        // v1 四张表 + v2 mcp_servers 都应存在。
         let tables: Vec<String> = conn
             .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
             .unwrap()
@@ -79,18 +99,24 @@ mod tests {
             .unwrap()
             .map(Result::unwrap)
             .collect();
-        for expected in ["audit_events", "checkpoints", "messages", "sessions"] {
+        for expected in [
+            "audit_events",
+            "checkpoints",
+            "mcp_servers",
+            "messages",
+            "sessions",
+        ] {
             assert!(
                 tables.contains(&expected.to_string()),
                 "missing table {expected}"
             );
         }
 
-        // 迁移版本停在 1。
+        // 迁移版本停在 2。
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 1);
+        assert_eq!(user_version, 2);
     }
 
     #[test]
@@ -102,6 +128,6 @@ mod tests {
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 1);
+        assert_eq!(user_version, 2);
     }
 }
