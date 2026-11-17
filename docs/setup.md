@@ -96,7 +96,7 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 
 ## 5. 已知工程坑（拆解文档 §2.2 摘要，E1S5 落地代码）
 
-1. **windows-gnu 测试崩溃 0xC0000139 ENTRYPOINT_NOT_FOUND**：根因是 MinGW 测试二进制缺 Common-Controls v6 SxS manifest（comctl32 v5.82 无 GetWindowSubclass/TaskDialogIndirect），非 ABI/非 WebView2Loader 问题。MSVC 默认 target 不触发；gnu 预案走 `build.rs` 的 `embed_gnu_common_controls_manifest()` + `cargo:rustc-link-arg-tests`，lib harness 还需 env `MERAK_TEST_COMMON_CONTROLS_MANIFEST=1`（cargo 1.99 无 link-arg-benches）。
+1. **windows 测试崩溃 0xC0000139 ENTRYPOINT_NOT_FOUND（MSVC/gnu 均可能命中，E3S1 已彻底修复）**：根因是测试 harness 缺 Common-Controls v6 SxS manifest（comctl32 v5.82 无 GetWindowSubclass/TaskDialogIndirect），非 ABI/非 WebView2Loader 问题。现行方案见 ADR-0004 第 3 条：tauri-build 用 `new_without_app_manifest()` 关闭只进 bin 的 manifest，改由 `build.rs` 调 `embed_resource::compile_for_everything()` 把同一份 v6 manifest 嵌进所有 target（含 lib 单测 harness），**无需任何 env、无需手写 rc.exe 定位**。早期 env 门控 `MERAK_TEST_COMMON_CONTROLS_MANIFEST` 与手写 `locate_rc_exe()` 已废弃。
 2. **tempfile 命中仓库 .git 误判**：测试 TMP/TEMP/TMPDIR 必须指向 junction（计划路径 `.toolchain/tmp-junction`，逻辑路径向上无 `.git`），CI 用固定 `TEST_TMPDIR`。
 
 ## 6. 质量门禁（E1S3，2026-11-17 落地，`pnpm lint` 实测全绿）
@@ -113,6 +113,17 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - Git 钩子（Husky 9，`core.hooksPath=.husky/_`，`prepare` 脚本自动安装）：`pre-commit` 跑 lint-staged（`.lintstagedrc.json`，TS 先 prettier 后 eslint --fix --max-warnings=0，Rust 跑 cargo fmt）；`commit-msg` 跑 commitlint（`commitlint.config.js`，Conventional Commits，type 白名单 11 项，规范全文见 `docs/commit-conventions.md`）。
 - 实测教训：① 自动修复顺序必须是 **prettier --write 之后不再跑 eslint --fix**，否则 eslint 的 `consistent-type-definitions`（type→interface）改写会留下 prettier 未覆盖的格式差，CI 红；② `rustfmt.toml` 的 `imports_granularity`/`group_imports` 是 nightly-only，stable 上只告警，已移除；③ `missing-errors-doc` 是 clippy lint 不是 `clippy.toml` 字段，写进配置会直接 E0001 未知字段编译失败，M2 收紧时在源码用 `#![warn(clippy::missing_errors_doc)]`；④ ESLint 10 刚发布时 `@eslint/js@10` 与 eslint 9 peer 冲突，本项目锁 eslint 9 系（9.39.5 + @eslint/js 9.39.5 + typescript-eslint 8.73 + react-hooks 7.1.1），升级 ESLint 10 等插件生态跟进。
 
-## 7. 下一 Story 衔接
+## 7. IPC 类型契约（E3S1，2026-11-17 落地，详见 ADR-0005）
+
+- 技术栈：`specta = =2.0.0-rc.28` + `tauri-specta = =2.0.0-rc.29` + `specta-typescript = =0.0.15`（Tauri 2 唯一可用线，稳定线 1.x 只支持 Tauri 1）；`=` 精确钉版本，升级走显式评审。
+- 生成机制：`cargo build`/`cargo test`（debug）时 `src-tauri/src/ipc/builder.rs` 把绑定导出到 `src/lib/ipc/bindings.ts`，该文件提交入库、不参与 ESLint/Prettier；前端只经 `src/lib/ipc/index.ts` 访问（`ipc.*` 命令代理 + `ipcEvents` + 类型再导出 + Tauri 运行时探测）。
+- 契约防漂移：`cargo test --lib` 的 `bindings_export_is_representable` 测试遍历全部注册类型，无法表达即 panic；E1S4 CI 用重新导出 + diff 守护。
+- 命名：Rust 结构体字段 `#[serde(rename_all = "camelCase")]` 出 camelCase；枚举变体 `rename_all = "snake_case"` 出线值如 `"config_update"`；命令访问器默认 camelCase（`get_config`→`getConfig`）。
+- 踩坑 5 — **specta bigint-forbidden**：i64/u64/usize 等 64 位整数禁止导出（JS Number 仅 53 位精度）。时间戳统一 `f64`（epoch ms，毫秒精度无损），流序号 `u32`，ID 用 `String`。
+- 踩坑 6 — **过程宏的模块文本作用域**：`#[tauri::command]`/`#[specta::specta]` 生成的 `macro_rules!`（`__cmd__*` 等）只在定义模块可见，`collect_commands!` 必须在 `commands.rs` 内展开（封装成 `pub fn register(builder)`），放兄弟模块会报 40 个 `cannot find macro`。
+- 踩坑 7 — **未被引用的 DTO 被树摇**：不出现在任何命令/事件签名里的类型不会导出，需 `Builder::typ::<T>()` 显式登记（本项目 `MessageRole`/`ChatMessage`/`McpTool`）。
+- 踩坑 8 — **生成文件不能过 ESLint**：specta 输出含 `type` 别名（触发 consistent-type-definitions）、内部 `any` 与断言，必须把 `src/lib/ipc/bindings.ts` 加进 `eslint.config.js` ignores 与 `.prettierignore`，而不是手改生成物。
+
+## 8. 下一 Story 衔接
 
 - **E1S4**：GitHub Actions 复用 `pnpm lint` 单命令做 fmt/clippy/test/tsc/eslint 门禁，Windows runner 出构建 artifact，mac/ubuntu 先 `cargo check` 编译门禁；签名与 release 留占位（需先建 GitHub 远端仓库）。

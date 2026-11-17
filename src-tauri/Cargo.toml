@@ -29,10 +29,32 @@ tauri = { version = "2.12", default-features = false, features = [
   "dynamic-acl",
   "image-ico",
   "image-png",
+  # E3S1：Tauri 2 类型生成走 specta 2.x RC 生态（无 Tauri2 稳定线，见 ADR-0005）。
+  # 内置 feature 把 specta 版本与 tauri 自身对齐（^2.0.0-rc.16），避免手动选版本漂移。
+  "specta",
 ] }
+
+# E3S1 spike：Tauri 2 唯一可用的命令/事件绑定生成器，稳定线 1.x 仅支持 Tauri 1。
+# 版本固定到具体 rc，升级走显式评审（RC 之间可能有破坏性变更）。
+# derive = Event 派生宏（事件强类型），typescript = TS 导出器开关。
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
+# specta 必须是本 crate 的直接依赖才能 `use specta::Type` 与 `#[specta::specta]`；
+# 仅开 tauri 的 "specta" feature 不会向上重导出。版本与 tauri/tauri-specta 统一到 rc.28。
+# rc.28 feature 结构：derive=Type 派生宏，function=命令标注，serde_json=serde 相位支持；
+# 1.x 的 serde/typescript feature 在 2.x rc 已移除（TS 导出独立到 specta-typescript）。
+specta = { version = "=2.0.0-rc.28", features = ["derive", "function", "serde_json"] }
+# TS 导出运行时（Typescript::default()），与 specta rc 同批 0.0.x 版本线。
+specta-typescript = "=0.0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 [build-dependencies]
 tauri-build = { version = "2.7", features = [] }
+# E3S1：统一的 Common-Controls v6 manifest 嵌入器。
+# tauri-build 的资源只进 bin target（rustc-link-arg-bins），lib 单测 harness 拿不到；
+# embed-resource 的 compile_for_everything 发全局 rustc-link-arg，覆盖 bin/test/bench/lib harness。
+# 版本对齐依赖树内 tauri-winres 传递引入的 3.0.12（显式直接依赖以便 build.rs 稳定调用）。
+embed-resource = "3"
 
 [lints]
 workspace = true

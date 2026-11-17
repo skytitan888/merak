@@ -1,5 +1,5 @@
 {
-  "src/**/*.{ts,tsx}": ["prettier --write", "eslint --fix --max-warnings=0"],
+  "src/**/*.{ts,tsx}": ["prettier --write", "eslint --fix --max-warnings=0 --no-warn-ignored"],
   "src/**/*.{js,jsx,json,css,md}": ["prettier --write"],
   "*.{json,md,yml,yaml}": ["prettier --write"],
   "src-tauri/**/*.rs": ["cargo fmt --manifest-path src-tauri/Cargo.toml --"]

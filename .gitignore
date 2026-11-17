@@ -25,6 +25,7 @@ src-tauri/gen/apple
 *.log
 .toolchain/tmp-junction
 .toolchain/*.tmp
+.toolchain/*.txt
 
 # ---- 操作系统 / IDE ----
 .DS_Store

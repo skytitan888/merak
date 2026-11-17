@@ -8,7 +8,15 @@ import globals from 'globals';
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', 'target/**', 'src-tauri/**', 'src-tauri/icons/**'],
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      'target/**',
+      'src-tauri/**',
+      'src-tauri/icons/**',
+      // tauri-specta 生成的绑定：内部含 specta 固定输出（type 别名/断言），不手改也不参与 lint。
+      'src/lib/ipc/bindings.ts',
+    ],
   },
   js.configs.recommended,
   // 应用源码：严格类型感知（project service 自动发现 tsconfig.json）

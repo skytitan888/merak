@@ -8,3 +8,5 @@ Cargo.lock
 
 # 生成产物（tauri icon / specta 生成的 TS 在 E3S1 后按目录再细化）
 src-tauri/gen
+# tauri-specta 自动生成的 IPC 绑定，格式以生成器为准
+src/lib/ipc/bindings.ts

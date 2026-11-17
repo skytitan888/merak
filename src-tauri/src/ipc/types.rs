@@ -1,0 +1,224 @@
+//! 跨 IPC 边界的共享 DTO（E3S1 代表性定型集）。
+//!
+//! 设计约束：
+//! - 每个边界类型同时 derive `serde`（运行时序列化）与 `specta::Type`（TS 生成），二者不可缺一。
+//! - ID 在 M0 一律用 `String`（uuid crate 留待 E3S3 持久化层按需要引入，避免 spike 扩面）。
+//! - 时间戳用毫秒级 `f64`（Unix epoch ms 的 JSON number），前端 `new Date(ms)` 还原。
+//!   不用 i64：specta 默认禁止导出 64 位整数（JS Number 仅 53 位精度，见 bigint-forbidden）；
+//!   epoch ms 在 2873 年前都远低于 2^53，f64 毫秒精度无损。不用 BigInt 以保持 JS 互操作惯例。
+//! - 枚举默认走 serde 外部标签，TS 生成为可辨识联合；需要稳定线协议时再显式 `#[serde(tag = ...)]`。
+//! - 命名约定（单一来源，serde 与 specta 同时生效）：结构体字段 `#[serde(rename_all = "camelCase")]`
+//!   出 JSON/TS 即 JS 惯例 camelCase；枚举变体保留 `rename_all = "snake_case"`，线值如 `"config_update"`。
+//!   命令/事件访问器由 tauri-specta 默认转 camelCase（get_config → getConfig），无需额外配置。
+
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+// ───────────────────────── config 域 ─────────────────────────
+
+/// 审批档位（商业文档安全模型两档 + 未来扩展位）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalMode {
+    /// 每个有副作用动作都询问（默认安全值）。
+    Strict,
+    /// 低风险自动、高风险仍硬暂停。
+    Balanced,
+}
+
+/// 应用配置根对象（E3S2 落 schema 版本与迁移，此处先定型字段）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AppConfig {
+    /// 配置 schema 版本，迁移机制据此判断。
+    pub schema_version: u32,
+    /// 遥测总开关，默认 false（默认安全值）。
+    pub telemetry_enabled: bool,
+    /// 审批档位，默认 Strict。
+    pub approval_mode: ApprovalMode,
+    /// 当前选中的 provider id，未配置为 None。
+    pub active_provider_id: Option<String>,
+    /// 全局主题（外观设置，E2 已支持 dark/light/system）。
+    pub theme: ThemePreference,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemePreference {
+    Dark,
+    Light,
+    System,
+}
+
+// ───────────────────────── provider 域 ─────────────────────────
+
+/// 模型提供商类型。OpenAI 兼容自定义 base URL 同时覆盖 OpenRouter 与本地 Ollama（OQ-6）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderKind {
+    Openai,
+    Anthropic,
+    OpenaiCompatible,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderInfo {
+    pub id: String,
+    pub kind: ProviderKind,
+    pub display_name: String,
+    /// 自定义 base URL；官方厂商为 None 走默认端点。
+    pub base_url: Option<String>,
+    /// API key 是否已经在保险库存存（绝不回传明文，只回布尔态）。
+    pub has_secret: bool,
+}
+
+/// 连通性自测结果（test_provider_connection 返回值）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionTestResult {
+    pub ok: bool,
+    pub latency_ms: Option<u32>,
+    /// 失败时的可诊断错误码（E1S6 统一错误码表），成功为 None。
+    pub error: Option<AppError>,
+}
+
+// ───────────────────────── chat 域 ─────────────────────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum MessageRole {
+    User,
+    Assistant,
+    System,
+    Tool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatMessage {
+    pub id: String,
+    pub session_id: String,
+    pub role: MessageRole,
+    pub content: String,
+    /// 创建时间（Unix epoch ms，f64 承载以规避 specta bigint-forbidden）。
+    pub created_at: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSummary {
+    pub id: String,
+    pub title: String,
+    /// Unix epoch ms（f64，见模块头说明）。
+    pub created_at: f64,
+    /// Unix epoch ms（f64，见模块头说明）。
+    pub updated_at: f64,
+    pub message_count: u32,
+}
+
+// ───────────────────────── mcp 域 ─────────────────────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum McpServerStatus {
+    /// 已配置未连接。
+    Configured,
+    /// initialize 握手成功。
+    Connected,
+    /// 子进程崩溃或握手失败（故障隔离，不拖垮主进程）。
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct McpServerConfig {
+    pub id: String,
+    pub display_name: String,
+    /// stdio transport 启动命令。
+    pub command: String,
+    pub args: Vec<String>,
+    /// 需要注入的密钥环境变量名；值运行时从保险库取，绝不存明文。
+    pub secret_env_keys: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct McpTool {
+    pub server_id: String,
+    pub name: String,
+    pub description: Option<String>,
+    /// JSON Schema 字符串（MCP 协议原样承载，前端按需解析）。
+    pub input_schema: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct McpServerView {
+    #[serde(flatten)]
+    pub config: McpServerConfig,
+    pub status: McpServerStatus,
+    pub tool_count: u32,
+}
+
+// ───────────────────────── audit 域 ─────────────────────────
+
+/// 审计动作分类（四动作硬规则在此枚举里固定，任何档位不可关，E3S7 接策略引擎）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum AuditAction {
+    ConfigUpdate,
+    ProviderConnect,
+    MessageSend,
+    ToolCall,
+    /// 硬暂停动作族。
+    Payment,
+    SendMessage,
+    Delete,
+    Commit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PolicyDecision {
+    Allow,
+    Ask,
+    Deny,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditEvent {
+    pub id: String,
+    /// Unix epoch ms（f64，见模块头说明）。
+    pub ts: f64,
+    pub action: AuditAction,
+    pub target: String,
+    pub decision: PolicyDecision,
+    pub result: String,
+    pub session_id: Option<String>,
+    pub checkpoint_id: Option<String>,
+}
+
+// ───────────────────────── vault 域 ─────────────────────────
+
+/// 保险库写入入参（值只进不出现在日志；get_secret 仅在受控命令内调用）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SecretWrite {
+    pub key: String,
+    pub value: String,
+}
+
+// ───────────────────────── 统一错误 ─────────────────────────
+
+/// 跨 IPC 边界的结构化错误。命令返回 `Result<T, AppError>`，
+/// tauri-specta 默认 Throw 模式下前端 Promise reject 此对象。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AppError {
+    /// 稳定错误码（如 `provider.auth_failed`），前端据此映射文案与文档链接。
+    pub code: String,
+    /// 英文技术细节，不直接面向终端用户；用户文案走 i18n 查表。
+    pub message: String,
+}
