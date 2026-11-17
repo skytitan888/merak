@@ -186,6 +186,15 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 踩坑 20 — **unused-dependency 的正解是让依赖被真实引用，不是删依赖**：rmcp 加入后 E5S2/E5S3 才写生产代码，短期空引用会被 `cargo clippy` 报 manifest warning（-D warnings 下失败）。在 `mcp/mod.rs` 用 `#[allow(unused_imports)] use rmcp::{transport::TokioChildProcess, ServiceExt}` 固定编译期引用并注释后续去向，比全局关 lint 诚实。
 - MSRV：rmcp 3.10 要求 rustc 1.88，workspace `rust-version` 已从 1.85 上调到 1.88；`rust-toolchain.toml` 用 stable 通道自动满足，本机 stable 1.100。
 
-## 14. 下一 Story 衔接
+## 14. 密钥保险库（E3S4，2026-11-17 落地，详见 ADR-0012）
+
+- 结论：领域 trait `core::vault::store::SecretStore` + 两个实现——生产用 keyring 4.2.0 平台原生后端（Windows Credential Manager / macOS Keychain / Linux Secret Service），测试用 `InMemorySecretStore`；密钥不落明文、不进日志。
+- 依赖：keyring 4.x 模块化，本体 `compile_error!` 强制 `v1`/`cli` feature 至少其一，且 `default=["v1"]` 会拉入三平台 store。正解是 `Cargo.toml` 三段 `[target.'cfg(...)'.dependencies]` 各自 `keyring = { default-features=false, features=["v1"] }` + 显式 `keyring-core` + 单一平台 store crate；`cargo tree` 实测 Windows 构建无 apple/zbus。
+- 代码索引：`src-tauri/src/core/vault/{error,store,memory,keyring_backend,mod}.rs`；服务名 `dev.merak.desktop`，键约定 `<域>.<标识>`（`provider.openai`、`mcp.<server-id>.env.<var>`）；`cargo test --lib` 44 passed（vault 4：往返覆盖/删除幂等/Display+Debug 不泄密/错误码稳定），`cargo build` 生产编译 Finished。
+- 踩坑 21 — **feature 名不能带斜杠**：把 `apple-native-keyring-store/keychain` 写进普通依赖的 `features` 报 "not allowed to contain slashes"（那是 keyring 内部 `[features]` 表的可选依赖写法）；外部 crate 要直接依赖平台 store 并在其自己的 features 上开 `keychain`。
+- 踩坑 22 — **keyring 本体漏 v1 即编译失败**：`default-features=false` 后必须显式 `features=["v1"]`，否则 `compile_error!("At least one of the features 'v1' or 'cli' must be enabled")`；`keyring-core` 也要显式声明（代码用 `set_default_store`/`Error`），不吃传递依赖。
+- 踩坑 23 — **含密钥的类型手写 redacted Debug**：`missing_debug_implementations` 在 `-D warnings` 下要求 Debug，但默认 derive 会把整张密钥 HashMap 打进格式化输出。`InMemorySecretStore` 手写 `fmt::Debug` 只输出 `secret_count` 与 `secrets: "<redacted>"`，且不实现 `Serialize`，配负向单测固定该不变量。
+
+## 15. 下一 Story 衔接
 
 - **E1S4**：GitHub Actions 复用 `pnpm lint` 单命令做 fmt/clippy/test/tsc/eslint 门禁，Windows runner 出构建 artifact，mac/ubuntu 先 `cargo check` 编译门禁；签名与 release 留占位（需先建 GitHub 远端仓库）。

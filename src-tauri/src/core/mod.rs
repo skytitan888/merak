@@ -4,7 +4,8 @@
 //! - `config`：应用配置的 JSON 持久化（schema 版本 + 迁移 + 默认安全值 + 单写入口，E3S2）。
 //! - `storage`：SQLite 持久化层（rusqlite + rusqlite_migration，schema v1 占位表，E3S3）。
 //! - `eventbus`：tauri 无关的进程内事件总线（订阅/退订/同步扇出，E3S6）。
-//! - `vault`/`audit`/`policy`：后续 Story 挂载（E3S4/E3S5/E3S7）。
+//! - `vault`：密钥保险库（SecretStore trait + keyring 原生后端 + 内存后端，E3S4）。
+//! - `audit`/`policy`：后续 Story 挂载（E3S5/E3S7）。
 //!
 //! core 不依赖 tauri，便于在普通 `cargo test` 里无窗口单测；传输层（`crate::ipc`）
 //! 负责把 core 的领域类型与 IPC DTO 互转。
@@ -12,3 +13,4 @@
 pub mod config;
 pub mod eventbus;
 pub mod storage;
+pub mod vault;

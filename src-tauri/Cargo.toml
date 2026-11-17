@@ -57,6 +57,10 @@ rmcp = { version = "3.10.0", default-features = false, features = [
   "transport-child-process",
 ] }
 
+# E3S4：密钥保险库。关闭 default（v1 会把三平台后端全拉进来），按编译目标只启用对应原生后端：
+# Windows→Credential Manager，macOS→Keychain，Linux→Secret Service（zbus）。
+# 平台后端经 [target.'cfg(...)'.dependencies] 声明，见文件末尾。
+
 [build-dependencies]
 tauri-build = { version = "2.7", features = [] }
 # E3S1：统一的 Common-Controls v6 manifest 嵌入器。
@@ -82,3 +86,23 @@ rmcp = { version = "3.10.0", default-features = false, features = [
   "transport-async-rw",
 ] }
 schemars = "1"
+
+# E3S4：按编译目标启用 keyring 的单一原生后端，避免 default/v1 把三平台 store 全拉进同一构建。
+# keyring 本体关闭 default-features（v1 会强制三平台 store）；平台 store crate 作为 target 直接依赖，
+# keyring-core 运行时经 set_default_store 选择（见 core/vault/keyring_backend.rs）。
+[target.'cfg(target_os = "windows")'.dependencies]
+# v1 提供跨平台 Entry API；其内部平台 store 依赖与下方显式声明同集，不额外引入异平台 crate。
+keyring = { version = "4.2.0", default-features = false, features = ["v1"] }
+# keyring v1 Entry 与 set_default_store/Error 经 keyring-core 暴露，显式声明避免依赖传递路径。
+keyring-core = "1"
+windows-native-keyring-store = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "4.2.0", default-features = false, features = ["v1"] }
+keyring-core = "1"
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+keyring = { version = "4.2.0", default-features = false, features = ["v1"] }
+keyring-core = "1"
+zbus-secret-service-keyring-store = "1"
