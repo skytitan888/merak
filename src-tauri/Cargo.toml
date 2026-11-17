@@ -1,5 +1,5 @@
 # Merak Rust 端：core lib（merak，供集成测试复用）+ bin（桌面入口）分离。
-# E1S1 保持零外部依赖，确保联网后首个 `cargo run` 即可绿；tauri 依赖在 E1S2 脚手架打通时引入。
+# E1S2：引入 Tauri 2.x，跑通空窗口与 tauri dev 热更新；自定义标题栏留 M1。
 [package]
 name = "merak"
 version.workspace = true
@@ -18,10 +18,21 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 name = "merak"
 path = "src/main.rs"
 
+[dependencies]
+# default-features = false 会连 wry 运行时一起关掉导致 Builder 泛型 R 无法推断（E0283），
+# 必须显式声明运行时与平台特性。E3S1 起可追加 "specta"（tauri 2.12 已内置该 feature）。
+# x11/dbus 仅 Linux 有意义，等 CI 三平台化时再按 cfg(target_os) 补。
+tauri = { version = "2.12", default-features = false, features = [
+  "wry",
+  "compression",
+  "common-controls-v6",
+  "dynamic-acl",
+  "image-ico",
+  "image-png",
+] }
+
+[build-dependencies]
+tauri-build = { version = "2.7", features = [] }
+
 [lints]
 workspace = true
-
-# E1S2 预期引入（届时取消注释并补 tauri.conf.json）：
-# [dependencies]
-# tauri = { version = "2", features = [] }
-# tauri-build = { version = "2", ... } 走 [build-dependencies]

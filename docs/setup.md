@@ -60,7 +60,23 @@ allowBuilds:
 
 等价命令 `pnpm approve-builds esbuild -y`。审批后干净重装 exit 0。另需 `@types/node`（实测 ^26.6.6）否则 vite.config.ts 的 `process.env` 报 TS2580。
 
-**踩坑 3 — cargo 偶发「拒绝访问 (os error 5)」**：Windows Defender 实时扫描会短暂锁定刚生成的 target 下 exe，导致 build script/run 首次执行失败；文件本身无占用（独占打开测试通过）、无残留进程，数秒后重试即过。CI 不受影响（Linux runner）；本机若频繁复现，可把仓库目录加入 Defender 排除项（需管理员，属环境配置不入仓库）。
+**踩坑 3 — cargo 稳定复现「拒绝访问 (os error 5) / os error 299」（2026-11-17 修正：真凶是 360 主动防御，不是 Defender）**：本机装了 360 安全卫士，Defender 被其顶替（`Get-MpComputerStatus` 三项全 False，`Get-MpPreference` 报 0x800106ba）。360 的 `ZhuDongFangYu` 服务按**父进程链**拦截 rustc/cargo 刚生成并拉起的 build-script exe（勒索软件行为启发式），表现为 `could not execute process ...build_script_build (never executed): 拒绝访问 (os error 5)`，偶发 `仅完成部分的 ReadProcessMemory/WriteProcessMemory (os error 299)`。诊断证据链：
+
+- 同一 exe 手动直接执行、或经 `cmd /c` 拉起均 exit 0（无 MOTW、ACL 正常、Defender 关闭），只有 cargo 父进程链被拦；
+- `sc.exe query ZhuDongFangYu` 显示 `NOT_STOPPABLE`，非管理员 `sc stop` 报 OpenService FAILED 5；360 自我保护无法从命令行关闭；
+- 旧依赖（E1S1 零 Tauri 阶段）的 build script 在 360 学习期已放行，新引入 wry 依赖树（tauri-utils/wry/muda/num-traits/tauri-runtime-wry 等）的 build script 全部被拦；`cargo build --jobs 1` 单线程同样失败，证明与并发无关。
+
+**解决（必须用户在 360 GUI 手动操作，agent 无法代劳，按推荐顺序）**：
+
+1. 打开 360 安全卫士 → 设置 → 信任与阻止（信任区）→ 添加目录，把 **`E:\merak002`（整个仓库，至少 `E:\merak002\target`）与 `C:\Users\<user>\.cargo`** 加入信任区/白名单；
+2. 若有「开发者模式 / 编译免打扰」开关（部分版本在 设置 → 安全防护中心 → 开发者模式），一并开启；
+3. 临时方案（不推荐长期）：在 360 防护中心临时关闭「主动防御」，构建完成后恢复——风险自负。
+
+CI 不受影响（Linux runner 无 360）。此属机器环境配置，不入仓库；团队新成员 onboarding 文档需引用本节。
+
+> **2026-11-17 20:16 已解除并复验通过**：用户在 360 界面关闭主动防御防护开关后（`ZhuDongFangYu` 进程仍在但不再拦截），`cargo build` 35s 全量通过、`cargo test` 0 失败、merak.exe 13.4MB 正常链接；`pnpm tauri info` 识别 tauri 2.12.6 / wry 0.57.2 / React+Vite / WebView2 157。长期方案仍是加信任区，关机重启后 360 防护可能自动恢复。
+
+**踩坑 4 — Tauri `default-features = false` 导致 E0283 泛型推断失败**：关掉 default 会连 `wry` 运行时一起关掉，`tauri::Builder::default()` 的泛型 `R: Runtime` 没有具体实现锚点，报 `type annotations needed`（即使 closure 参数改成 `_app` 也一样）。必须显式启用 features，本项目固定为 `["wry", "compression", "common-controls-v6", "dynamic-acl", "image-ico", "image-png"]`；其中 `common-controls-v6` 与 ADR-0004 的 manifest 预案对齐。另注意 Tauri 2 的 `App` 无 `platform()` 方法，平台信息用 `std::env::consts::OS/ARCH`。tauri 2.12 已内置 `specta` feature，E3S1 做 IPC 类型生成 spike 时直接在 features 里加 `"specta"` 即可。
 
 若处于公司代理环境，先配 `pnpm config set registry <内部源>` 与 `[source.crates-io]` 镜像，勿把源地址硬编码进仓库配置。
 
