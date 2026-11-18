@@ -8,6 +8,7 @@ import { Badge, Button, SkeletonText } from '../../components/ui';
 import type { BadgeTone } from '../../components/ui';
 import { ipc, isTauriRuntime } from '../../lib/ipc';
 import type { McpServerStatus, McpServerView, McpTool } from '../../lib/ipc';
+import { ToolInvokePanel } from './ToolInvokePanel';
 
 interface ServerCardProps {
   server: McpServerView;
@@ -165,6 +166,7 @@ export function ServerCard({
                   ) : (
                     <p className="mk-mcp-tools__desc mk-mcp-tools__desc--muted">无描述</p>
                   )}
+                  <ToolInvokePanel serverId={server.id} tool={tool} />
                 </li>
               ))}
             </ul>
