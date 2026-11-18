@@ -44,7 +44,7 @@ export default tseslint.config(
   },
   // 构建配置与脚本：Node 环境、不做类型感知
   {
-    files: ['*.{js,mjs,cjs,ts}', 'scripts/**/*.{js,mjs}'],
+    files: ['*.{js,mjs,cjs,ts}', 'scripts/**/*.{js,mjs,cjs}'],
     extends: [...tseslint.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,

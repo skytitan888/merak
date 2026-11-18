@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use rmcp::model::{CallToolRequestParams, ClientConfig};
-use rmcp::service::RunningServiceCancellationToken;
+use rmcp::service::RunningService;
 use rmcp::transport::TokioChildProcess;
 use rmcp::{Peer, RoleClient, ServiceExt};
 use tokio::process::Command;
@@ -23,16 +23,26 @@ use super::error::{McpRuntimeError, McpRuntimeResult};
 use super::types::McpToolInfo;
 use crate::core::mcp::McpServerConfig;
 
-/// 一个已连接 server 的会话：Peer 用于发起请求，取消句柄用于优雅关闭整条服务。
+/// 一个已连接 server 的会话。
 ///
-/// rmcp 的 `Peer<RoleClient>` 本身没有关闭方法（见 service.rs 的 `impl Peer<R: ServiceRole>`），
-/// 关闭能力在 `RunningService`/其 `RunningServiceCancellationToken` 上；这里在握手后保存
-/// `running.cancellation_token()`，断开时调用它终止服务与子进程。
+/// 必须持有**完整的 `RunningService`** 而不仅是 clone 出来的 `Peer` + 取消句柄：
+/// `RunningService` 的 `Drop`（内部 `DropGuard`）会在值被丢弃时取消后台 service 任务并关闭传输。
+/// 早期实现只保存 `peer` 与 `cancellation_token()`、在 `connect` 返回时 drop 掉 `running`，
+/// 导致握手成功后服务任务立刻被异步取消、后续 `tools/list` 全部 `Transport closed`
+/// （E5S5 真实子进程集成测试首次暴露）。把 `running` 存进连接表即可为连接保活，
+/// 断开时调用 [`RunningService::close`] 优雅终止服务并回收子进程。
 type ClientPeer = Peer<RoleClient>;
+type RunningClient = RunningService<RoleClient, ClientConfig>;
 
 struct ClientSession {
-    peer: ClientPeer,
-    cancel: RunningServiceCancellationToken,
+    running: RunningClient,
+}
+
+impl ClientSession {
+    /// 取可独立持有的请求句柄（Peer 可廉价 clone，生命周期由本会话的 running 保活）。
+    fn peer(&self) -> ClientPeer {
+        self.running.peer().clone()
+    }
 }
 
 /// stdio 后端：server_id → 已连接会话的并发映射。
@@ -81,31 +91,32 @@ impl StdioToolBackend {
         })?;
 
         // 空 ClientConfig 即可充当 ClientHandler（rmcp 为其实现了 ClientHandler）。
-        let running = ClientConfig::default()
+        // running 必须存进连接表保活（见 ClientSession 文档），不能在此函数末尾 drop。
+        let mut running = ClientConfig::default()
             .serve(transport)
             .await
             .map_err(|e| {
                 McpRuntimeError::Spawn(format!("server {} initialize failed: {e}", config.id))
             })?;
-        let peer = running.peer().clone();
-        let cancel = running.cancellation_token();
 
         let mut sessions = self.sessions.write().await;
         // 双检：并发 connect 时后到者关闭自己刚建的连接，复用先到者。
         if sessions.contains_key(&config.id) {
-            cancel.cancel();
+            drop(sessions);
+            running.close().await.ok();
             return Ok(());
         }
-        sessions.insert(config.id.clone(), ClientSession { peer, cancel });
+        sessions.insert(config.id.clone(), ClientSession { running });
         Ok(())
     }
 
     /// 断开并移除一个 server（优雅关闭子进程）；未连接是 no-op。
     pub async fn disconnect(&self, server_id: &str) -> McpRuntimeResult<()> {
         let session = self.sessions.write().await.remove(server_id);
-        if let Some(session) = session {
-            // RunningServiceCancellationToken::cancel 消费 self，终止服务并触发子进程 Drop 回收。
-            session.cancel.cancel();
+        if let Some(mut session) = session {
+            // close 取消服务任务并等待 transport.close()/子进程回收完成；
+            // 子进程异常退出等 join 错误不改变“会话已从连接表移除”的事实，忽略即可。
+            session.running.close().await.ok();
         }
         Ok(())
     }
@@ -124,7 +135,7 @@ impl StdioToolBackend {
         let sessions = self.sessions.read().await;
         sessions
             .get(server_id)
-            .map(|session| session.peer.clone())
+            .map(ClientSession::peer)
             .ok_or_else(|| McpRuntimeError::NotConnected(server_id.to_string()))
     }
 }
