@@ -8,8 +8,14 @@
 
 use std::sync::Arc;
 
+use tauri::Manager;
+
+use crate::core::audit::AuditStore;
 use crate::core::eventbus::EventBus;
+use crate::core::storage::Db;
+use crate::core::vault::{KeyringSecretStore, SecretStore};
 use crate::ipc::ChatRuntime;
+use crate::mcp::McpHub;
 
 pub mod core;
 pub mod ipc;
@@ -42,10 +48,45 @@ pub fn run() {
             // 事件频道挂载（E3S6 事件总线复用同一注册面）。
             specta_builder.mount_events(app);
 
+            // E5S4：生产持久化装配——文件 SQLite + 平台保险库 + 审计仓储 + MCP 门面。
+            // 全部以 Arc 持有的 `'static + Send + Sync` 服务挂为 managed state，覆盖进程生命周期。
+            // Tauri 2：path()/manage() 在 Manager trait 上，经 AppHandle 调用（App 自身不直接提供）。
+            let handle = app.handle().clone();
+            let data_dir = handle
+                .path()
+                .app_data_dir()
+                .map_err(|err| format!("resolve app_data_dir failed: {err}"))?;
+            std::fs::create_dir_all(&data_dir).map_err(|err| {
+                format!("create app_data_dir {} failed: {err}", data_dir.display())
+            })?;
+            let db = Arc::new(
+                Db::open(data_dir.join("merak.db"))
+                    .map_err(|err| format!("open merak.db failed: {err}"))?,
+            );
+            // M0 显式快失败：平台凭据库不可用直接中止启动，避免静默降级让用户误以为密钥已持久化。
+            let vault: Arc<dyn SecretStore> = Arc::new(
+                KeyringSecretStore::new()
+                    .map_err(|err| format!("init platform secret vault failed: {err}"))?,
+            );
+            let audit = Arc::new(AuditStore::with_bus(
+                Arc::clone(&db),
+                Arc::clone(&event_bus),
+            ));
+            let mcp_hub = McpHub::new(
+                Arc::clone(&db),
+                Arc::clone(&vault),
+                Arc::clone(&event_bus),
+                Arc::clone(&audit),
+            );
+            handle.manage(db);
+            handle.manage(vault);
+            handle.manage(audit);
+            handle.manage(mcp_hub);
+
             // E3S6 桥接缝：core 领域事件 → tauri-specta 强类型前端事件。
             // 订阅句柄绑定应用单例生命周期（setup 只跑一次、无热卸载），用下划线变量
             // 显式表达"刻意保留、不退订"，而非 forget（SubscriptionId 是 Copy，forget 无效）。
-            let handle = app.handle().clone();
+            // 复用前面装配服务时的同一 AppHandle（此处 move 进闭包，装配阶段已用完）。
             let _bridge_subscription = event_bus.subscribe(move |domain_event| {
                 ipc::commands::emit_domain_event(&handle, domain_event);
             });

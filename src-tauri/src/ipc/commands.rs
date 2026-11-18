@@ -11,11 +11,14 @@ use tauri::State;
 use tauri_specta::{collect_commands, collect_events, Builder, Event};
 
 use crate::core::eventbus::DomainEvent;
+use crate::core::mcp::{McpServerConfig as DomainMcpServerConfig, SecretEnvs};
 use crate::ipc::ChatRuntime;
+use crate::mcp::{McpConnectionStatus, McpHub};
 use crate::providers::error::ProviderError;
 
 use super::types::{
-    AppConfig, AppError, ApprovalMode, AuditEvent, ConnectionTestResult, McpServerView,
+    AppConfig, AppError, ApprovalMode, AuditEvent, ConnectionTestResult, McpServerConfig,
+    McpServerInput, McpServerStatus, McpServerView, McpStatusItem, McpTool, McpToolCallResult,
     ProviderInfo, SecretWrite, SessionSummary, ThemePreference,
 };
 
@@ -125,10 +128,204 @@ fn provider_to_app_error(err: ProviderError) -> AppError {
 
 // ───────────────────────── mcp 域 ─────────────────────────
 
+/// mcp 运行时错误 → IPC 边界错误；稳定码沿用 `mcp.runtime.*`，前端按码映射文案。
+fn mcp_to_app_error(err: crate::mcp::McpRuntimeError) -> AppError {
+    AppError {
+        code: err.code().to_string(),
+        message: err.to_string(),
+    }
+}
+
+/// 连接状态枚举（运行时四态）→ 设置页状态枚举（含配置态）。
+fn map_connection_status(status: McpConnectionStatus) -> McpServerStatus {
+    match status {
+        McpConnectionStatus::Connecting => McpServerStatus::Connecting,
+        McpConnectionStatus::Connected => McpServerStatus::Connected,
+        McpConnectionStatus::Failed => McpServerStatus::Failed,
+        McpConnectionStatus::Disconnected => McpServerStatus::Disconnected,
+    }
+}
+
+/// 写路径 DTO → 领域配置 + 密钥值；非敏感 env 缺省为空表，密钥值缺省为空表
+/// （仅当 `secret_env_keys` 也为空时才合法，否则仓储的键集一致性校验会报错）。
+fn input_to_domain(input: McpServerInput) -> (DomainMcpServerConfig, SecretEnvs) {
+    let config = DomainMcpServerConfig {
+        id: input.id,
+        display_name: input.display_name,
+        command: input.command,
+        args: input.args,
+        env: input.env.unwrap_or_default(),
+        secret_env_keys: input.secret_env_keys,
+    };
+    let secrets = SecretEnvs {
+        values: input.secret_env_values.unwrap_or_default(),
+    };
+    (config, secrets)
+}
+
+/// 列出 server 卡片：配置（不含密钥）+ 实时连通状态 + 已连接 server 的工具数。
 #[tauri::command]
 #[specta::specta]
-pub fn list_mcp_servers() -> Result<Vec<McpServerView>, AppError> {
-    Ok(Vec::new())
+pub async fn list_mcp_servers(hub: State<'_, McpHub>) -> Result<Vec<McpServerView>, AppError> {
+    let configs = hub.list_configs().map_err(mcp_to_app_error)?;
+    let snapshot = hub.status_snapshot().await;
+
+    let mut views = Vec::with_capacity(configs.len());
+    for config in configs {
+        let status = snapshot
+            .get(&config.id)
+            .copied()
+            .map(map_connection_status)
+            .unwrap_or(McpServerStatus::Configured);
+        // 工具数只对已连接 server 探测；未连接/失败安全回 0，单 server 探测失败不拖垮整列。
+        let tool_count = if status == McpServerStatus::Connected {
+            match hub.list_tools(&config.id).await {
+                Ok(tools) => tools.len() as u32,
+                Err(_) => 0,
+            }
+        } else {
+            0
+        };
+        views.push(McpServerView {
+            config: McpServerConfig {
+                id: config.id,
+                display_name: config.display_name,
+                command: config.command,
+                args: config.args,
+                secret_env_keys: config.secret_env_keys,
+            },
+            status,
+            tool_count,
+        });
+    }
+    Ok(views)
+}
+
+/// 新增 server 配置（密钥值只进保险库）。
+#[tauri::command]
+#[specta::specta]
+pub fn create_mcp_server(input: McpServerInput, hub: State<'_, McpHub>) -> Result<(), AppError> {
+    let (config, secrets) = input_to_domain(input);
+    hub.create_server(&config, &secrets)
+        .map_err(mcp_to_app_error)
+}
+
+/// 更新 server 配置（密钥集合差量同步在仓储内完成）。
+#[tauri::command]
+#[specta::specta]
+pub fn update_mcp_server(input: McpServerInput, hub: State<'_, McpHub>) -> Result<(), AppError> {
+    let (config, secrets) = input_to_domain(input);
+    hub.update_server(&config, &secrets)
+        .map_err(mcp_to_app_error)
+}
+
+/// 删除 server：先断开子进程（失败不阻塞），再级联删配置与密钥。
+#[tauri::command]
+#[specta::specta]
+pub async fn delete_mcp_server(server_id: String, hub: State<'_, McpHub>) -> Result<(), AppError> {
+    hub.delete_server(&server_id)
+        .await
+        .map_err(mcp_to_app_error)
+}
+
+/// 连接单个 server（解析密钥 → 拉起子进程 → initialize 握手）。
+#[tauri::command]
+#[specta::specta]
+pub async fn connect_mcp_server(server_id: String, hub: State<'_, McpHub>) -> Result<(), AppError> {
+    hub.connect_server(&server_id)
+        .await
+        .map_err(mcp_to_app_error)
+}
+
+/// 断开单个 server（优雅终止子进程；未连接是 no-op）。
+#[tauri::command]
+#[specta::specta]
+pub async fn disconnect_mcp_server(
+    server_id: String,
+    hub: State<'_, McpHub>,
+) -> Result<(), AppError> {
+    hub.disconnect_server(&server_id)
+        .await
+        .map_err(mcp_to_app_error)
+}
+
+/// 应用启动预热：逐个连接全部已配置 server，返回失败 id 列表（故障隔离，永不整体报错）。
+#[tauri::command]
+#[specta::specta]
+pub async fn connect_all_mcp_servers(hub: State<'_, McpHub>) -> Result<Vec<String>, AppError> {
+    Ok(hub.connect_all().await)
+}
+
+/// 实时连通状态快照（事件之外的轮询兜底）。
+#[tauri::command]
+#[specta::specta]
+pub async fn mcp_status_snapshot(hub: State<'_, McpHub>) -> Result<Vec<McpStatusItem>, AppError> {
+    let snapshot = hub.status_snapshot().await;
+    Ok(snapshot
+        .into_iter()
+        .map(|(server_id, status)| McpStatusItem {
+            server_id,
+            status: map_connection_status(status),
+        })
+        .collect())
+}
+
+/// 列出某 server 暴露的工具（连接失效时重连层自动恢复）。
+#[tauri::command]
+#[specta::specta]
+pub async fn list_mcp_tools(
+    server_id: String,
+    hub: State<'_, McpHub>,
+) -> Result<Vec<McpTool>, AppError> {
+    let tools = hub.list_tools(&server_id).await.map_err(mcp_to_app_error)?;
+    Ok(tools
+        .into_iter()
+        .map(|info| McpTool {
+            server_id: info.server_id,
+            name: info.name,
+            description: info.description,
+            input_schema: info.input_schema_json,
+        })
+        .collect())
+}
+
+/// 调用工具（core 侧落审批 + 结果双审计；返回文本与 MCP 错误标记）。
+///
+/// `arguments_json` 是 JSON object 字符串：specta 禁止直接导出 `serde_json::Value`
+/// （内含 i64，BigInt 精度风险），故边界用字符串承载、在此解析为 object。
+#[tauri::command]
+#[specta::specta]
+pub async fn call_mcp_tool(
+    server_id: String,
+    tool: String,
+    arguments_json: String,
+    session_id: Option<String>,
+    hub: State<'_, McpHub>,
+) -> Result<McpToolCallResult, AppError> {
+    let parsed: serde_json::Value =
+        serde_json::from_str(&arguments_json).map_err(|err| AppError {
+            code: "mcp.runtime.bad_arguments".to_string(),
+            message: format!("arguments must be valid JSON: {err}"),
+        })?;
+    let arguments = match parsed {
+        serde_json::Value::Object(map) => map,
+        _ => {
+            return Err(AppError {
+                code: "mcp.runtime.bad_arguments".to_string(),
+                message: "arguments must be a JSON object".to_string(),
+            })
+        }
+    };
+    let result = hub
+        .call_tool(&server_id, &tool, arguments, session_id)
+        .await
+        .map_err(mcp_to_app_error)?;
+    Ok(McpToolCallResult {
+        server_id: result.server_id,
+        tool: result.tool,
+        text: result.text,
+        is_tool_error: result.is_tool_error,
+    })
 }
 
 // ───────────────────────── audit 域 ─────────────────────────
@@ -238,6 +435,15 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             send_message,
             cancel_stream,
             list_mcp_servers,
+            create_mcp_server,
+            update_mcp_server,
+            delete_mcp_server,
+            connect_mcp_server,
+            disconnect_mcp_server,
+            connect_all_mcp_servers,
+            mcp_status_snapshot,
+            list_mcp_tools,
+            call_mcp_tool,
             query_audit_events,
             store_secret,
         ])

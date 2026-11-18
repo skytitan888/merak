@@ -13,7 +13,31 @@ export const commands = {
 	listSessions: (options?: InvokeOptions) => __TAURI_INVOKE<SessionSummary[]>("list_sessions", undefined, options),
 	sendMessage: (sessionId: string, content: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_message", { sessionId, content }, options),
 	cancelStream: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_stream", { sessionId }, options),
+	/**  列出 server 卡片：配置（不含密钥）+ 实时连通状态 + 已连接 server 的工具数。 */
 	listMcpServers: (options?: InvokeOptions) => __TAURI_INVOKE<McpServerView[]>("list_mcp_servers", undefined, options),
+	/**  新增 server 配置（密钥值只进保险库）。 */
+	createMcpServer: (input: McpServerInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("create_mcp_server", { input }, options),
+	/**  更新 server 配置（密钥集合差量同步在仓储内完成）。 */
+	updateMcpServer: (input: McpServerInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_mcp_server", { input }, options),
+	/**  删除 server：先断开子进程（失败不阻塞），再级联删配置与密钥。 */
+	deleteMcpServer: (serverId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_mcp_server", { serverId }, options),
+	/**  连接单个 server（解析密钥 → 拉起子进程 → initialize 握手）。 */
+	connectMcpServer: (serverId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("connect_mcp_server", { serverId }, options),
+	/**  断开单个 server（优雅终止子进程；未连接是 no-op）。 */
+	disconnectMcpServer: (serverId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("disconnect_mcp_server", { serverId }, options),
+	/**  应用启动预热：逐个连接全部已配置 server，返回失败 id 列表（故障隔离，永不整体报错）。 */
+	connectAllMcpServers: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("connect_all_mcp_servers", undefined, options),
+	/**  实时连通状态快照（事件之外的轮询兜底）。 */
+	mcpStatusSnapshot: (options?: InvokeOptions) => __TAURI_INVOKE<McpStatusItem[]>("mcp_status_snapshot", undefined, options),
+	/**  列出某 server 暴露的工具（连接失效时重连层自动恢复）。 */
+	listMcpTools: (serverId: string, options?: InvokeOptions) => __TAURI_INVOKE<McpTool_Serialize[]>("list_mcp_tools", { serverId }, options),
+	/**
+	 *  调用工具（core 侧落审批 + 结果双审计；返回文本与 MCP 错误标记）。
+	 * 
+	 *  `arguments_json` 是 JSON object 字符串：specta 禁止直接导出 `serde_json::Value`
+	 *  （内含 i64，BigInt 精度风险），故边界用字符串承载、在此解析为 object。
+	 */
+	callMcpTool: (serverId: string, tool: string, argumentsJson: string, sessionId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<McpToolCallResult>("call_mcp_tool", { serverId, tool, argumentsJson, sessionId }, options),
 	queryAuditEvents: (limit: number, options?: InvokeOptions) => __TAURI_INVOKE<AuditEvent_Serialize[]>("query_audit_events", { limit }, options),
 	storeSecret: (secret: SecretWrite, options?: InvokeOptions) => __TAURI_INVOKE<null>("store_secret", { secret }, options),
 };
@@ -169,13 +193,55 @@ export type McpServerConfig = {
 	secretEnvKeys: string[],
 };
 
+/**
+ *  写路径（创建/更新）入参：读模型 `McpServerConfig` 不含明文 env，
+ *  这里额外携带非敏感 env 与"变量名→明文值"的密钥表（值只进保险库，不回读）。
+ */
+export type McpServerInput = McpServerInput_Serialize | McpServerInput_Deserialize;
+
+/**
+ *  写路径（创建/更新）入参：读模型 `McpServerConfig` 不含明文 env，
+ *  这里额外携带非敏感 env 与"变量名→明文值"的密钥表（值只进保险库，不回读）。
+ */
+export type McpServerInput_Deserialize = {
+	id: string,
+	displayName: string,
+	command: string,
+	args: string[],
+	/**  非敏感环境变量（明文随配置入库）。 */
+	env?: { [key in string]: string } | null,
+	secretEnvKeys: string[],
+	/**  密钥变量名 → 明文值；键集必须与 `secret_env_keys` 完全一致（仓储强校验）。 */
+	secretEnvValues?: { [key in string]: string } | null,
+};
+
+/**
+ *  写路径（创建/更新）入参：读模型 `McpServerConfig` 不含明文 env，
+ *  这里额外携带非敏感 env 与"变量名→明文值"的密钥表（值只进保险库，不回读）。
+ */
+export type McpServerInput_Serialize = {
+	id: string,
+	displayName: string,
+	command: string,
+	args: string[],
+	/**  非敏感环境变量（明文随配置入库）。 */
+	env?: { [key in string]: string } | null,
+	secretEnvKeys: string[],
+	/**  密钥变量名 → 明文值；键集必须与 `secret_env_keys` 完全一致（仓储强校验）。 */
+	secretEnvValues?: { [key in string]: string } | null,
+};
+
 export type McpServerStatus = 
 /**  已配置未连接。 */
 "configured" | 
+/**  正在拉起子进程 / initialize 握手（含自动重连窗口）。 */
+"connecting" | 
 /**  initialize 握手成功。 */
 "connected" | 
 /**  子进程崩溃或握手失败（故障隔离，不拖垮主进程）。 */
-"failed";
+"failed" | 
+/**  已配置且曾连接后被主动断开 / 重连预算耗尽回到空闲。 */
+"disconnected";
 
 export type McpServerView = {
 	status: McpServerStatus,
@@ -201,7 +267,21 @@ export type McpStatusEvent_Serialize = {
 	detail: string | null,
 };
 
+/**  实时连通状态快照的一项（server_id → 状态线值），供设置页轮询/事件兜底。 */
+export type McpStatusItem = {
+	serverId: string,
+	status: McpServerStatus,
+};
+
 export type McpTool = McpTool_Serialize | McpTool_Deserialize;
+
+/**  工具调用结果（透传 MCP 文本块与错误标记；审计在 core 侧落库）。 */
+export type McpToolCallResult = {
+	serverId: string,
+	tool: string,
+	text: string,
+	isToolError: boolean,
+};
 
 export type McpTool_Deserialize = {
 	serverId: string,

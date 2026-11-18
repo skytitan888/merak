@@ -124,10 +124,14 @@ pub struct SessionSummary {
 pub enum McpServerStatus {
     /// 已配置未连接。
     Configured,
+    /// 正在拉起子进程 / initialize 握手（含自动重连窗口）。
+    Connecting,
     /// initialize 握手成功。
     Connected,
     /// 子进程崩溃或握手失败（故障隔离，不拖垮主进程）。
     Failed,
+    /// 已配置且曾连接后被主动断开 / 重连预算耗尽回到空闲。
+    Disconnected,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
@@ -140,6 +144,24 @@ pub struct McpServerConfig {
     pub args: Vec<String>,
     /// 需要注入的密钥环境变量名；值运行时从保险库取，绝不存明文。
     pub secret_env_keys: Vec<String>,
+}
+
+/// 写路径（创建/更新）入参：读模型 `McpServerConfig` 不含明文 env，
+/// 这里额外携带非敏感 env 与"变量名→明文值"的密钥表（值只进保险库，不回读）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct McpServerInput {
+    pub id: String,
+    pub display_name: String,
+    pub command: String,
+    pub args: Vec<String>,
+    /// 非敏感环境变量（明文随配置入库）。
+    #[specta(optional)]
+    pub env: Option<std::collections::BTreeMap<String, String>>,
+    pub secret_env_keys: Vec<String>,
+    /// 密钥变量名 → 明文值；键集必须与 `secret_env_keys` 完全一致（仓储强校验）。
+    #[specta(optional)]
+    pub secret_env_values: Option<std::collections::BTreeMap<String, String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
@@ -159,6 +181,24 @@ pub struct McpServerView {
     pub config: McpServerConfig,
     pub status: McpServerStatus,
     pub tool_count: u32,
+}
+
+/// 实时连通状态快照的一项（server_id → 状态线值），供设置页轮询/事件兜底。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct McpStatusItem {
+    pub server_id: String,
+    pub status: McpServerStatus,
+}
+
+/// 工具调用结果（透传 MCP 文本块与错误标记；审计在 core 侧落库）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct McpToolCallResult {
+    pub server_id: String,
+    pub tool: String,
+    pub text: String,
+    pub is_tool_error: bool,
 }
 
 // ───────────────────────── audit 域 ─────────────────────────

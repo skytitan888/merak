@@ -15,10 +15,28 @@
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
+.mk-chat__header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 .mk-chat__title {
   margin: 0;
   font-size: var(--font-size-lg);
   font-weight: 700;
+}
+
+.mk-chat__nav {
+  font-size: var(--font-size-sm);
+  color: var(--color-accent-fg);
+  text-decoration: none;
+  flex: 0 0 auto;
+}
+
+.mk-chat__nav:hover {
+  text-decoration: underline;
 }
 
 .mk-chat__subtitle {

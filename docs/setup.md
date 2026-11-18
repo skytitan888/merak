@@ -213,6 +213,19 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 踩坑 29 — **clippy `too_many_arguments (8/7)`**：`AuditStore::record` 散参超阈值。引入不含时间戳的 `AuditEntry` 结构（`ts` 仍由仓储时钟填），运行时侧再包私有 `audit_tool_call` helper 收敛 6 个调用点。
 - 踩坑 30 — **`if let Some(bus) = self.bus` 移动了 `&Option` 内部值（E0507）**：共享引用下要写 `if let Some(bus) = &self.bus`，借引用而非尝试移出。
 
-## 17. 下一 Story 衔接
+## 17. MCP hub、重连隔离与设置 UI（E5S4，2026-11-18 落地）
+
+- 结论：在 E5S2 配置仓储 + E5S3 工具运行时之上补齐"门面 + 韧性 + 界面"。后端 `mcp::McpHub`（`src-tauri/src/mcp/hub.rs`）统一编排配置/连接/工具/审计，`mcp::ReconnectingToolBackend<B>`（`reconnect.rs`）以装饰器包 `StdioToolBackend`，连接类失败按指数退避自动重连，预算耗尽置 `Failed` 且不拖垮同进程其它 server。
+- 韧性参数（reconnect.rs 常量）：`MAX_RECONNECT_ATTEMPTS=2`、`BACKOFF_BASE=200ms`；`is_connection_failure` 只认 NotConnected/Spawn/Protocol/Timeout，工具语义错误（ToolError）不触发重连。生产缺陷修复：重连成功后重试调用仍失败时必须 `set_failed` 收敛状态，否则快照停在 Connected。
+- IPC：`ipc/types.rs` 的 `McpServerStatus` 扩为五态（configured/connecting/connected/failed/disconnected），新增 `McpServerInput`（写路径带非敏感 env + 密钥明文表）、`McpStatusItem`、`McpToolCallResult`；`commands.rs` 落 10 个命令（list/create/update/delete/connect/disconnect/connect_all/status_snapshot/list_tools/call_tool），`connect_all` 返回失败 id 列表、永不整体报错（隔离保证）。
+- 生产装配（`lib.rs` setup）：`Db::open(app_data_dir/merak.db)` + `KeyringSecretStore`（M0 显式快失败，不静默降级）+ `AuditStore::with_bus` + `McpHub::new` 四个 managed state；Tauri2 的 `path()`/`manage()` 在 `Manager` trait 上，须先 `let handle = app.handle().clone()`。
+- 前端 `src/features/mcp/`：`useMcpServers`（首载异步 effect + `useEvent('mcpStatusEvent')` 就地更新状态 + busy/actionError 收敛）、`useServerForm`（KEY=VALUE 解析、id 正则、密钥键集约束）、`ServerFormModal`/`ServerCard`（五态 Badge + 懒加载工具列表）/`McpSettingsView`（五态组装 + 删除确认 Modal + Toast），colocated `mcp.css` 只用 token；`App.tsx` 加生产可见 hash 路由 `#/mcp`，ChatView 头部加入口。
+- 验收：`cargo test --no-fail-fast` 71 lib + 1 集成 + doctest 全绿；`clippy -D warnings` 净；`pnpm lint:web`（tsc + eslint + prettier）净。单测不依赖外部二进制（本机无 uvx），故障隔离用 `merak-definitely-missing-binary-*` 缺失命令确定性构造。
+- 踩坑 31 — **仓库迁移后 TEMP junction 变陈旧（D8050 复现）**：`.cargo/config.toml`（gitignored，setup-temp-junction 脚本产物）把 `TEMP/TMP/TMPDIR` force 注入为旧逻辑路径 `E:/merak-link`；仓库改名后该 junction 指向另一仓库且不可写，cl/link 无法写响应/调试记录文件，复现 §踩坑10 的 D8050 与 link 1104。沙箱无权重建工作区外 junction，正解是把三变量改指仓内可写物理目录 `E:/merak002/.toolchain/tmp-junction`，并固化包装器 `.toolchain/cargo-msvc.bat`（call vcvars64 → 覆盖三 TMP → PATH 前置 cargo bin → 转发参数）。后续统一入口：`cmd /c "E:\merak002\.toolchain\cargo-msvc.bat <check|test|clippy|fmt>"`（workdir=src-tauri）。代价：TMP 进仓后 tempfile 向上命中 `.git`，E1S5 的 is_repo 守卫测试需留意（当前 71 测试未受影响）。
+- 踩坑 32 — **specta 禁止导出 `serde_json::Value`**：`call_mcp_tool` 入参若用 `Map<String,Value>`，`bindings_export_is_representable` panic（`Specta forbids exporting BigInt-style types ... Number.0.i64`，Value 内部枚举含 i64）。契约改为 `arguments_json: String`，命令内 `serde_json::from_str` 并校验必须是 `Value::Object`，非法入参回 `AppError{code:"mcp.runtime.bad_arguments"}`；前端 `callMcpTool(serverId, tool, argumentsJson, sessionId)` 自行 `JSON.stringify`。
+- 踩坑 33 — **react-hooks 7 两条新实规**：① `set-state-in-effect` 禁止 effect 体同步 setState（经函数调用链也能数据流分析到），首载数据要用 `useEffect` 内 `async function load(){ await ...; setState() }`（setState 全在 await 之后的微任务里）并配 cancelled 清理标志；② `no-redundant-type-constituents` 判 `string | 'all'` 中字面量被 string 覆盖为冗余，"普通 id + 特殊标记"不要做联合，拆成 `busyId: string | null` 与 `busyAll: boolean` 两个独立状态。
+
+## 18. 下一 Story 衔接
 
 - **E1S4**：GitHub Actions 复用 `pnpm lint` 单命令做 fmt/clippy/test/tsc/eslint 门禁，Windows runner 出构建 artifact，mac/ubuntu 先 `cargo check` 编译门禁；签名与 release 留占位（需先建 GitHub 远端仓库）。
+- **E5S5**：接入 filesystem 与一个社区 MCP server 做端到端演示录屏；前置 E5S3+E5S4 已齐，需先在本机补齐 `uv`/`uvx`（当前实测缺失，见 §17 验收说明）。

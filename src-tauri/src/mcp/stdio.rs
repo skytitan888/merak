@@ -115,6 +115,11 @@ impl StdioToolBackend {
         self.sessions.read().await.len()
     }
 
+    /// 某 server 是否已在连接表内（E5S4 状态查询用，不发起探测）。
+    pub async fn is_connected(&self, server_id: &str) -> bool {
+        self.sessions.read().await.contains_key(server_id)
+    }
+
     async fn peer_for(&self, server_id: &str) -> McpRuntimeResult<ClientPeer> {
         let sessions = self.sessions.read().await;
         sessions

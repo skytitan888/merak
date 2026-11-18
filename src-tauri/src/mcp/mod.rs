@@ -6,19 +6,27 @@
 //! - E5S3：工具调用运行时——审批钩子（占位）→ 审计 → rmcp 调用 → 超时/取消 → 结果回灌，
 //!   见 [`runtime::McpRuntime`]；生产 stdio 后端 [`stdio::StdioToolBackend`]，
 //!   离线单测后端 [`backend::memory::MemoryToolBackend`]。
-//! - E5S4：设置 UI、子进程崩溃隔离与自动重连（待做）。
+//! - E5S4：IPC 门面 [`hub::McpHub`] + 自动重连/故障隔离装饰器 [`reconnect::ReconnectingToolBackend`]
+//!   （子进程崩溃后有限次重连，单 server 失败只投影 `mcp:status` 事件、不拖垮主进程），
+//!   以及设置 UI 所需的 server 卡片/工具列表/连通状态命令面。
 //!
 //! 分层：本模块是应用服务层，组合 `core` 的存储/审计/事件能力与 rmcp 传输；
 //! `core::mcp` 保持纯 Rust 无 tauri 依赖，本模块允许 async 与 rmcp 类型。
 
 pub mod backend;
 pub mod error;
+pub mod hub;
+pub mod reconnect;
 pub mod runtime;
 pub mod stdio;
 pub mod types;
 
 pub use backend::{RawToolOutput, ToolBackend};
 pub use error::{McpRuntimeError, McpRuntimeResult};
+pub use hub::McpHub;
+pub use reconnect::{
+    ReconnectableBackend, ReconnectingToolBackend, BACKOFF_BASE, MAX_RECONNECT_ATTEMPTS,
+};
 pub use runtime::{
     ApprovalGate, AskAndAllowGate, CancelToken, McpRuntime, DEFAULT_TOOL_TIMEOUT_MS,
 };
