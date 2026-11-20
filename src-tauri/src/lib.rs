@@ -28,6 +28,35 @@ pub const APP_NAME: &str = "Merak";
 /// M0 阶段版本号，与 workspace package version 保持一致（E1S6 接错误码/日志底座时改为集中导出）。
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// 计算 Windows LocalLow 回退数据目录：`%USERPROFILE%\AppData\LocalLow\<identifier>`。
+///
+/// 部分终端安全软件（本机实测为 360 主动防御）会拦截**未签名宿主**在受保护用户目录
+/// （LocalAppData/Roaming/Documents/ProgramData/TEMP）写入文件或派生 WebView2 浏览器进程，
+/// 但放行 LocalLow 与开发工作区目录。标准路径探测不可写时用它兜底；非 Windows 返回 `None`。
+fn local_low_data_dir(identifier: &str) -> Option<std::path::PathBuf> {
+    if std::env::consts::OS != "windows" {
+        return None;
+    }
+    std::env::var_os("USERPROFILE").map(|base| {
+        std::path::PathBuf::from(base)
+            .join("AppData")
+            .join("LocalLow")
+            .join(identifier)
+    })
+}
+
+/// 目录可写性探针：在 `dir` 内创建临时文件、写入、同步并删除，全程原子化。
+/// 仅当完整写-删链路成功才判定可写，避免被"目录存在但不可写"的假象误导。
+fn is_dir_writable(dir: &std::path::Path) -> bool {
+    let probe = dir.join(format!(".merak-write-probe-{}", std::process::id()));
+    match std::fs::File::create(&probe)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, b"ok").and_then(|_| f.sync_all()))
+    {
+        Ok(()) => std::fs::remove_file(&probe).is_ok(),
+        Err(_) => false,
+    }
+}
+
 /// Tauri 应用入口。bin 与集成测试都通过此函数启动，保持单一路径。
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -48,17 +77,62 @@ pub fn run() {
             // 事件频道挂载（E3S6 事件总线复用同一注册面）。
             specta_builder.mount_events(app);
 
-            // E5S4：生产持久化装配——文件 SQLite + 平台保险库 + 审计仓储 + MCP 门面。
-            // 全部以 Arc 持有的 `'static + Send + Sync` 服务挂为 managed state，覆盖进程生命周期。
-            // Tauri 2：path()/manage() 在 Manager trait 上，经 AppHandle 调用（App 自身不直接提供）。
             let handle = app.handle().clone();
-            let data_dir = handle
+            let identifier = app.config().identifier.clone();
+
+            // 解析可写数据根目录：标准 Roaming 应用目录优先，探测不可写则回退 LocalLow。
+            // 背景：本机安全软件拦截未签名宿主写受保护用户目录（Roaming/LocalAppData 等），
+            // 标准用户机无此拦截时仍走 Roaming，回退只在探测失败时触发，不改变正常部署路径。
+            let standard_data_dir = handle
                 .path()
                 .app_data_dir()
                 .map_err(|err| format!("resolve app_data_dir failed: {err}"))?;
-            std::fs::create_dir_all(&data_dir).map_err(|err| {
-                format!("create app_data_dir {} failed: {err}", data_dir.display())
+            std::fs::create_dir_all(&standard_data_dir).map_err(|err| {
+                format!(
+                    "create app_data_dir {} failed: {err}",
+                    standard_data_dir.display()
+                )
             })?;
+            let data_dir = if is_dir_writable(&standard_data_dir) {
+                standard_data_dir
+            } else {
+                let fallback = local_low_data_dir(&identifier)
+                    .ok_or("no LocalLow fallback available on this platform")?;
+                std::fs::create_dir_all(&fallback).map_err(|err| {
+                    format!(
+                        "create fallback data dir {} failed: {err}",
+                        fallback.display()
+                    )
+                })?;
+                eprintln!(
+                    "[merak] standard data dir not writable, falling back to {}",
+                    fallback.display()
+                );
+                fallback
+            };
+
+            // WebView2 数据目录（浏览器多进程目录，与受同一拦截的文件写入共用同一可写根）。
+            // 声明式窗口已在 tauri.conf.json 设 "create": false，这里复用 WindowConfig 并覆盖
+            // data_directory 为绝对路径（tauri.conf 的 dataDirectory 仅支持相对 localDataDir）。
+            let window_config = app
+                .config()
+                .app
+                .windows
+                .first()
+                .ok_or("main window config missing in tauri.conf.json")?;
+            let webview_data_dir = data_dir.join("EBWebView");
+            std::fs::create_dir_all(&webview_data_dir).map_err(|err| {
+                format!(
+                    "create webview data dir {} failed: {err}",
+                    webview_data_dir.display()
+                )
+            })?;
+            tauri::WebviewWindowBuilder::from_config(&handle, window_config)?
+                .data_directory(webview_data_dir)
+                .build()?;
+
+            // E5S4：生产持久化装配——文件 SQLite + 平台保险库 + 审计仓储 + MCP 门面。
+            // 全部以 Arc 持有的 `'static + Send + Sync` 服务挂为 managed state，覆盖进程生命周期。
             let db = Arc::new(
                 Db::open(data_dir.join("merak.db"))
                     .map_err(|err| format!("open merak.db failed: {err}"))?,
