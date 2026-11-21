@@ -9,7 +9,9 @@
 pub mod builder;
 pub mod chat;
 pub mod commands;
+pub mod provider_registry;
 pub mod types;
 
 pub use builder::build_specta_builder;
 pub use chat::ChatRuntime;
+pub use provider_registry::ProviderRegistry;

@@ -83,6 +83,36 @@ pub struct ConnectionTestResult {
     pub error: Option<AppError>,
 }
 
+/// provider 写路径入参（创建/更新非敏感配置）。
+///
+/// 读模型 [`ProviderInfo`] 不含密钥；`api_key` 只在创建或轮换时携带，明文只进保险库、
+/// 绝不回读。更新时省略（None）表示不动现有密钥，传空串表示清除。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderInput {
+    pub id: String,
+    pub display_name: String,
+    pub kind: ProviderKind,
+    /// 自定义 base URL；官方厂商（openai/anthropic）为 None 走内置默认端点，
+    /// openai_compatible 必填（仓储 validate 强校验）。
+    #[specta(optional)]
+    pub base_url: Option<String>,
+    /// 默认模型 id，供对话运行时选模型；M0 可空。
+    #[specta(optional)]
+    pub default_model: Option<String>,
+    /// API key 明文（只进 vault）；创建时随带，更新时 None=不变、空串=清除。
+    #[specta(optional)]
+    pub api_key: Option<String>,
+}
+
+/// provider 暴露的模型（list_provider_models 返回项），对应领域 ModelInfo 的边界投影。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderModel {
+    pub id: String,
+    pub display_name: Option<String>,
+}
+
 // ───────────────────────── chat 域 ─────────────────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]

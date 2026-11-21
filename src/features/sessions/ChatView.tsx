@@ -15,9 +15,14 @@ export function ChatView(): React.JSX.Element {
       <header className="mk-chat__header">
         <div className="mk-chat__header-row">
           <h1 className="mk-chat__title">Merak</h1>
-          <a className="mk-chat__nav" href="#/mcp">
-            MCP 设置
-          </a>
+          <nav className="mk-chat__nav-group" aria-label="设置入口">
+            <a className="mk-chat__nav" href="#/providers">
+              模型 provider
+            </a>
+            <a className="mk-chat__nav" href="#/mcp">
+              MCP 设置
+            </a>
+          </nav>
         </div>
         <p className="mk-chat__subtitle">Local-first agent workbench · M0 mock stream</p>
       </header>

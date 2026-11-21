@@ -74,10 +74,32 @@ CREATE TABLE mcp_servers (
 );
 ";
 
+/// schema v3：模型 provider 配置（E4S2）。
+///
+/// 安全边界与 v2 `mcp_servers` 一致，本表只存非敏感数据：
+/// - `kind`：厂商线值 `openai` / `anthropic` / `openai_compatible`；
+/// - `base_url`：自定义端点（可空），官方厂商为 null 走内置默认端点；
+/// - `secret_keys_json`：需要从保险库注入的密钥**键名数组**（M0 固定单个 `api_key`），
+///   对应值只存在 SecretStore（keyring），键约定 `provider.<id>.api_key`，
+///   数据库、配置文件、日志里永不出现密钥值；
+/// - `default_model`：该 provider 的默认/最近选用模型 id，非敏感。
+const SCHEMA_V3: &str = "
+CREATE TABLE provider_configs (
+    id                TEXT PRIMARY KEY,
+    display_name      TEXT NOT NULL,
+    kind              TEXT NOT NULL CHECK (kind IN ('openai', 'anthropic', 'openai_compatible')),
+    base_url          TEXT,
+    secret_keys_json  TEXT NOT NULL DEFAULT '[]',
+    default_model     TEXT,
+    created_at        REAL NOT NULL,
+    updated_at        REAL NOT NULL
+);
+";
+
 /// 构建全量迁移序列。新增 schema 版本时向 Vec 末尾追加 `M::up(...)`，禁止改动既有项。
 #[must_use]
 pub fn migrations() -> Migrations<'static> {
-    Migrations::new(vec![M::up(SCHEMA_V1), M::up(SCHEMA_V2)])
+    Migrations::new(vec![M::up(SCHEMA_V1), M::up(SCHEMA_V2), M::up(SCHEMA_V3)])
 }
 
 #[cfg(test)]
@@ -104,6 +126,7 @@ mod tests {
             "checkpoints",
             "mcp_servers",
             "messages",
+            "provider_configs",
             "sessions",
         ] {
             assert!(
@@ -112,11 +135,11 @@ mod tests {
             );
         }
 
-        // 迁移版本停在 2。
+        // 迁移版本停在 3。
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 2);
+        assert_eq!(user_version, 3);
     }
 
     #[test]
@@ -128,6 +151,6 @@ mod tests {
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 2);
+        assert_eq!(user_version, 3);
     }
 }

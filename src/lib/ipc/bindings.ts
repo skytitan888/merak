@@ -8,7 +8,20 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	getConfig: (options?: InvokeOptions) => __TAURI_INVOKE<AppConfig_Serialize>("get_config", undefined, options),
 	updateConfig: (config: AppConfig_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<AppConfig_Serialize>("update_config", { config }, options),
+	/**  列出全部 provider：配置（不含密钥）+ vault 是否已有 key 的布尔态。 */
 	listProviders: (options?: InvokeOptions) => __TAURI_INVOKE<ProviderInfo_Serialize[]>("list_providers", undefined, options),
+	/**  新建 provider 配置；若带 api_key 则写入保险库，随后重建运行时注册表。 */
+	createProvider: (input: ProviderInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("create_provider", { input }, options),
+	/**  更新 provider 非敏感配置；`api_key` 为 None 时不动密钥，空串清除，非空串轮换。 */
+	updateProvider: (input: ProviderInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_provider", { input }, options),
+	/**  删除 provider 并级联清密钥，随后重建注册表。 */
+	deleteProvider: (providerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_provider", { providerId }, options),
+	/**  列出某 provider 可用模型（真实 HTTP GET /models）。 */
+	listProviderModels: (providerId: string, options?: InvokeOptions) => __TAURI_INVOKE<ProviderModel_Serialize[]>("list_provider_models", { providerId }, options),
+	/**
+	 *  连通性自测：对已装配 provider 发一次 list_models 作为 1-token 级 ping，
+	 *  测量往返延迟；失败回稳定错误码，前端据码给文档链接。
+	 */
 	testProviderConnection: (providerId: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionTestResult_Serialize>("test_provider_connection", { providerId }, options),
 	listSessions: (options?: InvokeOptions) => __TAURI_INVOKE<SessionSummary[]>("list_sessions", undefined, options),
 	sendMessage: (sessionId: string, content: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_message", { sessionId, content }, options),
@@ -325,8 +338,73 @@ export type ProviderInfo_Serialize = {
 	hasSecret: boolean,
 };
 
+/**
+ *  provider 写路径入参（创建/更新非敏感配置）。
+ * 
+ *  读模型 [`ProviderInfo`] 不含密钥；`api_key` 只在创建或轮换时携带，明文只进保险库、
+ *  绝不回读。更新时省略（None）表示不动现有密钥，传空串表示清除。
+ */
+export type ProviderInput = ProviderInput_Serialize | ProviderInput_Deserialize;
+
+/**
+ *  provider 写路径入参（创建/更新非敏感配置）。
+ * 
+ *  读模型 [`ProviderInfo`] 不含密钥；`api_key` 只在创建或轮换时携带，明文只进保险库、
+ *  绝不回读。更新时省略（None）表示不动现有密钥，传空串表示清除。
+ */
+export type ProviderInput_Deserialize = {
+	id: string,
+	displayName: string,
+	kind: ProviderKind,
+	/**
+	 *  自定义 base URL；官方厂商（openai/anthropic）为 None 走内置默认端点，
+	 *  openai_compatible 必填（仓储 validate 强校验）。
+	 */
+	baseUrl?: string | null,
+	/**  默认模型 id，供对话运行时选模型；M0 可空。 */
+	defaultModel?: string | null,
+	/**  API key 明文（只进 vault）；创建时随带，更新时 None=不变、空串=清除。 */
+	apiKey?: string | null,
+};
+
+/**
+ *  provider 写路径入参（创建/更新非敏感配置）。
+ * 
+ *  读模型 [`ProviderInfo`] 不含密钥；`api_key` 只在创建或轮换时携带，明文只进保险库、
+ *  绝不回读。更新时省略（None）表示不动现有密钥，传空串表示清除。
+ */
+export type ProviderInput_Serialize = {
+	id: string,
+	displayName: string,
+	kind: ProviderKind,
+	/**
+	 *  自定义 base URL；官方厂商（openai/anthropic）为 None 走内置默认端点，
+	 *  openai_compatible 必填（仓储 validate 强校验）。
+	 */
+	baseUrl?: string | null,
+	/**  默认模型 id，供对话运行时选模型；M0 可空。 */
+	defaultModel?: string | null,
+	/**  API key 明文（只进 vault）；创建时随带，更新时 None=不变、空串=清除。 */
+	apiKey?: string | null,
+};
+
 /**  模型提供商类型。OpenAI 兼容自定义 base URL 同时覆盖 OpenRouter 与本地 Ollama（OQ-6）。 */
 export type ProviderKind = "openai" | "anthropic" | "openai_compatible";
+
+/**  provider 暴露的模型（list_provider_models 返回项），对应领域 ModelInfo 的边界投影。 */
+export type ProviderModel = ProviderModel_Serialize | ProviderModel_Deserialize;
+
+/**  provider 暴露的模型（list_provider_models 返回项），对应领域 ModelInfo 的边界投影。 */
+export type ProviderModel_Deserialize = {
+	id: string,
+	displayName?: string | null,
+};
+
+/**  provider 暴露的模型（list_provider_models 返回项），对应领域 ModelInfo 的边界投影。 */
+export type ProviderModel_Serialize = {
+	id: string,
+	displayName: string | null,
+};
 
 /**  保险库写入入参（值只进不出现在日志；get_secret 仅在受控命令内调用）。 */
 export type SecretWrite = {

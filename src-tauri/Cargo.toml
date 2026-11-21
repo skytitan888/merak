@@ -53,7 +53,29 @@ async-trait = "0.1.92"
 # E5S3：MCP 运行时（select 超时/取消、RwLock 连接表）与 stdio 后端（process::Command）
 # 在生产代码直接使用 tokio，必须是正式依赖；feature 只开实际用到的子集。
 # 版本对齐 tauri/rmcp 传递依赖的 tokio 1.x，避免同图双版本。
-tokio = { version = "1", features = ["macros", "rt", "sync", "time", "process"] }
+# io-util 为 E4S2 reqwest 流式 body（AsyncReadExt）所需；process 供 MCP stdio 子进程。
+tokio = { version = "1", features = ["macros", "rt", "sync", "time", "process", "io-util"] }
+# E4S2：模型 provider HTTP 客户端。
+# 版本对齐本地缓存/Cargo.lock 里 rmcp 传递引入的 0.13.5，避免联网拉新版本。
+# 0.13 默认 rustls 走 aws-lc-rs（需 cmake/nasm/clang，本机无），改用 rustls-no-provider
+# （不绑定密码学 provider）+ 下方显式 rustls/ring，ring 仅需 cc + MSVC 即可编译。
+# 不依赖系统 schannel/OpenSSL，规避安全软件对原生 TLS 栈与机器证书库的拦截。
+# stream 给 SSE 流式 body；json 给非流式 models 列表与连通性自测；http2 走 rustls 连接器。
+reqwest = { version = "0.13.5", default-features = false, features = [
+  "rustls-no-provider",
+  "stream",
+  "json",
+  "http2",
+] }
+# 显式选定 ring 密码学 provider 与 webpki 自带根证书：rustls-no-provider 本身不装 provider，
+# 靠这个依赖在进程内装配 ring + webpki-roots，运行期不读系统证书库（见 providers/http_tls.rs）。
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "1"
+# E4S2：把 reqwest 的 ByteStream 按行折叠成 SSE 解码输入（对齐 Cargo.lock 的 0.7.20）。
+tokio-util = { version = "0.7.20", features = ["io"] }
+# E4S2：reqwest 的 ByteStream 实现 futures Stream，需要 StreamExt::next 按行拉取 SSE。
+# 版本对齐 Cargo.lock 里 rmcp/reqwest 传递引入的 0.3.34，避免同图双版本。
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 # E5S1 spike：官方 MCP Rust SDK。Merak 生产侧只做 MCP client，stdio 经子进程 transport；
 # server/macros 仅测试脚手架（内存双端协议往返）需要，放 dev-dependencies，不进生产产物。
 rmcp = { version = "3.10.0", default-features = false, features = [

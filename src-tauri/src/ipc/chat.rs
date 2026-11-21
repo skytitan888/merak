@@ -1,9 +1,10 @@
-//! 对话运行时（E4S4）：把 [`ChatProvider`] 的流式输出经 [`EventBus`] 桥接成领域事件。
+//! 对话运行时（E4S4/E4S2）：把 [`ChatProvider`] 的流式输出经 [`EventBus`] 桥接成领域事件。
 //!
-//! 本模块是 IPC 层的**应用服务**：它持有一个具体 provider（M0 为离线 [`MockProvider``]，
-//! E4S2 换成真实 adapter 注册表）、按会话维护取消令牌，并把 provider 的 [`StreamEvent`]
-//! 翻译为 [`DomainEvent::StreamChunk`] / `StreamDone` / `StreamError`。命令层（commands.rs）
-//! 只做参数校验与 AppError 映射，不直接触碰 provider，保持命令签名在替换后端时稳定。
+//! 本模块是 IPC 层的**应用服务**：它持有一个 [`ChatProvider`] trait object（离线
+//! [`MockProvider`] 或经 [`super::ProviderRegistry`] 装配的真实 adapter）、按会话维护取消令牌，
+//! 并把 provider 的 [`StreamEvent`] 翻译为 [`DomainEvent::StreamChunk`] / `StreamDone` /
+//! `StreamError`。命令层（commands.rs）只做参数校验与 AppError 映射，不直接触碰 provider，
+//! 保持命令签名在替换后端时稳定。
 //!
 //! 设计约束：
 //! - 所有面向前端的推送只走事件总线，`send_message` 本身不返回流式内容（契约见 §4.1）。
@@ -20,7 +21,7 @@ use crate::providers::mock::MockProvider;
 use crate::providers::provider::ChatProvider;
 use crate::providers::types::{ChatMessage, ChatRequest, Role, StreamEvent};
 
-/// M0 演示用固定模型 id，与 MockProvider 声明的模型一致；E4S2 改为从请求/配置取。
+/// M0 演示用固定模型 id，与 MockProvider 声明的模型一致；真实 provider 从配置取模型。
 const MOCK_MODEL_ID: &str = "mock-model-1";
 
 /// M0 演示用固定回复（含 Markdown，供前端验证基础 Markdown 渲染）。
@@ -35,18 +36,20 @@ pub struct ChatRuntime {
 }
 
 struct ChatRuntimeInner {
-    provider: MockProvider,
+    /// 当前默认 provider（trait object）：mock 或注册表选定的真实 adapter。
+    provider: Arc<dyn ChatProvider>,
+    /// 默认 provider 的模型 id；mock 固定，真实 provider 来自其配置 default_model。
+    model: String,
     bus: Arc<EventBus>,
     /// 按会话登记正在运行的取消令牌；流结束后移除。
     cancels: Mutex<HashMap<String, CancellationToken>>,
 }
 
-// 手写 Debug：provider 与 bus 都可 Debug，HashMap 也可，直接派生即可，
-// 但保留显式实现以便日后替换为 trait-object provider 时不破坏派生。
 impl std::fmt::Debug for ChatRuntime {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ChatRuntime")
             .field("provider", &self.inner.provider.id())
+            .field("model", &self.inner.model)
             .field(
                 "active_sessions",
                 &self.inner.cancels.lock().map(|m| m.len()),
@@ -56,15 +59,37 @@ impl std::fmt::Debug for ChatRuntime {
 }
 
 impl ChatRuntime {
-    /// 用离线 MockProvider 与共享事件总线构造运行时（M0 默认后端）。
+    /// 用离线 MockProvider 与共享事件总线构造运行时（无配置/测试默认后端）。
     pub fn new_mock(bus: Arc<EventBus>) -> Self {
         Self {
             inner: Arc::new(ChatRuntimeInner {
-                provider: MockProvider::new("mock", MOCK_REPLY),
+                provider: Arc::new(MockProvider::new("mock", MOCK_REPLY)),
+                model: MOCK_MODEL_ID.to_string(),
                 bus,
                 cancels: Mutex::new(HashMap::new()),
             }),
         }
+    }
+
+    /// 用指定 provider trait object 与模型 id 构造（真实 adapter 路径）。
+    pub fn with_provider(
+        bus: Arc<EventBus>,
+        provider: Arc<dyn ChatProvider>,
+        model: String,
+    ) -> Self {
+        Self {
+            inner: Arc::new(ChatRuntimeInner {
+                provider,
+                model,
+                bus,
+                cancels: Mutex::new(HashMap::new()),
+            }),
+        }
+    }
+
+    /// 当前默认 provider 的稳定 id（诊断/测试用）。
+    pub fn provider_id(&self) -> &str {
+        self.inner.provider.id()
     }
 
     /// 发送一条用户消息并异步流式回复。
@@ -72,6 +97,22 @@ impl ChatRuntime {
     /// 立即返回（流在 tauri async runtime 的任务内运行）；同一会话已有流在跑时拒绝，
     /// 避免分片交错。空入参由命令层先拦截，这里做防御性校验。
     pub fn send_message(&self, session_id: &str, content: &str) -> Result<(), ProviderError> {
+        self.send_message_on(
+            self.inner.provider.clone(),
+            &self.inner.model,
+            session_id,
+            content,
+        )
+    }
+
+    /// 在指定 provider 上发送（供多 provider 选择路径；model 为空回落运行时默认模型）。
+    pub fn send_message_on(
+        &self,
+        provider: Arc<dyn ChatProvider>,
+        model: &str,
+        session_id: &str,
+        content: &str,
+    ) -> Result<(), ProviderError> {
         if session_id.trim().is_empty() || content.trim().is_empty() {
             return Err(ProviderError::bad_request(
                 "session_id and content must be non-empty",
@@ -95,10 +136,15 @@ impl ChatRuntime {
         let inner = Arc::clone(&self.inner);
         let session = session_id.to_string();
         let user_text = content.to_string();
+        let model = if model.trim().is_empty() {
+            self.inner.model.clone()
+        } else {
+            model.to_string()
+        };
 
         // tauri 2 自带 tokio runtime；spawn 让命令立即返回，分片经总线推送。
         tauri::async_runtime::spawn(async move {
-            inner::run_stream(inner, session, user_text, token).await;
+            inner::run_stream(inner, provider, model, session, user_text, token).await;
         });
         Ok(())
     }
@@ -136,24 +182,22 @@ mod inner {
     /// 跑一次完整流：校验 → 逐分片翻译事件 → 收尾（done/error）并清理取消登记。
     pub async fn run_stream(
         runtime: Arc<ChatRuntimeInner>,
+        provider: Arc<dyn ChatProvider>,
+        model: String,
         session_id: String,
         user_text: String,
         token: CancellationToken,
     ) {
-        let request = ChatRequest::new(
-            MOCK_MODEL_ID,
-            vec![ChatMessage::text(Role::User, user_text)],
-        );
+        let request = ChatRequest::new(model, vec![ChatMessage::text(Role::User, user_text)]);
 
         // 分片序号从 0 起，随每个 TextDelta 递增，满足断流重连的 seq 契约。
         let mut seq: u32 = 0;
         let bus = Arc::clone(&runtime.bus);
         let session_for_sink = session_id.clone();
 
-        let result = runtime
-            .provider
-            .stream_chat(request, &token, &mut |event| {
-                if let StreamEvent::TextDelta { delta } = event {
+        let result = provider
+            .stream_chat(request, &token, &mut |event| match event {
+                StreamEvent::TextDelta { delta } => {
                     bus.publish(&DomainEvent::StreamChunk {
                         session_id: session_for_sink.clone(),
                         delta,
@@ -161,7 +205,10 @@ mod inner {
                     });
                     seq += 1;
                 }
-                // ToolCallDelta / Done 不在此处理：M0 无工具流，Done 统一在 result 后发。
+                // ToolCallDelta：M0 对话流暂不渲染工具分片（E5 工具链在 MCP 侧独立承接），
+                // 这里忽略但不报错；Done 统一在 result 收尾处理。
+                StreamEvent::ToolCallDelta { .. } => {}
+                StreamEvent::Done { .. } => {}
             })
             .await;
 
@@ -256,8 +303,11 @@ mod tests {
             .unwrap()
             .insert("s1".to_string(), token.clone());
 
+        let provider: Arc<dyn ChatProvider> = Arc::new(MockProvider::new("mock", MOCK_REPLY));
         inner::run_stream(
             Arc::clone(&runtime.inner),
+            provider,
+            MOCK_MODEL_ID.to_string(),
             "s1".to_string(),
             "hello".to_string(),
             token,
@@ -285,8 +335,11 @@ mod tests {
         let token = CancellationToken::new();
         token.cancel(); // 预取消：mock 在产出任何分片前即停。
 
+        let provider: Arc<dyn ChatProvider> = Arc::new(MockProvider::new("mock", MOCK_REPLY));
         inner::run_stream(
             Arc::clone(&runtime.inner),
+            provider,
+            MOCK_MODEL_ID.to_string(),
             "s2".to_string(),
             "hello".to_string(),
             token,
@@ -310,5 +363,14 @@ mod tests {
             .insert("s3".to_string(), CancellationToken::new());
         assert!(rt.cancel_stream("s3"));
         assert!(!rt.cancel_stream("s3"), "second cancel is a no-op");
+    }
+
+    #[test]
+    fn with_provider_exposes_its_id_and_model() {
+        let bus = Arc::new(EventBus::new());
+        let provider: Arc<dyn ChatProvider> = Arc::new(MockProvider::new("agnes-mock", "x"));
+        let rt = ChatRuntime::with_provider(bus, provider, "agnes-3.0-flash".to_string());
+        assert_eq!(rt.provider_id(), "agnes-mock");
+        assert_eq!(rt.inner.model, "agnes-3.0-flash");
     }
 }

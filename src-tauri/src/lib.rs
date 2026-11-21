@@ -14,6 +14,7 @@ use crate::core::audit::AuditStore;
 use crate::core::eventbus::EventBus;
 use crate::core::storage::Db;
 use crate::core::vault::{KeyringSecretStore, SecretStore};
+use crate::ipc::provider_registry::ProviderRegistry;
 use crate::ipc::ChatRuntime;
 use crate::mcp::McpHub;
 
@@ -152,10 +153,17 @@ pub fn run() {
                 Arc::clone(&event_bus),
                 Arc::clone(&audit),
             );
+
+            // E4S2：provider 运行时注册表——读 provider_configs 表 + vault 密钥，
+            // 装配 OpenAI/Anthropic/OpenAI 兼容 adapter（单个 provider 装配失败不阻断启动）。
+            let provider_registry = ProviderRegistry::new(Arc::clone(&db), Arc::clone(&vault))
+                .map_err(|err| format!("init provider registry failed: {err}"))?;
+
             handle.manage(db);
             handle.manage(vault);
             handle.manage(audit);
             handle.manage(mcp_hub);
+            handle.manage(provider_registry);
 
             // E3S6 桥接缝：core 领域事件 → tauri-specta 强类型前端事件。
             // 订阅句柄绑定应用单例生命周期（setup 只跑一次、无热卸载），用下划线变量

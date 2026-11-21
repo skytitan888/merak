@@ -12,6 +12,10 @@ use tauri_specta::{collect_commands, collect_events, Builder, Event};
 
 use crate::core::eventbus::DomainEvent;
 use crate::core::mcp::{McpServerConfig as DomainMcpServerConfig, SecretEnvs};
+use crate::core::provider::{
+    ProviderConfig as DomainProviderConfig, ProviderConfigError, ProviderKind as DomainProviderKind,
+};
+use crate::ipc::provider_registry::ProviderRegistry;
 use crate::ipc::ChatRuntime;
 use crate::mcp::{McpConnectionStatus, McpHub};
 use crate::providers::error::ProviderError;
@@ -19,7 +23,8 @@ use crate::providers::error::ProviderError;
 use super::types::{
     AppConfig, AppError, ApprovalMode, AuditEvent, ConnectionTestResult, McpServerConfig,
     McpServerInput, McpServerStatus, McpServerView, McpStatusItem, McpTool, McpToolCallResult,
-    ProviderInfo, SecretWrite, SessionSummary, ThemePreference,
+    ProviderInfo, ProviderInput, ProviderKind, ProviderModel, SecretWrite, SessionSummary,
+    ThemePreference,
 };
 
 /// E3S1 阶段未实现命令的统一错误码；实现落地后替换为领域错误。
@@ -56,19 +61,156 @@ pub fn update_config(config: AppConfig) -> Result<AppConfig, AppError> {
 
 // ───────────────────────── provider 域 ─────────────────────────
 
-#[tauri::command]
-#[specta::specta]
-pub fn list_providers() -> Result<Vec<ProviderInfo>, AppError> {
-    Ok(Vec::new())
+/// provider 配置仓储错误 → IPC 边界错误；稳定码沿用 `provider.*_error`，前端按码映射文案。
+fn provider_config_to_app_error(err: ProviderConfigError) -> AppError {
+    AppError {
+        code: err.code().to_string(),
+        message: err.to_string(),
+    }
 }
 
+/// 边界枚举 → 领域枚举（两枚举线值一致，显式 match 保证新增变体时编译期暴露）。
+fn input_kind_to_domain(kind: ProviderKind) -> DomainProviderKind {
+    match kind {
+        ProviderKind::Openai => DomainProviderKind::Openai,
+        ProviderKind::Anthropic => DomainProviderKind::Anthropic,
+        ProviderKind::OpenaiCompatible => DomainProviderKind::OpenaiCompatible,
+    }
+}
+
+/// 领域枚举 → 边界枚举。
+fn domain_kind_to_input(kind: DomainProviderKind) -> ProviderKind {
+    match kind {
+        DomainProviderKind::Openai => ProviderKind::Openai,
+        DomainProviderKind::Anthropic => ProviderKind::Anthropic,
+        DomainProviderKind::OpenaiCompatible => ProviderKind::OpenaiCompatible,
+    }
+}
+
+/// 写路径 DTO → 领域配置（不含密钥，密钥由命令单独走 vault）。
+fn provider_input_to_domain(input: ProviderInput) -> DomainProviderConfig {
+    DomainProviderConfig {
+        id: input.id,
+        display_name: input.display_name,
+        kind: input_kind_to_domain(input.kind),
+        base_url: input.base_url,
+        default_model: input.default_model,
+    }
+}
+
+/// 列出全部 provider：配置（不含密钥）+ vault 是否已有 key 的布尔态。
+#[tauri::command]
+#[specta::specta]
+pub fn list_providers(
+    registry: State<'_, ProviderRegistry>,
+) -> Result<Vec<ProviderInfo>, AppError> {
+    let configs = registry
+        .list_configs()
+        .map_err(provider_config_to_app_error)?;
+    let mut views = Vec::with_capacity(configs.len());
+    for config in configs {
+        let has_secret = registry
+            .has_secret(&config.id)
+            .map_err(provider_config_to_app_error)?;
+        views.push(ProviderInfo {
+            id: config.id,
+            kind: domain_kind_to_input(config.kind),
+            display_name: config.display_name,
+            base_url: config.base_url,
+            has_secret,
+        });
+    }
+    Ok(views)
+}
+
+/// 新建 provider 配置；若带 api_key 则写入保险库，随后重建运行时注册表。
+#[tauri::command]
+#[specta::specta]
+pub fn create_provider(
+    input: ProviderInput,
+    registry: State<'_, ProviderRegistry>,
+) -> Result<(), AppError> {
+    let api_key = input.api_key.clone();
+    let config = provider_input_to_domain(input);
+    registry
+        .create_config(&config)
+        .map_err(provider_config_to_app_error)?;
+    if let Some(key) = api_key {
+        if !key.is_empty() {
+            registry
+                .set_api_key(&config.id, &key)
+                .map_err(provider_config_to_app_error)?;
+        }
+    }
+    Ok(())
+}
+
+/// 更新 provider 非敏感配置；`api_key` 为 None 时不动密钥，空串清除，非空串轮换。
+#[tauri::command]
+#[specta::specta]
+pub fn update_provider(
+    input: ProviderInput,
+    registry: State<'_, ProviderRegistry>,
+) -> Result<(), AppError> {
+    let api_key = input.api_key.clone();
+    let config = provider_input_to_domain(input);
+    registry
+        .update_config(&config)
+        .map_err(provider_config_to_app_error)?;
+    if let Some(key) = api_key {
+        // 显式携带即同步密钥（空串在仓储内转 delete_secret）。
+        registry
+            .set_api_key(&config.id, &key)
+            .map_err(provider_config_to_app_error)?;
+    }
+    Ok(())
+}
+
+/// 删除 provider 并级联清密钥，随后重建注册表。
+#[tauri::command]
+#[specta::specta]
+pub fn delete_provider(
+    provider_id: String,
+    registry: State<'_, ProviderRegistry>,
+) -> Result<(), AppError> {
+    registry
+        .delete_config(&provider_id)
+        .map_err(provider_config_to_app_error)
+}
+
+/// 列出某 provider 可用模型（真实 HTTP GET /models）。
+#[tauri::command]
+#[specta::specta]
+pub async fn list_provider_models(
+    provider_id: String,
+    registry: State<'_, ProviderRegistry>,
+) -> Result<Vec<ProviderModel>, AppError> {
+    let provider = registry.get(&provider_id).ok_or_else(|| AppError {
+        code: "provider.not_found".to_string(),
+        message: format!("no configured provider with id '{provider_id}'"),
+    })?;
+    let models = provider
+        .list_models()
+        .await
+        .map_err(provider_to_app_error)?;
+    Ok(models
+        .into_iter()
+        .map(|m| ProviderModel {
+            id: m.id,
+            display_name: m.display_name,
+        })
+        .collect())
+}
+
+/// 连通性自测：对已装配 provider 发一次 list_models 作为 1-token 级 ping，
+/// 测量往返延迟；失败回稳定错误码，前端据码给文档链接。
 #[tauri::command]
 #[specta::specta]
 pub async fn test_provider_connection(
     provider_id: String,
+    registry: State<'_, ProviderRegistry>,
 ) -> Result<ConnectionTestResult, AppError> {
-    // 异步命令签名验证：tauri-specta 对 async fn 的绑定生成。
-    if provider_id.is_empty() {
+    if provider_id.trim().is_empty() {
         return Ok(ConnectionTestResult {
             ok: false,
             latency_ms: None,
@@ -78,7 +220,41 @@ pub async fn test_provider_connection(
             }),
         });
     }
-    Err(placeholder_error("test_provider_connection"))
+    let provider = match registry.get(&provider_id) {
+        Some(p) => p,
+        None => {
+            return Ok(ConnectionTestResult {
+                ok: false,
+                latency_ms: None,
+                error: Some(AppError {
+                    code: "provider.not_found".to_string(),
+                    message: format!("no configured provider with id '{provider_id}'"),
+                }),
+            })
+        }
+    };
+
+    let started = std::time::Instant::now();
+    match provider.list_models().await {
+        Ok(models) => Ok(ConnectionTestResult {
+            ok: true,
+            latency_ms: Some(started.elapsed().as_millis().min(u128::from(u32::MAX)) as u32),
+            // 模型数为 0 不视为失败（部分网关 /models 为空但可对话），仅记录可在 UI 提示。
+            error: if models.is_empty() {
+                Some(AppError {
+                    code: "provider.empty_model_list".to_string(),
+                    message: "connection succeeded but the endpoint returned no models".to_string(),
+                })
+            } else {
+                None
+            },
+        }),
+        Err(err) => Ok(ConnectionTestResult {
+            ok: false,
+            latency_ms: Some(started.elapsed().as_millis().min(u128::from(u32::MAX)) as u32),
+            error: Some(provider_to_app_error(err)),
+        }),
+    }
 }
 
 // ───────────────────────── chat 域 ─────────────────────────
@@ -430,6 +606,10 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             get_config,
             update_config,
             list_providers,
+            create_provider,
+            update_provider,
+            delete_provider,
+            list_provider_models,
             test_provider_connection,
             list_sessions,
             send_message,

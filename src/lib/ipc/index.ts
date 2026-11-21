@@ -20,6 +20,8 @@ export type {
   ThemePreference,
   ProviderKind,
   ProviderInfo,
+  ProviderInput,
+  ProviderModel,
   ConnectionTestResult,
   MessageRole,
   ChatMessage,
