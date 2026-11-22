@@ -9,11 +9,13 @@ import { useState } from 'react';
 import { Badge, Button, SkeletonText } from '../../components/ui';
 import type { BadgeTone } from '../../components/ui';
 import type {
+  AppError,
   ConnectionTestResult,
   ProviderInfo,
   ProviderKind,
   ProviderModel,
 } from '../../lib/ipc';
+import { localizeProviderError } from './providerErrors';
 
 interface ProviderCardProps {
   provider: ProviderInfo;
@@ -131,18 +133,7 @@ export function ProviderCard({
           ) : (
             <Badge tone="danger">连接失败</Badge>
           )}
-          {test.error ? (
-            <p
-              className={
-                test.ok
-                  ? 'mk-provider-card__test-msg mk-provider-card__test-msg--muted'
-                  : 'mk-provider-card__test-msg'
-              }
-              role={test.ok ? undefined : 'alert'}
-            >
-              <code>{test.error.code}</code> {test.error.message}
-            </p>
-          ) : null}
+          {test.error ? <ProviderTestError error={test.error} ok={test.ok} /> : null}
         </div>
       ) : null}
 
@@ -180,5 +171,35 @@ export function ProviderCard({
         </div>
       ) : null}
     </article>
+  );
+}
+
+/** 连接自测错误的本地化呈现：中文说明 + 排查动作 + 文档锚点，并保留原始稳定码。 */
+function ProviderTestError({ error, ok }: { error: AppError; ok: boolean }): React.JSX.Element {
+  const localized = localizeProviderError(error) ?? {
+    text: '操作失败，未识别的错误码。',
+    action: '展开原始错误消息排查，或查阅文档 §21。',
+    doc: 'docs/setup.md §21',
+  };
+  return (
+    <div
+      className={
+        ok
+          ? 'mk-provider-card__test-msg mk-provider-card__test-msg--muted'
+          : 'mk-provider-card__test-msg'
+      }
+      role={ok ? undefined : 'alert'}
+    >
+      <p className="mk-provider-card__test-line">
+        <strong>{localized.text}</strong>
+      </p>
+      <p className="mk-provider-card__test-line">{localized.action}</p>
+      <p className="mk-provider-card__test-line mk-provider-card__test-line--meta">
+        <code>{error.code}</code>
+        {ok ? ` · ${error.message}` : null}
+        {' · '}
+        <code>{localized.doc}</code>
+      </p>
+    </div>
   );
 }

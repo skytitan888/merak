@@ -324,6 +324,8 @@ export type ProviderInfo_Deserialize = {
 	displayName: string,
 	/**  自定义 base URL；官方厂商为 None 走默认端点。 */
 	baseUrl?: string | null,
+	/**  已保存的默认模型 id（非敏感，回显供编辑表单回填；未设置为 None）。 */
+	defaultModel?: string | null,
 	/**  API key 是否已经在保险库存存（绝不回传明文，只回布尔态）。 */
 	hasSecret: boolean,
 };
@@ -334,6 +336,8 @@ export type ProviderInfo_Serialize = {
 	displayName: string,
 	/**  自定义 base URL；官方厂商为 None 走默认端点。 */
 	baseUrl: string | null,
+	/**  已保存的默认模型 id（非敏感，回显供编辑表单回填；未设置为 None）。 */
+	defaultModel?: string | null,
 	/**  API key 是否已经在保险库存存（绝不回传明文，只回布尔态）。 */
 	hasSecret: boolean,
 };

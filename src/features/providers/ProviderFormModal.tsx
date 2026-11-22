@@ -25,8 +25,19 @@ const KIND_OPTIONS: { value: ProviderKind; label: string }[] = [
 ];
 
 export function ProviderFormModal({ open, onClose, onSaved, existing }: ProviderFormModalProps) {
-  const { values, errors, submitting, patch, reset, submit } = useProviderForm(existing);
-  const isEdit = Boolean(existing);
+  const {
+    values,
+    errors,
+    submitting,
+    patch,
+    reset,
+    submit,
+    remoteModels,
+    loadingModels,
+    modelFetchError,
+    fetchModels,
+    isEdit,
+  } = useProviderForm(existing);
 
   // 每次打开重置到初始值（切换不同 provider 编辑时也拿到正确初值）。
   useEffect(() => {
@@ -91,13 +102,59 @@ export function ProviderFormModal({ open, onClose, onSaved, existing }: Provider
           autoComplete="off"
           spellCheck={false}
         />
-        <Input
-          label="默认模型 id（可选）"
-          value={values.defaultModel}
-          onChange={(e) => patch('defaultModel', e.target.value)}
-          placeholder="例如 agnes-3.0-flash"
-          autoComplete="off"
-        />
+
+        <div className="mk-provider-form__field">
+          <Input
+            label="默认模型 id（可手填，或从端点拉取后选择）"
+            value={values.defaultModel}
+            onChange={(e) => patch('defaultModel', e.target.value)}
+            placeholder="例如 agnes-3.0-flash"
+            autoComplete="off"
+          />
+          {isEdit ? (
+            <div className="mk-provider-form__model-picker">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                loading={loadingModels}
+                loadingLabel="拉取中"
+                onClick={() => void fetchModels()}
+              >
+                拉取端点模型
+              </Button>
+              {remoteModels.length > 0 ? (
+                <Select
+                  label="选择已拉取的模型（选中即回填）"
+                  value={
+                    remoteModels.some((m) => m.id === values.defaultModel)
+                      ? values.defaultModel
+                      : ''
+                  }
+                  onChange={(e) => {
+                    const picked = remoteModels.find((m) => m.id === e.target.value);
+                    if (picked) patch('defaultModel', picked.id);
+                  }}
+                  placeholder="选择模型…"
+                  options={remoteModels.map((m) => ({
+                    value: m.id,
+                    label: m.displayName ? `${m.id}（${m.displayName}）` : m.id,
+                  }))}
+                />
+              ) : null}
+              {modelFetchError ? (
+                <p className="mk-provider-form__model-error" role="alert">
+                  模型拉取失败：{modelFetchError}
+                </p>
+              ) : null}
+              <p className="mk-provider-form__hint">
+                创建后才能拉取；也可直接手填模型 id，不依赖列表。
+              </p>
+            </div>
+          ) : (
+            <p className="mk-provider-form__hint">保存 provider 后可在编辑时从端点拉取模型列表。</p>
+          )}
+        </div>
         <div className="mk-provider-form__field">
           <Input
             label="API key（只存系统保险库，不回显）"

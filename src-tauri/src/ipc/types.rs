@@ -69,6 +69,9 @@ pub struct ProviderInfo {
     pub display_name: String,
     /// 自定义 base URL；官方厂商为 None 走默认端点。
     pub base_url: Option<String>,
+    /// 已保存的默认模型 id（非敏感，回显供编辑表单回填；未设置为 None）。
+    #[specta(optional)]
+    pub default_model: Option<String>,
     /// API key 是否已经在保险库存存（绝不回传明文，只回布尔态）。
     pub has_secret: bool,
 }

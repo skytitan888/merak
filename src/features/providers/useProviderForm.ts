@@ -11,7 +11,7 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import { ipc, isTauriRuntime } from '../../lib/ipc';
-import type { ProviderInfo, ProviderInput, ProviderKind } from '../../lib/ipc';
+import type { ProviderInfo, ProviderInput, ProviderKind, ProviderModel } from '../../lib/ipc';
 
 export interface ProviderFormValues {
   id: string;
@@ -48,7 +48,8 @@ function valuesFromExisting(existing: ProviderInfo): ProviderFormValues {
     kind: existing.kind,
     // 读模型 baseUrl 为 null（官方默认端点）时表单留空。
     baseUrl: existing.baseUrl ?? '',
-    defaultModel: '',
+    // 回填已保存的默认模型，避免编辑保存时被静默清空；无值留空。
+    defaultModel: existing.defaultModel ?? '',
     // 密钥不回读，编辑态留空由后端解释为"不变"。
     apiKey: '',
   };
@@ -137,5 +138,37 @@ export function useProviderForm(existing?: ProviderInfo) {
     }
   }, [existing, validate, values]);
 
-  return { values, errors, submitting, patch, reset, submit };
+  // 编辑态才可能拉取端点模型（配置已保存、key 已入 vault）；创建态无 id 可测，保持手填。
+  const [remoteModels, setRemoteModels] = useState<ProviderModel[]>([]);
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [modelFetchError, setModelFetchError] = useState<string | null>(null);
+
+  const fetchModels = useCallback(async (): Promise<void> => {
+    if (!existing || !isTauriRuntime()) return;
+    setLoadingModels(true);
+    setModelFetchError(null);
+    try {
+      const list = await ipc.listProviderModels(existing.id);
+      setRemoteModels(list);
+    } catch (e) {
+      const appError = e as { code?: string; message?: string };
+      setModelFetchError(appError.message ?? appError.code ?? String(e));
+    } finally {
+      setLoadingModels(false);
+    }
+  }, [existing]);
+
+  return {
+    values,
+    errors,
+    submitting,
+    patch,
+    reset,
+    submit,
+    remoteModels,
+    loadingModels,
+    modelFetchError,
+    fetchModels,
+    isEdit: Boolean(existing),
+  };
 }

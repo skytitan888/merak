@@ -117,6 +117,7 @@ pub fn list_providers(
             kind: domain_kind_to_input(config.kind),
             display_name: config.display_name,
             base_url: config.base_url,
+            default_model: config.default_model,
             has_secret,
         });
     }

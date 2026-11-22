@@ -279,3 +279,12 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 踩坑 41 — **360 对新编译 build_script_build.exe 的瞬时扫描锁**：`os error 5 (never executed)` 是杀软扫描窗口锁，非持久标记、非签名/文件名问题（同名老化 exe 手动可跑）。错误做法是删 `target/debug/build/<crate>` 目录（每次重写新 exe 又撞扫描窗、且令指纹失效全量重编）；正确做法是清残留 cargo/rustc/build 进程、**不删缓存、等 exe 老化后直接重试**即过。
 - 踩坑 42 — **含密钥临时文件的 gitignore 陷阱**：`.toolchain/*.txt` 与 `*/` 目录被忽略，但散落的 `.bat`/`.cjs` **不被忽略**（`git check-ignore` 对 .bat 返回 1）。真实联调密钥必须放被忽略的 `.txt`，由不含密钥的 .bat 用 `for /f ... delims==` 读取注入，跑完两个文件都删；提交前 `git status`/`git check-ignore` 双确认。
 - 复验：`cargo test --no-fail-fast`（cargo-e2e-rc.bat）全绿、`clippy --all-targets -D warnings` 净、`cargo fmt --check` 净、`pnpm lint:web`（tsc + eslint + prettier）净。
+
+## 22. provider 设置表单与连通性自测（E4S3，2026-11-22 落地）
+
+- 范围（research/merak-m0-breakdown.md:96）：前端表单 + key 走保险库 + 连通性自测按钮（1-token ping，失败给可诊断错误码与文档链接）。表单主体与测试连接在 E4S2 随 6432391 落地，本 Story 补齐错误诊断、端点模型拉取回填与默认模型回显。
+- 错误码本地化（`src/features/providers/providerErrors.ts`）：前端只按后端稳定线值 `provider.*` 映射中文说明 + 排查动作 + 文档锚点，不解析英文 message；未知码回落通用文案并附原始 code。锚点常量 `PROVIDER_DOC_ANCHOR` 指向本章 §21（GitHub slugger 规则手工核对一致）。15 个码前后端全量对账无遗漏：8 运行时（`providers/error.rs`）+ 5 配置（`core/provider/error.rs`）+ 2 自测专用（`ipc/commands.rs` 的 `provider.invalid_id`、`provider.empty_model_list`）。
+- 端点模型拉取（`useProviderForm.fetchModels` + `ProviderFormModal`）：仅编辑态可拉（配置已存、key 已入 vault），`listProviderModels` 结果进受控 Select，选中即回填默认模型 id；创建态与拉取失败都保留纯手填路径，不依赖列表。Select 的 `value` 跟随当前 `defaultModel`（仅当其在已拉取列表内），修复早期恒为空串导致选中后下拉不回显。
+- 缺陷修复 — **默认模型编辑回显缺口（数据静默清空）**：读模型 `ProviderInfo`（`ipc/types.rs`）原本漏带 `default_model`，编辑对话框拿不到已存值、输入框恒空，用户直接保存会经 `update_provider` 发 `defaultModel: null` 把库内默认模型静默清空。修复：`ProviderInfo` 增 `#[specta(optional)] default_model: Option<String>`，`list_providers` 映射带上，`bindings.ts` 经 debug 构建自动重导出（防漂移测试 `bindings_export_is_representable` 守护），前端 `valuesFromExisting` 回填 `existing.defaultModel ?? ''`。
+- 启动脚本：`.toolchain/run-merak-e4s3.bat`（固化 TMP junction + RUST_BACKTRACE，启动 target/debug/merak.exe 并转写日志），无密钥、与 vite-dev.bat 同构，入库。
+- 复验：`cargo test --no-fail-fast` = lib 100 + mcp E2E 4 + spike 1 + 真实端点冒烟 2 全绿；`clippy --all-targets -D warnings` 净、`cargo fmt --check` 净、`pnpm lint:web`（tsc + eslint + prettier）净。注：workspace-write 沙箱内 `vite build` 因 esbuild 需 spawn 子进程撞命名管道 EPERM（沙箱边界非代码问题），类型门禁以 `tsc --noEmit` 单独通过为准。
