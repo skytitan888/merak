@@ -29,6 +29,8 @@ tauri = { version = "2.12", default-features = false, features = [
   "dynamic-acl",
   "image-ico",
   "image-png",
+  # E2S7：系统托盘（tray-icon + muda 菜单已在本地 cargo 缓存，离线可编译）。
+  "tray-icon",
   # E3S1：Tauri 2 类型生成走 specta 2.x RC 生态（无 Tauri2 稳定线，见 ADR-0005）。
   # 内置 feature 把 specta 版本与 tauri 自身对齐（^2.0.0-rc.16），避免手动选版本漂移。
   "specta",
@@ -124,6 +126,15 @@ keyring = { version = "4.2.0", default-features = false, features = ["v1"] }
 # keyring v1 Entry 与 set_default_store/Error 经 keyring-core 暴露，显式声明避免依赖传递路径。
 keyring-core = "1"
 windows-native-keyring-store = "1"
+# E2S7：全局快捷键走 Win32 RegisterHotKey + 线程消息循环（离线零联网，不引 tauri 插件）。
+# 版本对齐 Cargo.lock 中 keyring 传递引入的 0.62.2，只开快捷键实际用到的最小 feature 集：
+# - KeyboardAndMouse：RegisterHotKey/UnregisterHotKey、MOD_* 修饰键、VK_M；
+# - WindowsAndMessaging：线程消息循环（GetMessageW/TranslateMessage/DispatchMessageW/MSG/WM_HOTKEY）。
+windows = { version = "0.62.2", features = [
+  "Win32_Foundation",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "4.2.0", default-features = false, features = ["v1"] }

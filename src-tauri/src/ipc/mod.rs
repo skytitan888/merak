@@ -9,7 +9,9 @@
 pub mod builder;
 pub mod chat;
 pub mod commands;
+pub mod hotkey;
 pub mod provider_registry;
+pub mod system;
 pub mod types;
 
 pub use builder::build_specta_builder;

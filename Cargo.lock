@@ -2337,6 +2337,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "webpki-roots",
+ "windows",
  "windows-native-keyring-store",
  "zbus-secret-service-keyring-store",
 ]

@@ -58,6 +58,18 @@ export const commands = {
 	queryAuditEvents: (filter: AuditQueryFilter_Deserialize | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<AuditEvent_Serialize[]>("query_audit_events", { filter, limit }, options),
 	exportAuditJsonl: (filter: AuditQueryFilter_Deserialize | null, limit: number, path: string, options?: InvokeOptions) => __TAURI_INVOKE<AuditExportResult>("export_audit_jsonl", { filter, limit, path }, options),
 	storeSecret: (secret: SecretWrite, options?: InvokeOptions) => __TAURI_INVOKE<null>("store_secret", { secret }, options),
+	/**
+	 *  唤起并聚焦主窗口。前端在快捷键提示、tray 相关 UI 中可显式调用；
+	 *  实际托盘点击由 Rust 侧 `ipc::system::show_main_window` 直接处理，不经 IPC。
+	 */
+	showMainWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("show_main_window", undefined, options),
+	/**
+	 *  注册全局快捷键的契约占位。
+	 * 
+	 *  M0 先定型 IPC 面与默认线值（`Ctrl+Shift+M`），平台原生注册在本 Story 的 Rust 接线中完成；
+	 *  返回当前生效的快捷键字符串，让前端可展示「可配置位」而无需自定义持久化（随设置中心接入再迁移）。
+	 */
+	registerHotkey: (options?: InvokeOptions) => __TAURI_INVOKE<string>("register_hotkey", undefined, options),
 };
 
 /** Events */

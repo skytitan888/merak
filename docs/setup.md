@@ -402,3 +402,23 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 附带修复（语言一致性 WCAG 3.1.1）：`index.html` 的 `lang` 从 `en` 改 `zh-CN`（M0 界面以中文为主体）；E4S4 遗留英文 UI（ChatComposer 的 label/placeholder/发送/停止、MessageBubble 的角色/错误态、MessageList 的 aria-label/空态）统一中文化；技术标识符（Provider ID/Base URL/API key/GITHUB_TOKEN）与 dev-only StyleGuide 保留英文。
 
 复验：`pnpm lint:web`（tsc --noEmit + eslint + prettier --check）exit 0（prettier 首轮 tokens.md/AppShell.tsx 告警，--write 后净）。已知边界：对比度为手工估算，axe/Pa11y 自动化回归挂 M1；不引入 i18n 框架，中英切换属后续本地化 Story。
+
+## 31. 系统托盘驻留与 Win32 全局快捷键（E2S7，2026-11-22 落地，详见 ADR-0023）
+
+- 范围（research/merak-m0-breakdown.md:76、:134）：①关窗驻留 tray（拦截 close-request 改隐藏，不退出进程）；②tray 图标 + 右键菜单（显示主窗口 / 退出），左键单击唤起；③全局快捷键默认 Ctrl+Shift+M 唤起窗口，可配置位先建；④system 域 IPC 命令 register_hotkey / show_main_window。
+- 依赖决策（零联网，与 E1S6/E4S2 同纪律）：tauri 2.12.6 已无内置 global-shortcut feature，官方拆成未在本地缓存的 tauri-plugin-global-shortcut（联网拉取有 SChannel TLS/360 风险）。改用已在依赖树的两套缓存件：tauri `tray-icon` feature（tray-icon 0.25.1 + muda 0.20.0）做托盘；windows 0.62.2（keyring 传递依赖，版本对齐 Cargo.lock）直接调 Win32 RegisterHotKey 做快捷键，不引插件。
+- 新模块 src-tauri/src/ipc/system.rs（不跨 specta 边界的 Tauri 运行时接线）：
+  - 常量契约：MAIN_WINDOW_LABEL="main"（对齐 tauri.conf.json）、DEFAULT_HOTKEY="Ctrl+Shift+M"、菜单 id merak.tray.show / merak.tray.quit。
+  - show_main_window(app)：get_webview_window 缺失只 warn 不 panic；reveal_window 顺序 show→unminimize→set_focus。
+  - intercept_close_to_tray(window,event)：匹配 WindowEvent::CloseRequested{api,..} 调 api.prevent_close() 后 hide()，返回是否接管。
+  - build_tray(app)：TrayIconBuilder 复用 app.default_window_icon()（不新增图标资源，缺失降级无图标）；Menu=显示主窗口/分隔线/退出 Merak；show_menu_on_left_click(false) 让左键单击唤起、右键出菜单；菜单事件按 MenuId 分发（退出 app.exit(0)），tray 事件左键 Click 唤起。
+- 新模块 src-tauri/src/ipc/hotkey.rs（#[cfg(windows)] 实现 + 非 Windows no-op 桩）：
+  - RegisterHotKey(hwnd=None, id=1, MOD_CONTROL|MOD_SHIFT, VK_M=0x4D) 把热键绑到专用后台线程（命名 merak-global-hotkey），线程内 GetMessageW 阻塞等 WM_HOTKEY(786)，收到经 AppHandle 回主线程调 system::show_main_window；非热键消息走 TranslateMessage/DispatchMessageW 维持循环语义。
+  - 进程退出线程随止、OS 自动回收热键，M0 不做运行期反注册（单固定键无切换需求）；注册失败（热键被占用）只 warn 不阻断启动，tray/驻留仍完整。
+  - windows crate 仅声明在 [target.'cfg(windows)'.dependencies]，最小 feature：Win32_Foundation + Win32_UI_Input_KeyboardAndMouse（RegisterHotKey/MOD_*/VK_M，注意不在 WindowsAndMessaging）+ Win32_UI_WindowsAndMessaging（消息循环/MSG/WM_HOTKEY）。
+  - workspace lint 默认 deny(unsafe_code)：FFI unsafe 集中在本模块，顶部 #![cfg_attr(windows, allow(unsafe_code))] 最小开口，每条 unsafe 就近注释安全前提（单线程、栈内有效 MSG、无跨线程句柄共享）。
+- IPC 命令（src-tauri/src/ipc/commands.rs，双标注 + collect_commands! 登记，宏只在定义模块可见故包装留在此）：show_main_window(app: tauri::AppHandle)->() 转调 system 纯函数；register_hotkey()->String 返回 DEFAULT_HOTKEY 作只读「可配置位」占位（自定义持久化待设置中心接入，避免现在动 SQLite 迁移）。debug 构建自动重导出 bindings.ts：showMainWindow/registerHotkey。
+- lib.rs setup 接线：窗口创建后 on_window_event（闭包内 clone 窗口句柄消解 receiver 与 'static 闭包借用冲突 E0505）拦截关闭；build_tray 失败 map_err 中止启动；register_global_hotkey(handle.clone()) 失败仅日志。
+- 工程坑：①on_window_event 的接收者与 move 闭包都要持窗口，须先 let close_target=main_window.clone() 再 move；②热键符号 feature 门控在 Input_KeyboardAndMouse 而非 WindowsAndMessaging，初版导入路径报 E0432；③workspace deny(unsafe_code) 对 FFI 报 -D unsafe-code，模块级 allow 开口。
+- 复验：cargo test --no-fail-fast = lib 136（新增 system 3 + hotkey 2，前值 131）+ mcp E2E 4（MODULE_NOT_FOUND merak-definitely-missing-entry.cjs 是 missing_binary 负向测试预期输出）+ rmcp 1 + provider 冒烟 2 = 143 passed / 0 failed（首次集成测试撞 os error 14001 SxS/360 瞬时锁 exe，缓存后重跑全绿）；clippy --all-targets -D warnings 净；cargo fmt 首次有 diff 自动修后 --check 净；pnpm lint:web exit 0（前端仅 bindings.ts 生成变更）。
+- 已知边界（留后续）：快捷键仅 Windows 实现/验收，mac/Linux 为 no-op 桩（三平台化再补）；无运行期反注册与自定义热键持久化；tray 菜单与热键实际交互依赖桌面环境，属手工走查项，lib 单测只固化纯常量/线值契约（VK_M=0x4D、菜单 id、默认快捷键、窗口 label）。

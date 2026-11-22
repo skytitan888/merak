@@ -824,6 +824,27 @@ pub struct McpStatusEvent {
     pub detail: Option<String>,
 }
 
+// ───────────────────────── system 域（E2S7：tray 驻留 / 全局快捷键） ─────────────────────────
+
+/// 唤起并聚焦主窗口。前端在快捷键提示、tray 相关 UI 中可显式调用；
+/// 实际托盘点击由 Rust 侧 `ipc::system::show_main_window` 直接处理，不经 IPC。
+#[tauri::command]
+#[specta::specta]
+pub fn show_main_window(app: tauri::AppHandle) -> Result<(), AppError> {
+    crate::ipc::system::show_main_window(&app);
+    Ok(())
+}
+
+/// 注册全局快捷键的契约占位。
+///
+/// M0 先定型 IPC 面与默认线值（`Ctrl+Shift+M`），平台原生注册在本 Story 的 Rust 接线中完成；
+/// 返回当前生效的快捷键字符串，让前端可展示「可配置位」而无需自定义持久化（随设置中心接入再迁移）。
+#[tauri::command]
+#[specta::specta]
+pub fn register_hotkey() -> Result<String, AppError> {
+    Ok(crate::ipc::system::DEFAULT_HOTKEY.to_string())
+}
+
 /// 在命令定义模块内完成登记。
 ///
 /// `#[tauri::command]` / `#[specta::specta]` 生成的是 `macro_rules!` 宏，
@@ -860,6 +881,8 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             query_audit_events,
             export_audit_jsonl,
             store_secret,
+            show_main_window,
+            register_hotkey,
         ])
         .events(collect_events![
             StreamChunkEvent,

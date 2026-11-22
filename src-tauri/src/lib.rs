@@ -138,6 +138,23 @@ pub fn run() {
                 .data_directory(webview_data_dir)
                 .build()?;
 
+            // E2S7：关窗驻留 tray——拦截主窗口 close-request，改为隐藏而非销毁进程；
+            // 并装配系统托盘（右键菜单显窗/退出、左键单击唤起）。两者都依赖窗口已创建。
+            if let Some(main_window) =
+                handle.get_webview_window(crate::ipc::system::MAIN_WINDOW_LABEL)
+            {
+                // on_window_event 的接收者与 'static 闭包都要持有窗口句柄，clone 一份（内部 Arc 廉价克隆）。
+                let close_target = main_window.clone();
+                main_window.on_window_event(move |event| {
+                    crate::ipc::system::intercept_close_to_tray(&close_target, event);
+                });
+            }
+            crate::ipc::system::build_tray(&handle)
+                .map_err(|err| format!("build system tray failed: {err}"))?;
+
+            // E2S7：全局快捷键（Win32 RegisterHotKey，独立线程消息循环）。失败只记日志不阻断启动。
+            crate::ipc::hotkey::register_global_hotkey(handle.clone());
+
             // E5S4：生产持久化装配——文件 SQLite + 平台保险库 + 审计仓储 + MCP 门面。
             // 全部以 Arc 持有的 `'static + Send + Sync` 服务挂为 managed state，覆盖进程生命周期。
             let db = Arc::new(
