@@ -7,9 +7,11 @@ import { ProviderSettingsView } from '../features/providers/ProviderSettingsView
 import { useChatSlots } from '../features/sessions/useChatSlots';
 import { AppShell } from '../features/shell/AppShell';
 import { ComingSoon } from '../features/shell/ComingSoon';
+import { SettingsPlaceholder } from '../features/shell/SettingsPlaceholder';
+import { SettingsShell } from '../features/shell/SettingsShell';
 import { StyleGuide } from '../features/shell/StyleGuide';
 import '../features/shell/style-guide.css';
-import { useRoute, type RouteId } from '../features/shell/router';
+import { useRoute, type RouteId, type SettingsSub } from '../features/shell/router';
 import './app.css';
 
 /** 未交付一级入口的中文名（与 NavRail label 同源），用于 ComingSoon 标题。 */
@@ -48,6 +50,23 @@ function ChatRoute(): React.JSX.Element {
   );
 }
 
+/** 设置路由：五层骨架固定顺序，providers/mcp 接真实视图，其余三层静态占位。 */
+function SettingsRoute({ sub }: { sub: SettingsSub }): React.JSX.Element {
+  return (
+    <ShellRoute activeNav="settings">
+      <SettingsShell activeSub={sub}>
+        {sub === 'providers' ? (
+          <ProviderSettingsView />
+        ) : sub === 'mcp' ? (
+          <McpSettingsView />
+        ) : (
+          <SettingsPlaceholder sub={sub} />
+        )}
+      </SettingsShell>
+    </ShellRoute>
+  );
+}
+
 export function App(): React.JSX.Element {
   const route = useRoute();
 
@@ -60,11 +79,7 @@ export function App(): React.JSX.Element {
     case 'chat':
       return <ChatRoute />;
     case 'settings':
-      return (
-        <ShellRoute activeNav="settings">
-          {route.settingsSub === 'mcp' ? <McpSettingsView /> : <ProviderSettingsView />}
-        </ShellRoute>
-      );
+      return <SettingsRoute sub={route.settingsSub ?? 'providers'} />;
     default: {
       // 5 个未交付入口：保留可直达 hash，但渲染 ComingSoon 占位（非死链）。
       const label = COMING_SOON_LABELS[route.nav] ?? '该模块';

@@ -16,8 +16,11 @@ export type RouteId = 'chat' | 'agents' | 'board' | 'knowledge' | 'market' | 'de
 /** NavRail 期望的导出名；与 RouteId 同一类型，避免导航与路由各定义一份。 */
 export type NavItemId = RouteId;
 
-/** 设置域的两个子路由（同属 settings 一级入口）。 */
-export type SettingsSub = 'providers' | 'mcp';
+/**
+ * 设置域的五个子路由（同属 settings 一级入口，E2S4 五层骨架）。
+ * 顺序固定不可换：providers → mcp → security → appearance → privacy。
+ */
+export type SettingsSub = 'providers' | 'mcp' | 'security' | 'appearance' | 'privacy';
 
 export interface Route {
   /** 一级入口 id，用于 NavRail 高亮（aria-current）。 */
@@ -35,6 +38,13 @@ const HASH_ROUTES: Record<string, Route> = {
   '#/': { nav: 'chat', hash: '#/' },
   '#/providers': { nav: 'settings', settingsSub: 'providers', hash: '#/providers' },
   '#/mcp': { nav: 'settings', settingsSub: 'mcp', hash: '#/mcp' },
+  '#/settings/security': { nav: 'settings', settingsSub: 'security', hash: '#/settings/security' },
+  '#/settings/appearance': {
+    nav: 'settings',
+    settingsSub: 'appearance',
+    hash: '#/settings/appearance',
+  },
+  '#/settings/privacy': { nav: 'settings', settingsSub: 'privacy', hash: '#/settings/privacy' },
   '#/agents': { nav: 'agents', hash: '#/agents' },
   '#/board': { nav: 'board', hash: '#/board' },
   '#/knowledge': { nav: 'knowledge', hash: '#/knowledge' },
@@ -52,6 +62,24 @@ export const HASH_BY_NAV: Record<RouteId, string> = {
   market: '#/market',
   devices: '#/devices',
   settings: '#/providers',
+};
+
+/** 设置五层固定顺序（DESIGN.md:38，顺序不可换），SettingsShell 据此渲染分区导航。 */
+export const SETTINGS_SECTION_ORDER = [
+  'providers',
+  'mcp',
+  'security',
+  'appearance',
+  'privacy',
+] as const satisfies readonly SettingsSub[];
+
+/** 每个设置子页的规范 hash，与 HASH_ROUTES 的 key 同源。 */
+export const HASH_BY_SETTINGS_SUB: Record<SettingsSub, string> = {
+  providers: '#/providers',
+  mcp: '#/mcp',
+  security: '#/settings/security',
+  appearance: '#/settings/appearance',
+  privacy: '#/settings/privacy',
 };
 
 const CHAT_ROUTE: Route = HASH_ROUTES['#/']!;

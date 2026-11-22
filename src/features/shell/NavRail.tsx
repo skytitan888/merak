@@ -4,7 +4,7 @@
  *
  * M0 接线范围：
  * - 会话：指向 #/（chat 路由，AppShell 主视图）。
- * - 设置：指向 #/providers（模型提供商，五层设置的第一层；MCP 子页经对话页 header 进入）。
+ * - 设置：指向 #/providers（五层设置的第一层；五层分区导航由 SettingsShell 承载，见 E2S4）。
  * - 其余 5 个入口：disabled + Coming soon tooltip（DESIGN 交互态：disabled 须给原因），不可点死链。
  *
  * 可点击入口的 href 集中在 router.ts 的路由表，这里按 NavItemId 映射，避免双处维护。

@@ -364,3 +364,14 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 工程坑：①`noUncheckedIndexedAccess` 下 `HASH_ROUTES['#/']` 类型带 undefined，常量键用非空断言 `!`（eslint non-nullable-type-assertion-style 要求 `!` 而非 `as Route`）；②未识别 hash 若直接返回 CHAT_ROUTE 会丢掉原始 hash 致 dev style-guide 判断失效，须 `{...CHAT_ROUTE, hash: 原始}`；③react-hooks 规则下路由恢复的 replaceState/persist 放挂载 effect（仅一次，eslint-disable exhaustive-deps），hashchange 回调内 setState 属事件路径合规。
 - 复验：纯前端零 Rust 改动，门禁只跑 `pnpm lint:web`（tsc --noEmit + eslint + prettier）exit 0；高度链 #root(flex 100%) → .mk-shell → .mk-shell__main(flex column,min-height:0) → 设置/对话 section(height:100%) 闭合；本轮新文件无 left/right 等物理方向属性（RTL 不引入新硬编码，AppShell.css 既有物理属性属 E2S2）。
 - 已知边界（留后续）：冷启动只恢复一级入口不恢复设置子页/会话 id 等深层参数（M0 入口级持久化）；路由表为手工扁平对象，未做嵌套/参数化；前端无单测（Vitest 属 E1S5），正确性靠 tsc + 静态走查 + 人工/浏览器验证；设置中心五层骨架（providers→MCP→权限→外观→数据隐私）是 E2S4，本 Story settings 入口仅接 providers 默认子页与 MCP 子页。
+
+## 28. 设置中心五层静态骨架（E2S4，2026-11-22 落地，详见 ADR-0020）
+
+- 范围（research/merak-m0-breakdown.md:73）：设置固定五层「模型提供商 → MCP/工具 → 权限与安全 → 外观 → 数据与隐私」，导航+空页+占位，顺序固定不可换，依赖 E2S2。纯前端零 Rust 改动、零新依赖。
+- 路由层（src/features/shell/router.ts）：`SettingsSub` 从两值扩为五值联合（providers/mcp/security/appearance/privacy）；HASH_ROUTES 增 `#/settings/security`、`#/settings/appearance`、`#/settings/privacy`；新增 `SETTINGS_SECTION_ORDER`（`as const satisfies readonly SettingsSub[]`，五层顺序单一数据源）与 `HASH_BY_SETTINGS_SUB`（分区 hash 映射），`#/settings` 仍默认落 providers。
+- 新组件 SettingsShell.tsx/.css：设置域二级外壳，左侧 220px 分区导航（复用 `--nav-width-expanded`）+右侧内容列；原生 `<a href>`+hashchange，激活项 `aria-current="page"`，可 Tab/Enter、可前进后退/收藏；分区名与描述集中 `Record<SettingsSub,string>`，导出 settingsSectionLabel/settingsSectionDescription 供占位复用。
+- 新组件 SettingsPlaceholder.tsx：security/appearance/privacy 三层静态占位，复用 EmptyState 显示「名称 · Coming soon」+规划描述，纯展示零 IPC，不预埋无后端的假控件；与 E2S3 一级入口的 ComingSoon 语义区分（设置内分区 vs 未交付一级 IA）。
+- App.tsx：新增 `SettingsRoute({sub})` 用 SettingsShell 包裹，sub 为 providers/mcp 时接真实 ProviderSettingsView/McpSettingsView，其余三值渲染 SettingsPlaceholder；原 settings 分支的内联三元替换为该子组件。NavRail 注释同步（设置现为五层，不再只提两子页）。
+- 响应式：宽屏左右分栏；`max-width:859px`（镜像 --breakpoint-narrow:860px，@media 不能消费自定义属性）分区导航退化为顶部横向可换行条+下方内容，不新增抽屉机制；reduced-motion 下导航 transition 归零。全几何/色值只引 design token。
+- 复验：纯前端门禁仅 `pnpm lint:web`（tsc --noEmit + eslint + prettier）exit 0；首轮仅 router.ts prettier 告警，`pnpm exec prettier --write` 后全绿（pwsh NativeCommandError 是 stderr 噪音）。
+- 已知边界（留后续）：后三层后续 Story 只需把 SettingsPlaceholder 换真实视图，路由与外壳不动；冷启动只恢复一级入口（ADR-0019），子页深度恢复靠 hash；窄屏分区是横向条非抽屉；前端无单测（Vitest 属 E1S5），正确性靠 tsc+静态走查+人工/浏览器验证。

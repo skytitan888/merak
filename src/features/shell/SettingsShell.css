@@ -1,0 +1,130 @@
+/*
+ * 设置中心五层骨架（E2S4）。所有几何/色值只引用 design token。
+ * 断点字面量 860 与 tokens.css --breakpoint-narrow、shell/layout.ts 镜像（@media 无法消费自定义属性）。
+ */
+
+.mk-settings-shell {
+  display: flex;
+  flex-direction: row;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  width: 100%;
+  background: var(--color-bg-base);
+  color: var(--color-text-primary);
+}
+
+/* ============ 五层分区导航 ============ */
+
+.mk-settings-shell__nav {
+  flex: 0 0 auto;
+  width: var(--nav-width-expanded);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3);
+  background: var(--color-bg-surface);
+  border-right: 1px solid var(--color-border-subtle);
+}
+
+.mk-settings-shell__nav-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mk-settings-shell__nav-item {
+  flex: 0 0 auto;
+}
+
+.mk-settings-shell__nav-link {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.mk-settings-shell__nav-link:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.mk-settings-shell__nav-link--active {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-fg);
+  border-color: var(--color-accent-border);
+}
+
+.mk-settings-shell__nav-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* ============ 分区主内容 ============ */
+
+.mk-settings-shell__content {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 子视图自带全屏三段式（.mk-provider / .mk-mcp），让其填满内容列。 */
+.mk-settings-shell__content > section {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ============ 未交付分区占位 ============ */
+
+.mk-settings-placeholder {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: var(--space-6);
+  overflow-y: auto;
+}
+
+.mk-settings-placeholder__state {
+  max-width: 32rem;
+  width: 100%;
+}
+
+/* ============ 窄屏：分区导航退化为顶部横向条 ============ */
+
+@media (max-width: 859px) {
+  .mk-settings-shell {
+    flex-direction: column;
+  }
+
+  .mk-settings-shell__nav {
+    width: 100%;
+    max-height: 40%;
+    border-right: none;
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+
+  .mk-settings-shell__nav-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-settings-shell__nav-link {
+    transition: none;
+  }
+}
