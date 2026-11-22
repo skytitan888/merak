@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -17,5 +18,16 @@ export default defineConfig({
       // Rust 侧变更由 cargo/tauri 监听，Vite 忽略避免双触发热更新。
       ignored: ['**/src-tauri/**'],
     },
+  },
+  // E1S5 测试底座：Vitest 与应用共用同一条 Vite/esbuild 管道与 React 插件。
+  test: {
+    // jsdom 提供 DOM；组件测试经 @testing-library/react 在仿真浏览器环境运行。
+    environment: 'jsdom',
+    // 每个测试文件前注入 jest-dom 匹配器与 Tauri 运行时替身（见 setup）。
+    setupFiles: ['./src/test/setup.ts'],
+    // 显式圈定测试文件，避免误扫 .toolchain 与 node_modules 内的同名 spec。
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    globals: true,
+    css: false,
   },
 });

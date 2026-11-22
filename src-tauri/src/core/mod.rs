@@ -17,6 +17,7 @@ pub mod config;
 pub mod eventbus;
 pub mod logging;
 pub mod mcp;
+pub mod paths;
 pub mod policy;
 pub mod provider;
 pub mod session;
