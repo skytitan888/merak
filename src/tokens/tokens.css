@@ -142,11 +142,18 @@
   --motion-slow: 250ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
-  /* 2.13 布局（§5：窄导航 56 / 展开 220） */
+  /* 2.13 布局（§5：窄导航 56 / 展开 220）。E2S2 起补 AppShell 断点与侧栏宽度 token。 */
   --nav-width-collapsed: 56px;
   --nav-width-expanded: 220px;
   --panel-min-width: 280px;
   --titlebar-height: 40px;
+  /* 响应式断点：≥1200 三栏 / 860–1200 中栏抽屉 / <860 单栏+抽屉（@media 无法消费自定义属性，
+     字面量在 AppShell.css 与 shell/layout.ts 各镜像一份并交叉注释）。 */
+  --breakpoint-narrow: 860px;
+  --breakpoint-wide: 1200px;
+  /* 中栏（会话列表）可调宽区间，ResizablePanels 拖拽在运行时读取这两个 token 做钳制。 */
+  --sidebar-width-default: 320px;
+  --sidebar-width-max: 460px;
 
   /* 2.14 焦点环（可见焦点是 a11y 硬要求，WCAG 2.2 AA） */
   --focus-ring-width: 2px;

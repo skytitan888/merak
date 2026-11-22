@@ -317,3 +317,20 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 复验：`cargo test --no-fail-fast` = lib **119**（新增 8 个 logging 测试：sk- 脱敏/Bearer 脱敏/多字节保真/滚动追加写/密钥不落文件 `redacted_lines_never_contain_api_key`/旧文件裁剪/civil-date 锚点/ISO 时间戳）+ mcp E2E 4 + rmcp spike 1 + 真实端点冒烟 2 = **126 passed / 0 failed**；thiserror 迁移后全部既有错误码/Display 测试零改动通过。`clippy --all-targets -D warnings` 净、`cargo fmt --check` 净、`pnpm lint:web` 净。
 - 工程坑：首次全量跑时新生成 lib/bin 测试 exe 被安全软件短暂锁定（os error 14001 SxS 配置 / error 5 拒绝访问），但编译 Finished 成功且同批 3 个集成测试 exe 正常跑过；构建缓存后重跑 `cargo test --lib` 即 119 全过，证实是瞬时杀软扫描非代码缺陷（同 §20 的 360 拦截家族）。
 - 已知边界（留后续）：滚动按 UTC 日历日而非本地时区；日志行是人类可读文本非 JSON、无 span 层级/复杂 filter（需要时再评审引 tracing-subscriber）；`MERAK_LOG` 是进程级环境变量、暂无 GUI 级别设置；打包后真实 data_dir 的端到端走查留 `tauri:dev` 人工验证，自动化证据以 tempdir 单测 + 全量门禁为准。
+
+## 25. 响应式三栏应用外壳与可拖拽面板（E2S2，2026-11-22 落地，详见 ADR-0017）
+
+- 范围（research/merak-m0-breakdown.md:71）：左窄图标导航（56px 收起/220px 展开）+ 中栏会话列表 + 右栏主工作区；ResizablePanels 拖拽调宽并持久化；三断点 ≥1200 三栏、860–1200 与 <860 非主工作区进抽屉；全 token、刷新宽度恢复。纯前端 Story，Rust 零改动、不生成 bindings。
+- 措辞冲突裁决：DESIGN.md:81 写「860–1200 中栏折叠」而卡 prompt 写「右栏折叠为抽屉」。按 DESIGN 原文 + UX 逻辑裁决为**主工作区永不折叠，rail 与中栏进抽屉**（用户正在进行的对话不能被断点藏起来），详见 ADR-0017 决策 1。
+- 零依赖自研（新目录 src/features/shell/，8 个文件）：
+  - `layout.ts`：`BREAKPOINT_NARROW=860`/`BREAKPOINT_WIDE=1200`、`tierFromWidth`、`readShellWidthTokens()`（运行时 getComputedStyle 读 --panel-min-width/--sidebar-width-default/--sidebar-width-max，token 缺失才回退常量）、`STORAGE_KEYS`。断点字面量在 tokens.css（--breakpoint-*）、AppShell.css（@media 无法消费 var）、layout.ts 三处镜像，改值三处同步。
+  - `useShellTier.ts`：innerWidth 单一数据源 + requestAnimationFrame 合帧，初始 matchMedia 判档防首帧错档；支持 onTierChange 回调（仅档位实际变化时在 resize 事件链调用，绕开 react-hooks/set-state-in-effect）。
+  - `usePersistentState.ts`：localStorage 持久化泛型 hook，JSON.parse + validate 失败回退初始值，setItem 异常静默降级内存态。
+  - `PanelDivider.tsx`：Pointer Events 拖拽（setPointerCapture，命中区 8px/视觉线 1px）+ 键盘可达（role=separator、aria-orientation/aria-value*、方向键步进、Home/End 到 min/max），只汇报期望值不做钳制，为 E2S6 无障碍基线铺路。
+  - `NavRail.tsx` + `ShellIcons.tsx`：DESIGN IA 的 7 入口，仅会话(#/)与设置(#/providers)可用，其余 5 项 disabled + Coming soon Tooltip（aria-disabled）；宽屏底部折叠按钮切 56↔220。
+  - `AppShell.tsx` + `AppShell.css`：主编排。wide 三栏常驻（rail + 可拖拽中栏 + main）；medium/narrow 顶部工具条 + 抽屉（backdrop z-overlay、drawer z-modal、role=dialog aria-modal、Esc 关闭、两抽屉互斥）；拖拽态 mk-shell--dragging 关过渡+全局 col-resize；全 design token，flex min-width/height:0 防溢出。
+- 持久化：宽度 merak.shell.sidebarWidth 与折叠态 merak.shell.navCollapsed 走 localStorage（local-first，不接后端 AppConfig、不加 IPC），刷新即恢复；WebView 禁存储时降级内存态不报错。
+- ChatView 收编（src/features/sessions/）：数据编排（useSessions/useChat/首载选择/CRUD/toast）全保留，SessionList 作为 sidebar 交给 AppShell，删除 E4S5 自带的 mk-chat-shell grid 两栏与 720px 媒体查询；ChatView.css 的 .mk-chat 改为填满 main 的 100% 宽高。App.tsx hash 路由本轮不改，#/mcp、#/providers 保持独立全屏（正式一级路由留 E2S3）。
+- react-hooks 7 实战门禁（eslint-plugin-react-hooks，set-state-in-effect/refs/immutability 极严）：①渲染期禁读 ref.current——宽度 token 用 useState 持有、resize 事件回调刷新，不用 ref；②effect 体禁同步 setState——跨档关抽屉收进 useShellTier 的 onTierChange 回调（resize→rAF 事件链），首载选中态用 Promise.resolve().then 微任务；③hook 声明顺序——回调里引用的 setState 必须在 useShellTier 之前声明，否则 immutability 报「accessed before declared」；④effect 内写 ref 允许（onTierChangeRef 在 useEffect 内赋值）。
+- 复验：`pnpm lint:web`（tsc --noEmit + eslint . + prettier . --check）exit 0（prettier 告警用 `pnpm exec prettier --write` 修）。Rust 零改动不跑 cargo；workspace-write 下 vite build 撞 spawn EPERM 的沙箱边界不变，类型门禁以 tsc 为准。
+- 已知边界（留后续）：右栏「上下文/工具区」M0 无真实内容，本 Story 只交付三区结构不设空占位栏；断点三处镜像靠注释约束、无构建期校验；前端无单测目录（Vitest/RTL 属 E1S5），连续缩放走查靠人工/浏览器；宽度持久化是本机 localStorage 非跨设备同步。

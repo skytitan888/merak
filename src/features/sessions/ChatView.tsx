@@ -1,5 +1,8 @@
 /**
- * 对话视图（E4S4 流式 + E4S5 会话管理）：会话侧栏 + 对话区的两栏组装层。
+ * 对话视图（E4S4 流式 + E4S5 会话管理 + E2S2 外壳收编）。
+ *
+ * E2S2 起布局职责上移到 AppShell：会话列表（SessionList）作为外壳中栏由本视图交给 AppShell，
+ * 本组件只负责数据编排（useSessions/useChat）与对话主工作区；非宽屏下中栏由外壳抽屉承载。
  *
  * 会话生命周期在本层受控：useSessions 管摘要列表/CRUD/搜索，useChat 管当前会话的消息与流。
  * - 首载列表 ready 后自动选中最近活动的会话；没有会话时自动建一个，保证总有可对话目标。
@@ -9,6 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Toast, ToastViewport } from '../../components/ui';
+import { AppShell } from '../shell/AppShell';
 import { ChatComposer } from './ChatComposer';
 import { MessageList } from './MessageList';
 import { SessionList } from './SessionList';
@@ -120,24 +124,26 @@ export function ChatView(): React.JSX.Element {
       : { sessionId: '__pending__', onMessagesSettled: handleMessagesSettled }
   );
 
-  return (
-    <section className="mk-chat-shell" aria-label="Merak chat">
-      <SessionList
-        sessions={sessions}
-        state={sessionState}
-        error={sessionError}
-        query={query}
-        activeId={activeId}
-        busyId={busyId}
-        busyCreate={busyCreate}
-        onQueryChange={setQuery}
-        onRefresh={() => void refresh()}
-        onCreate={handleCreate}
-        onSelect={setActiveId}
-        onRename={handleRename}
-        onDelete={handleDelete}
-      />
+  const sessionSidebar = (
+    <SessionList
+      sessions={sessions}
+      state={sessionState}
+      error={sessionError}
+      query={query}
+      activeId={activeId}
+      busyId={busyId}
+      busyCreate={busyCreate}
+      onQueryChange={setQuery}
+      onRefresh={() => void refresh()}
+      onCreate={handleCreate}
+      onSelect={setActiveId}
+      onRename={handleRename}
+      onDelete={handleDelete}
+    />
+  );
 
+  return (
+    <AppShell sidebar={sessionSidebar} activeNav="chat">
       <div className="mk-chat">
         <header className="mk-chat__header">
           <div className="mk-chat__header-row">
@@ -190,6 +196,6 @@ export function ChatView(): React.JSX.Element {
         ) : null}
         {success ? <Toast tone="success">{success.text}</Toast> : null}
       </ToastViewport>
-    </section>
+    </AppShell>
   );
 }

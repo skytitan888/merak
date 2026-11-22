@@ -1,0 +1,113 @@
+/**
+ * 左侧窄导航栏（E2S2）。DESIGN.md IA 的 7 入口：会话/智能体/看板/知识库/市场/设备配对/设置。
+ *
+ * M0 接线范围（E2S3 再统一正式路由）：
+ * - 会话：指向 #/ 的可用入口（AppShell 主视图）。
+ * - 设置：指向 #/providers（模型提供商，五层设置的第一层；MCP 设置经对话页 header 进入）。
+ * - 其余 5 个入口：disabled + Coming soon tooltip（DESIGN 交互态：disabled 须给原因）。
+ * 展开态在宽屏由折叠按钮切换（56↔220 token）；中/窄屏按容器尺寸决定，窄屏不显示文字。
+ */
+import type { ComponentType, SVGProps } from 'react';
+
+import { Tooltip } from '../../components/ui';
+import {
+  AgentIcon,
+  BoardIcon,
+  ChatIcon,
+  ChevronIcon,
+  DeviceIcon,
+  KnowledgeIcon,
+  MarketIcon,
+  SettingsIcon,
+} from './ShellIcons';
+
+export type NavItemId =
+  'chat' | 'agents' | 'board' | 'knowledge' | 'market' | 'devices' | 'settings';
+
+interface NavItem {
+  id: NavItemId;
+  label: string;
+  icon: ComponentType<SVGProps<SVGSVGElement>>;
+  href?: string;
+  disabledReason?: string;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { id: 'chat', label: '会话', icon: ChatIcon, href: '#/' },
+  { id: 'agents', label: '智能体', icon: AgentIcon, disabledReason: 'Coming soon' },
+  { id: 'board', label: '看板', icon: BoardIcon, disabledReason: 'Coming soon' },
+  { id: 'knowledge', label: '知识库', icon: KnowledgeIcon, disabledReason: 'Coming soon' },
+  { id: 'market', label: '市场', icon: MarketIcon, disabledReason: 'Coming soon' },
+  { id: 'devices', label: '设备配对', icon: DeviceIcon, disabledReason: 'Coming soon' },
+  { id: 'settings', label: '设置', icon: SettingsIcon, href: '#/providers' },
+];
+
+export interface NavRailProps {
+  /** 展开（220px，显示文字）或收起（56px，仅图标）。窄屏抽屉内强制按此值，中屏恒为收起。 */
+  expanded: boolean;
+  /** 当前激活入口（M0 主视图为 chat）。 */
+  activeId: NavItemId;
+  /** 宽屏折叠/展开切换；非宽屏不渲染该按钮（抽屉态无此操作）。 */
+  onToggleCollapse?: () => void;
+}
+
+export function NavRail({ expanded, activeId, onToggleCollapse }: NavRailProps): React.JSX.Element {
+  return (
+    <nav className="mk-shell__rail" aria-label="一级导航">
+      <ul className="mk-shell__rail-list">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const className = [
+            'mk-shell__rail-item',
+            item.id === activeId ? 'mk-shell__rail-item--active' : '',
+          ].join(' ');
+
+          const inner = (
+            <>
+              <Icon className="mk-shell__rail-icon" />
+              {expanded ? <span className="mk-shell__rail-label">{item.label}</span> : null}
+            </>
+          );
+
+          if (item.disabledReason) {
+            return (
+              <li key={item.id} className="mk-shell__rail-li">
+                <Tooltip content={item.disabledReason}>
+                  <span className="mk-shell__rail-tooltip-host">
+                    <button type="button" className={className} disabled aria-disabled="true">
+                      {inner}
+                    </button>
+                  </span>
+                </Tooltip>
+              </li>
+            );
+          }
+
+          return (
+            <li key={item.id} className="mk-shell__rail-li">
+              <a
+                className={className}
+                href={item.href}
+                aria-current={item.id === activeId ? 'page' : undefined}
+              >
+                {inner}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+      {onToggleCollapse ? (
+        <button
+          type="button"
+          className="mk-shell__rail-collapse"
+          onClick={onToggleCollapse}
+          aria-label={expanded ? '收起导航栏' : '展开导航栏'}
+          title={expanded ? '收起导航栏' : '展开导航栏'}
+        >
+          <ChevronIcon className="mk-shell__rail-icon" flipped={expanded} />
+          {expanded ? <span className="mk-shell__rail-label">收起</span> : null}
+        </button>
+      ) : null}
+    </nav>
+  );
+}

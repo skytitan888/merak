@@ -1,0 +1,348 @@
+/*
+ * AppShell 三栏外壳（E2S2）。所有几何/色值只引用 design token。
+ * 断点字面量 860/1200 与 tokens.css --breakpoint-*、layout.ts 镜像（@media 无法消费自定义属性）。
+ */
+
+.mk-shell {
+  display: flex;
+  flex-direction: row;
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-bg-base);
+  color: var(--color-text-primary);
+}
+
+.mk-shell--dragging {
+  user-select: none;
+  cursor: col-resize;
+}
+
+/* ============ 顶部工具条（仅 <1200 显示） ============ */
+
+.mk-shell__toolbar {
+  display: none;
+}
+
+.mk-shell__toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-12);
+  height: var(--space-12);
+  min-width: 40px;
+  min-height: 40px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--font-size-lg);
+}
+
+.mk-shell__toolbar-btn:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.mk-shell__toolbar-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.mk-shell__toolbar-icon {
+  width: var(--font-size-xl);
+  height: var(--font-size-xl);
+}
+
+/* ============ 左窄导航 rail ============ */
+
+.mk-shell__rail {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  width: var(--nav-width-collapsed);
+  height: 100%;
+  background: var(--color-bg-surface);
+  border-right: 1px solid var(--color-border-subtle);
+  transition: width var(--motion-base) var(--ease-standard);
+  overflow: hidden;
+}
+
+.mk-shell__rail-list {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-y: auto;
+}
+
+.mk-shell__rail-li {
+  flex: 0 0 auto;
+}
+
+.mk-shell__rail-tooltip-host {
+  display: flex;
+}
+
+.mk-shell__rail-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  min-height: 40px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+a.mk-shell__rail-item {
+  justify-content: flex-start;
+}
+
+.mk-shell__rail-item:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.mk-shell__rail-item--active {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-fg);
+  border-color: var(--color-accent-border);
+}
+
+.mk-shell__rail-item:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.mk-shell__rail-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.mk-shell__rail-icon {
+  flex: 0 0 auto;
+  width: var(--font-size-xl);
+  height: var(--font-size-xl);
+}
+
+.mk-shell__rail-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mk-shell__rail-collapse {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  margin: var(--space-2);
+  min-height: 40px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mk-shell__rail-collapse:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.mk-shell__rail-collapse:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* ============ 中栏（会话列表）与分隔条 ============ */
+
+.mk-shell__sidebar {
+  flex: 0 0 auto;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--color-bg-surface);
+}
+
+.mk-shell--dragging .mk-shell__sidebar {
+  transition: none;
+}
+
+/* 收编 SessionList：外壳已提供分隔，去掉其自带右边框与窄屏横向退化（抽屉内保持纵向）。 */
+.mk-shell__sidebar .mk-sessions,
+.mk-shell__drawer-body .mk-sessions {
+  border-right: none;
+}
+
+.mk-shell__divider {
+  flex: 0 0 auto;
+  position: relative;
+  width: var(--space-2);
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.mk-shell__divider-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background: var(--color-border-subtle);
+  transition: background var(--motion-fast) var(--ease-standard);
+}
+
+.mk-shell__divider:hover .mk-shell__divider-line,
+.mk-shell__divider:focus-visible .mk-shell__divider-line {
+  background: var(--color-accent-border);
+}
+
+.mk-shell__divider:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* ============ 主工作区 ============ */
+
+.mk-shell__main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ============ 抽屉与遮罩（<1200） ============ */
+
+.mk-shell__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  background: var(--color-bg-overlay);
+}
+
+.mk-shell__drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-md);
+  animation: mk-shell-drawer-in var(--motion-base) var(--ease-standard);
+}
+
+.mk-shell__drawer--nav {
+  width: var(--nav-width-expanded);
+}
+
+.mk-shell__drawer--sidebar {
+  width: var(--sidebar-width-default);
+  max-width: 86vw;
+}
+
+.mk-shell__drawer-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.mk-shell__drawer-title {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.mk-shell__drawer .mk-shell__rail {
+  width: var(--nav-width-expanded);
+  border-right: none;
+  flex: 1 1 auto;
+}
+
+.mk-shell__drawer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.mk-shell__drawer-body .mk-sessions {
+  flex: 1 1 auto;
+  border-bottom: none;
+}
+
+.mk-shell__drawer-body .mk-sessions__list {
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.mk-shell__drawer-body .mk-sessions__item {
+  min-width: 0;
+}
+
+@keyframes mk-shell-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* ============ 响应式三档 ============ */
+
+/* 中栏 860–1200：rail 与常驻中栏隐藏，进抽屉；顶部工具条出现。 */
+@media (max-width: 1199px) {
+  .mk-shell {
+    flex-direction: column;
+  }
+
+  .mk-shell__toolbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    border-bottom: 1px solid var(--color-border-subtle);
+    background: var(--color-bg-surface);
+  }
+
+  .mk-shell__main {
+    flex: 1 1 auto;
+  }
+}
+
+/* 窄栏 <860：单栏，主工作区独占；抽屉行为与中栏一致，仅宽度受 max-width 约束。 */
+@media (max-width: 859px) {
+  .mk-shell__drawer--sidebar {
+    width: var(--nav-width-expanded);
+  }
+}
+
+/* reduced-motion 已由 tokens.css 全局把 transition/animation 归零，抽屉 keyframe 同步失效。 */
