@@ -28,15 +28,15 @@ export function MessageList({ messages, onRetry }: MessageListProps): React.JSX.
     return (
       <div className="mk-message-list mk-message-list--empty">
         <EmptyState
-          title="Start a conversation"
-          description="Send a message to see the streaming response. M0 runs on the local MockProvider."
+          title="开始新对话"
+          description="发送一条消息即可看到流式响应。M0 阶段由本地 MockProvider 驱动。"
         />
       </div>
     );
   }
 
   return (
-    <div className="mk-message-list" role="log" aria-live="polite" aria-label="Conversation">
+    <div className="mk-message-list" role="log" aria-live="polite" aria-label="对话消息列表">
       {messages.map((message) => (
         <MessageBubble key={message.id} message={message} onRetry={onRetry} />
       ))}

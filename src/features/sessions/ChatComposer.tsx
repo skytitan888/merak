@@ -17,7 +17,7 @@ interface ChatComposerProps {
   onCancel: () => void;
 }
 
-const EMPTY_HINT = 'Ask Merak anything…  (Enter to send, Shift+Enter for a new line)';
+const EMPTY_HINT = '向 Merak 提问…（Enter 发送，Shift+Enter 换行）';
 
 export function ChatComposer({ status, onSend, onCancel }: ChatComposerProps): React.JSX.Element {
   const [value, setValue] = useState('');
@@ -56,7 +56,7 @@ export function ChatComposer({ status, onSend, onCancel }: ChatComposerProps): R
   return (
     <div className="mk-composer">
       <label className="mk-composer__label" htmlFor="merak-chat-input">
-        Message
+        消息
       </label>
       <div className="mk-composer__row">
         <textarea
@@ -67,7 +67,7 @@ export function ChatComposer({ status, onSend, onCancel }: ChatComposerProps): R
           placeholder={EMPTY_HINT}
           rows={1}
           disabled={streaming}
-          aria-label="Chat message input"
+          aria-label="对话消息输入框"
           onChange={(event) => {
             setValue(event.target.value);
             autoGrow(event.target);
@@ -75,12 +75,12 @@ export function ChatComposer({ status, onSend, onCancel }: ChatComposerProps): R
           onKeyDown={handleKeyDown}
         />
         {streaming ? (
-          <Button variant="danger" onClick={onCancel} aria-label="Stop generating">
-            Stop
+          <Button variant="danger" onClick={onCancel} aria-label="停止生成">
+            停止
           </Button>
         ) : (
           <Button variant="primary" onClick={submit} disabled={trimmed.length === 0}>
-            Send
+            发送
           </Button>
         )}
       </div>

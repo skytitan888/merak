@@ -234,9 +234,11 @@
   border-radius: var(--radius-md);
 }
 
-.mk-mcp-form__textarea:focus {
+.mk-mcp-form__textarea:focus,
+.mk-mcp-form__textarea:focus-visible {
   outline: none;
   border-color: var(--color-border-focus);
+  box-shadow: var(--focus-ring);
 }
 
 .mk-mcp-form__error {

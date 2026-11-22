@@ -18,6 +18,17 @@ body {
   color: var(--color-text-primary);
 }
 
+/*
+ * 全局焦点可见性兜底（WCAG 2.4.7）：确保任何可聚焦元素在键盘导航下都有可见指示。
+ * 各组件已用 :focus-visible + var(--focus-ring) box-shadow 自定义焦点环并 outline:none；
+ * 此兜底只作用于未单独处理的元素（如原生 <a>），用 2px solid 焦点色 outline，
+ * 不与组件的 box-shadow 环冲突（outline 与 box-shadow 可同时存在）。
+ */
+:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-border-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
 /* E2S3 起路由统一进 AppShell；根节点撑满窗口供外壳三栏 flex 布局。 */
 #root {
   display: flex;

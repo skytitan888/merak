@@ -24,17 +24,17 @@ export function MessageBubble({ message, onRetry }: MessageBubbleProps): React.J
   return (
     <article
       className={`mk-message mk-message--${message.role}`}
-      aria-label={`${isAssistant ? 'Assistant' : 'You'} message`}
+      aria-label={`${isAssistant ? 'Merak 助手' : '你'}的消息`}
     >
-      <div className="mk-message__role">{isAssistant ? 'Merak' : 'You'}</div>
+      <div className="mk-message__role">{isAssistant ? 'Merak' : '你'}</div>
 
       {message.status === 'error' ? (
         <ErrorState
-          title="Response failed"
-          message={message.errorMessage ?? 'The model stream ended with an error.'}
+          title="响应失败"
+          message={message.errorMessage ?? '模型流式响应以错误结束。'}
           {...(message.errorCode ? { diagnostic: message.errorCode } : {})}
           onRetry={onRetry}
-          retryLabel="Retry"
+          retryLabel="重试"
         />
       ) : (
         <div className="mk-message__bubble">

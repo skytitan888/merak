@@ -388,3 +388,17 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 工程坑：clippy `-D warnings` 拦 `default_constructed_unit_structs`——单元结构体测试里写 `PolicyEngine` 而非 `PolicyEngine::default()`；初版 is_hard_gated 的 match 漏写一个 `|`（编译错误），修后过。cargo fmt 自动规范多行换行。
 - 复验：`cargo test --no-fail-fast` = lib **131**（新增 6 policy，前值 125+6 自洽）+ mcp E2E 4（MODULE_NOT_FOUND merak-definitely-missing-entry.cjs 是 missing_binary 负向测试预期输出）+ rmcp 1 + provider 冒烟 2 = **138 passed / 0 failed**；clippy --all-targets -D warnings 净；cargo fmt --check 净。前端零改动不跑 pnpm。
 - 已知边界（留 M1）：未接 ApprovalGate 真实拦截、无 IPC 命令/UI、Balanced 对非硬暂停动作的自动放行规则未建模（M0 仅硬暂停一类）、策略不持久化（求值实时基于传入档位）。
+
+## 30. 无障碍基线 WCAG 2.2 AA（E2S6，2026-11-22 落地，详见 ADR-0022）
+
+纯前端 Story，零新依赖、不动 Rust。勘察发现前置 Story 已落地大部分 a11y 能力（`--focus-ring` token、全局 reduced-motion、ToastViewport live region、普遍 role/aria），本轮收敛为核查补漏 + 自查表落档，五项验收落点：
+
+1. **可见焦点环**：唯一遗漏 `src/features/mcp/mcp.css` 的 textarea 只改 border 不补环，已加 `box-shadow:var(--focus-ring)`（并补 `:focus-visible`）；`src/app/app.css` 新增全局 `:focus-visible` outline 兜底，保证裸 `<a>` 等未单独处理元素也有焦点指示，不依赖组件自觉。
+2. **tab 序**：全仓无正 `tabIndex`（仅 PanelDivider/Modal 用 0/-1），自然 DOM 顺序即 Tab 序；新增 skip-link「跳到主内容」（AppShell），默认 1px+clip-path 视觉隐藏但可聚焦，聚焦显现；`<main id="merak-main-content" tabIndex={-1}>` 作可编程聚焦落点，满足 WCAG 2.4.1。
+3. **ARIA live region 全局容器**：不新建重复容器，复用 ToastViewport（`aria-live=polite`，danger/warning 单条 `role=alert`）、MessageList（`role=log`+polite）、就地错误 `role=alert`、加载 `aria-busy`+Skeleton `role=status`，分级播报避免重复。
+4. **reduced-motion**：tokens.css 已对 `*` 全局 `animation/transition-duration:0 !important`+`scroll-behavior:auto`，组件免各自处理；SettingsShell 局部媒体查询作防御性冗余保留。
+5. **对比度自查表**：`docs/tokens.md` §3 增补 3.1（深色语义色 green/amber/red/blue-300 + accent，9.4–12.4:1）与 3.2（浅色主题 zinc 文本 7.6–17:1、语义 700 阶 6.2–7.8:1）两张逐对表，WCAG 相对亮度公式核算，承载文本 token 全部 ≥4.5:1；禁用态按非活动控件豁免。
+
+附带修复（语言一致性 WCAG 3.1.1）：`index.html` 的 `lang` 从 `en` 改 `zh-CN`（M0 界面以中文为主体）；E4S4 遗留英文 UI（ChatComposer 的 label/placeholder/发送/停止、MessageBubble 的角色/错误态、MessageList 的 aria-label/空态）统一中文化；技术标识符（Provider ID/Base URL/API key/GITHUB_TOKEN）与 dev-only StyleGuide 保留英文。
+
+复验：`pnpm lint:web`（tsc --noEmit + eslint + prettier --check）exit 0（prettier 首轮 tokens.md/AppShell.tsx 告警，--write 后净）。已知边界：对比度为手工估算，axe/Pa11y 自动化回归挂 M1；不引入 i18n 框架，中英切换属后续本地化 Story。

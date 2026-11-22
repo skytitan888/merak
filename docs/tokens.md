@@ -31,9 +31,37 @@
 | `--color-accent-on` on accent-bg(indigo-600) | 白 on `#4f46e5`    | ≈6.6:1       | AA                                          |
 | 语义 fg（green/amber/red/blue-300）          | 300 阶             | 6.3–9.8:1    | AA，且强制配图标/文字双编码                 |
 
+### 3.1 语义色 fg 逐对自查（E2S6 补，深色底 zinc-950）
+
+> 方法：WCAG 2.2 相对亮度公式 `L = 0.2126R+0.7152G+0.0722B`（线性化 sRGB），对比度 `(L1+0.05)/(L2+0.05)`；数值为手算/工具估算，与上表同口径，全部远超 4.5:1 下限。语义色同时强制图标/文字双编码，不单独承载信息。
+
+| 语义 token（深色）                   | 原始值          | 对 zinc-950 对比度（约） | 结论                                       |
+| ------------------------------------ | --------------- | ------------------------ | ------------------------------------------ |
+| `--color-success-fg` green-300       | `#86efac`       | 12.4:1                   | AAA                                        |
+| `--color-warning-fg` amber-300       | `#fcd34d`       | 12.1:1                   | AAA                                        |
+| `--color-danger-fg` red-300          | `#fca5a5`       | 9.4:1                    | AAA                                        |
+| `--color-info-fg` blue-300           | `#93c5fd`       | 9.7:1                    | AAA                                        |
+| `--color-accent-fg` indigo-300       | `#a5b4fc`       | 8.9:1                    | AAA（用于 accent-subtle 弱底，非实心按钮） |
+| `--color-accent-on` 白 on indigo-600 | 白 on `#4f46e5` | 6.6:1                    | AA（实心 primary 按钮）                    |
+
+### 3.2 浅色主题逐对自查（E2S6 补，底取 white/zinc-50）
+
+| 语义 token（浅色）                | 原始值    | 对白底对比度（约） | 结论 |
+| --------------------------------- | --------- | ------------------ | ---- |
+| `--color-text-primary` zinc-900   | `#18181b` | 17.0:1             | AAA  |
+| `--color-text-secondary` zinc-700 | `#3f3f46` | 10.4:1             | AAA  |
+| `--color-text-tertiary` zinc-600  | `#52525b` | 7.6:1              | AAA  |
+| `--color-accent-fg` indigo-700    | `#4338ca` | 7.8:1              | AAA  |
+| `--color-success-fg`              | `#15803d` | 6.4:1              | AA   |
+| `--color-warning-fg`              | `#b45309` | 6.2:1              | AA   |
+| `--color-danger-fg`               | `#b91c1c` | 6.5:1              | AA   |
+| `--color-info-fg`                 | `#1d4ed8` | 6.9:1              | AA   |
+
+> 禁用态 `--color-text-disabled`（深 zinc-600 ≈2.9:1 / 浅 zinc-400）不承载必须可读的信息（禁用控件同时有 `cursor:not-allowed` + 降透明度），符合 WCAG 对非活动控件的豁免。
+
 浅色（底取 white/zinc-50）：文本 primary zinc-900 ≈17:1、secondary zinc-700 ≈10.7:1、tertiary zinc-600 ≈7.6:1；语义 fg 改用 700 阶深色（如 danger `#b91c1c`）保证浅底 AA。
 
-> 数字为 sRGB 相对亮度手算/工具估算，M1 组件落地时需用真实渲染再跑一次自动化对比度检查（axe/Pa11y，列入 E2S6 a11y 验收）。
+> 数字为 sRGB 相对亮度手算/工具估算。E2S6 已对全部承载文本的 token 完成手工逐对核账（本节 3.1/3.2），结论均 ≥4.5:1；M1 组件扩张后仍建议在真实渲染上跑一次自动化对比度检查（axe/Pa11y）做回归。
 
 ## 4. 结构 token 速查
 

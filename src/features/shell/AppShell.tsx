@@ -118,6 +118,11 @@ export function AppShell({
         anyDrawerOpen ? 'mk-shell--drawer-open' : '',
       ].join(' ')}
     >
+      {/* 跳过导航直达主内容：WCAG 2.4.1，默认视觉隐藏，键盘聚焦时显现。 */}
+      <a className="mk-shell__skip-link" href="#merak-main-content">
+        跳到主内容
+      </a>
+
       {!isWide ? (
         <div className="mk-shell__toolbar" role="toolbar" aria-label="外壳导航">
           <button
@@ -171,7 +176,7 @@ export function AppShell({
         </>
       ) : null}
 
-      <main className="mk-shell__main" aria-label="主工作区">
+      <main id="merak-main-content" className="mk-shell__main" aria-label="主工作区" tabIndex={-1}>
         {children}
       </main>
 

@@ -19,6 +19,38 @@
   cursor: col-resize;
 }
 
+/* ============ 跳到主内容 skip-link（WCAG 2.4.1，默认移出视口，聚焦显现） ============ */
+
+.mk-shell__skip-link {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: var(--z-tooltip);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-bg);
+  color: var(--color-accent-on);
+  font-size: var(--font-size-base);
+  text-decoration: none;
+  /* 视觉隐藏但保留可聚焦性：不用 display:none（读屏与 Tab 都到不了）。 */
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mk-shell__skip-link:focus-visible {
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip-path: none;
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 /* ============ 顶部工具条（仅 <1200 显示） ============ */
 
 .mk-shell__toolbar {
