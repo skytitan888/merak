@@ -1,8 +1,9 @@
 /**
- * 对话视图（E4S4 流式 + E4S5 会话管理 + E2S2 外壳收编）。
+ * 对话区编排 hook（E4S4 流式 + E4S5 会话管理 + E2S2 外壳 + E2S3 路由）。
  *
- * E2S2 起布局职责上移到 AppShell：会话列表（SessionList）作为外壳中栏由本视图交给 AppShell，
- * 本组件只负责数据编排（useSessions/useChat）与对话主工作区；非宽屏下中栏由外壳抽屉承载。
+ * E2S3 起 AppShell 所有权上移到 App（导航栏全局常驻、路由统一），本 hook 只产出对话所需的两个
+ * 片段：`sidebar`（外壳中栏，会话列表）与 `workspace`（主工作区），由 App 按当前路由装配。
+ * 数据编排（useSessions/useChat）集中于此，一次调用产出共享同一状态的两个片段。
  *
  * 会话生命周期在本层受控：useSessions 管摘要列表/CRUD/搜索，useChat 管当前会话的消息与流。
  * - 首载列表 ready 后自动选中最近活动的会话；没有会话时自动建一个，保证总有可对话目标。
@@ -12,7 +13,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Toast, ToastViewport } from '../../components/ui';
-import { AppShell } from '../shell/AppShell';
 import { ChatComposer } from './ChatComposer';
 import { MessageList } from './MessageList';
 import { SessionList } from './SessionList';
@@ -25,7 +25,18 @@ interface SuccessToast {
   text: string;
 }
 
-export function ChatView(): React.JSX.Element {
+export interface ChatSlots {
+  /** 外壳中栏：会话列表。 */
+  sidebar: React.JSX.Element;
+  /** 主工作区：对话面板（含 toast 层）。 */
+  workspace: React.JSX.Element;
+}
+
+/**
+ * 对话区编排：保留全部数据编排，返回外壳需要的两个片段。
+ * App 在 chat 路由下把 sidebar 交给 AppShell、workspace 放进主区。
+ */
+export function useChatSlots(): ChatSlots {
   const {
     sessions,
     state: sessionState,
@@ -47,7 +58,7 @@ export function ChatView(): React.JSX.Element {
   // 标记是否已做过首载自动选择，避免搜索过滤后 effect 反复改选中态。
   const didInitSelection = useRef(false);
 
-  // 成功 toast 自动消失；key 变化即重新计时。
+  // 成功 toast 自动消失；key 变化即重新计时（连续动作不会吞掉新提示）。
   useEffect(() => {
     if (!success) return;
     const timer = window.setTimeout(() => setSuccess(null), 3500);
@@ -124,7 +135,7 @@ export function ChatView(): React.JSX.Element {
       : { sessionId: '__pending__', onMessagesSettled: handleMessagesSettled }
   );
 
-  const sessionSidebar = (
+  const sidebar = (
     <SessionList
       sessions={sessions}
       state={sessionState}
@@ -142,8 +153,8 @@ export function ChatView(): React.JSX.Element {
     />
   );
 
-  return (
-    <AppShell sidebar={sessionSidebar} activeNav="chat">
+  const workspace = (
+    <>
       <div className="mk-chat">
         <header className="mk-chat__header">
           <div className="mk-chat__header-row">
@@ -196,6 +207,8 @@ export function ChatView(): React.JSX.Element {
         ) : null}
         {success ? <Toast tone="success">{success.text}</Toast> : null}
       </ToastViewport>
-    </AppShell>
+    </>
   );
+
+  return { sidebar, workspace };
 }

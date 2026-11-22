@@ -27,16 +27,6 @@
   min-width: 0;
 }
 
-.mk-mcp__nav {
-  font-size: var(--font-size-xs);
-  color: var(--color-accent-fg);
-  text-decoration: none;
-}
-
-.mk-mcp__nav:hover {
-  text-decoration: underline;
-}
-
 .mk-mcp__title {
   margin: 0;
   font-size: var(--font-size-lg);

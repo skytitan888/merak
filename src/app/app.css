@@ -18,7 +18,7 @@ body {
   color: var(--color-text-primary);
 }
 
-/* E4S4 起主视图是全屏三段式 ChatView；根节点撑满窗口供其 flex 布局。 */
+/* E2S3 起路由统一进 AppShell；根节点撑满窗口供外壳三栏 flex 布局。 */
 #root {
   display: flex;
   flex-direction: column;

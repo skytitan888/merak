@@ -85,9 +85,6 @@ export function ProviderSettingsView(): React.JSX.Element {
     <section className="mk-provider" aria-label="模型 provider 设置">
       <header className="mk-provider__header">
         <div className="mk-provider__heading">
-          <a className="mk-provider__nav" href="#/">
-            ← 返回对话
-          </a>
           <h1 className="mk-provider__title">模型 provider 设置</h1>
           <p className="mk-provider__subtitle">
             接入 OpenAI、Anthropic 或任意 OpenAI 兼容网关；API key

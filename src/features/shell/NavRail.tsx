@@ -1,10 +1,13 @@
 /**
- * 左侧窄导航栏（E2S2）。DESIGN.md IA 的 7 入口：会话/智能体/看板/知识库/市场/设备配对/设置。
+ * 左侧窄导航栏（E2S2 结构 / E2S3 接正式路由）。DESIGN.md IA 的 7 入口：
+ * 会话/智能体/看板/知识库/市场/设备配对/设置。
  *
- * M0 接线范围（E2S3 再统一正式路由）：
- * - 会话：指向 #/ 的可用入口（AppShell 主视图）。
- * - 设置：指向 #/providers（模型提供商，五层设置的第一层；MCP 设置经对话页 header 进入）。
- * - 其余 5 个入口：disabled + Coming soon tooltip（DESIGN 交互态：disabled 须给原因）。
+ * M0 接线范围：
+ * - 会话：指向 #/（chat 路由，AppShell 主视图）。
+ * - 设置：指向 #/providers（模型提供商，五层设置的第一层；MCP 子页经对话页 header 进入）。
+ * - 其余 5 个入口：disabled + Coming soon tooltip（DESIGN 交互态：disabled 须给原因），不可点死链。
+ *
+ * 可点击入口的 href 集中在 router.ts 的路由表，这里按 NavItemId 映射，避免双处维护。
  * 展开态在宽屏由折叠按钮切换（56↔220 token）；中/窄屏按容器尺寸决定，窄屏不显示文字。
  */
 import type { ComponentType, SVGProps } from 'react';
@@ -20,26 +23,25 @@ import {
   MarketIcon,
   SettingsIcon,
 } from './ShellIcons';
-
-export type NavItemId =
-  'chat' | 'agents' | 'board' | 'knowledge' | 'market' | 'devices' | 'settings';
+import { HASH_BY_NAV, type NavItemId } from './router';
 
 interface NavItem {
   id: NavItemId;
   label: string;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
+  /** 可点击入口的路由 hash；缺省表示 M0 未交付（disabled）。 */
   href?: string;
   disabledReason?: string;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'chat', label: '会话', icon: ChatIcon, href: '#/' },
+  { id: 'chat', label: '会话', icon: ChatIcon, href: HASH_BY_NAV.chat },
   { id: 'agents', label: '智能体', icon: AgentIcon, disabledReason: 'Coming soon' },
   { id: 'board', label: '看板', icon: BoardIcon, disabledReason: 'Coming soon' },
   { id: 'knowledge', label: '知识库', icon: KnowledgeIcon, disabledReason: 'Coming soon' },
   { id: 'market', label: '市场', icon: MarketIcon, disabledReason: 'Coming soon' },
   { id: 'devices', label: '设备配对', icon: DeviceIcon, disabledReason: 'Coming soon' },
-  { id: 'settings', label: '设置', icon: SettingsIcon, href: '#/providers' },
+  { id: 'settings', label: '设置', icon: SettingsIcon, href: HASH_BY_NAV.settings },
 ];
 
 export interface NavRailProps {

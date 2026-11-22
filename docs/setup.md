@@ -352,3 +352,15 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 复验：`cargo test --no-fail-fast` = lib **125**（新增 6，audit 模块共 13）+ mcp E2E 4 + rmcp 1 + provider 冒烟 2 = **132 passed / 0 failed**；`clippy --all-targets -D warnings` 净；`cargo fmt --check` 净（先 cargo fmt 修换行）；`pnpm lint:web`（tsc+eslint+prettier）exit 0。
 - 工程坑：with_conn 闭包错误类型推断——`Ok(collect_rows(rows))` 会让闭包被推断成返 rusqlite::Error 而非 StorageError，外层 `?` 报 AuditError 未实现 From<rusqlite::Error>；正确写法是闭包内先 `?` 归一（collect_rows(rows)? 绑定到变量）再包 Ok，外层用单 `?`。双重 `??` 仅适用于闭包自身返嵌套 Result 的场景。
 - 已知边界（留后续）：action 未知值兜底 message_send 是「不丢事件」取舍，严格分类需扩枚举；JSONL 是 limit≤1000 的受控快照非增量流式；审计查看 UI 与 Tauri 路径选择 dialog 不在本 Story，前端目前只拿到强类型命令与 DTO。
+
+## 27. 一级导航与 hash 路由（E2S3，2026-11-22 落地，详见 ADR-0019）
+
+- 范围（research/merak-m0-breakdown.md:72）：把 E4S4 占位的 `if (hash===...)` 单页切换升级为正式一级导航路由，7 个 IA 入口（会话/智能体/看板/知识库/市场/设备配对/设置），M0 仅会话与设置可进入，其余 disabled + Coming soon，路由状态持久化、重启回到上次位置，aria-current + 纯键盘可达。
+- 新模块 `src/features/shell/router.ts`：`HASH_ROUTES` 路由表（hash → `{nav,settingsSub?,hash}`）+ `useRoute()`（订阅 hashchange）。hash 是运行期真相源（支持前进后退/刷新不丢/可收藏，零新依赖）；另把一级入口冗余写 localStorage（键 `merak.route.last`，只存 nav），无 hash 冷启动时 `history.replaceState` 回上次位置（不污染历史栈），存储不可用静默回退会话页。导出 `HASH_BY_NAV` 供 NavRail 取 href、`RouteId`/别名 `NavItemId` 单一类型源。
+- App 成为路由 + 外壳唯一装配点（src/app/App.tsx）：所有生产路由统一包进 `AppShell`，一级导航全局常驻——修订了 ADR-0017 决策 6「设置页独立全屏」。`ShellRoute` 统一外壳，`ChatRoute` 子组件仅在 nav==='chat' 挂载对话 hook，避免设置页触发会话自动创建与 IPC 订阅（hooks 不能条件调用，用组件边界承载条件挂载）。
+- 对话区重构：`ChatView.tsx` 改名 `useChatSlots.tsx`，导出 `useChatSlots()` hook 返回 `{sidebar, workspace}` 两片段，数据编排（useSessions/useChat/首载选择/CRUD/toast）原样保留；App 把 sidebar 交 AppShell 中栏、workspace 放主区。
+- 未交付入口：NavRail 渲染 disabled + aria-disabled 按钮（不进 Tab 序、非死链）+ Tooltip「Coming soon」；路由表保留其规范 hash，直接访问渲染复用 EmptyState 的新组件 `ComingSoon`（ComingSoon.tsx/.css，全 token）。未知 hash 经 `routeFromHash` 归一 nav 但保留原始 hash（dev `#/style-guide` 仍能命中 App 的 dev 判断，冷启动不会被强改）。
+- NavRail 接通路由表：href 从 HASH_BY_NAV 取（删硬编码），激活态由 App 传 activeNav 驱动，可点击 `<a>` 带 `aria-current="page"`、原生可 Tab/Enter。删除两设置视图的「← 返回对话」链接与死 CSS（`.mk-mcp__nav`/`.mk-provider__nav`），返回由 NavRail 会话入口承担；同步更新 app.css/StyleGuide 过时注释。
+- 工程坑：①`noUncheckedIndexedAccess` 下 `HASH_ROUTES['#/']` 类型带 undefined，常量键用非空断言 `!`（eslint non-nullable-type-assertion-style 要求 `!` 而非 `as Route`）；②未识别 hash 若直接返回 CHAT_ROUTE 会丢掉原始 hash 致 dev style-guide 判断失效，须 `{...CHAT_ROUTE, hash: 原始}`；③react-hooks 规则下路由恢复的 replaceState/persist 放挂载 effect（仅一次，eslint-disable exhaustive-deps），hashchange 回调内 setState 属事件路径合规。
+- 复验：纯前端零 Rust 改动，门禁只跑 `pnpm lint:web`（tsc --noEmit + eslint + prettier）exit 0；高度链 #root(flex 100%) → .mk-shell → .mk-shell__main(flex column,min-height:0) → 设置/对话 section(height:100%) 闭合；本轮新文件无 left/right 等物理方向属性（RTL 不引入新硬编码，AppShell.css 既有物理属性属 E2S2）。
+- 已知边界（留后续）：冷启动只恢复一级入口不恢复设置子页/会话 id 等深层参数（M0 入口级持久化）；路由表为手工扁平对象，未做嵌套/参数化；前端无单测（Vitest 属 E1S5），正确性靠 tsc + 静态走查 + 人工/浏览器验证；设置中心五层骨架（providers→MCP→权限→外观→数据隐私）是 E2S4，本 Story settings 入口仅接 providers 默认子页与 MCP 子页。

@@ -1,39 +1,78 @@
-// E4S4 主视图 ChatView + E2S1 dev Style guide 路由（hash 占位，E2S3 换正式路由）。
+// E2S3 一级导航与路由：App 是路由 + 外壳（AppShell）的唯一装配点。
 // 生产构建剔除 style-guide：import.meta.env.DEV 保证路由与 chunk 不进 release。
-import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+
 import { McpSettingsView } from '../features/mcp/McpSettingsView';
 import { ProviderSettingsView } from '../features/providers/ProviderSettingsView';
-import { ChatView } from '../features/sessions/ChatView';
+import { useChatSlots } from '../features/sessions/useChatSlots';
+import { AppShell } from '../features/shell/AppShell';
+import { ComingSoon } from '../features/shell/ComingSoon';
 import { StyleGuide } from '../features/shell/StyleGuide';
 import '../features/shell/style-guide.css';
+import { useRoute, type RouteId } from '../features/shell/router';
 import './app.css';
 
-function useHashRoute(): string {
-  const [hash, setHash] = useState(() => window.location.hash);
-  useEffect(() => {
-    const onChange = () => setHash(window.location.hash);
-    window.addEventListener('hashchange', onChange);
-    return () => window.removeEventListener('hashchange', onChange);
-  }, []);
-  return hash;
+/** 未交付一级入口的中文名（与 NavRail label 同源），用于 ComingSoon 标题。 */
+const COMING_SOON_LABELS: Partial<Record<RouteId, string>> = {
+  agents: '智能体',
+  board: '看板',
+  knowledge: '知识库',
+  market: '市场',
+  devices: '设备配对',
+};
+
+/** 统一外壳：所有生产路由都包在 AppShell 里，导航栏全局常驻；非 chat 路由无中栏。 */
+function ShellRoute({
+  activeNav,
+  sidebar,
+  children,
+}: {
+  activeNav: RouteId;
+  sidebar?: ReactNode;
+  children: ReactNode;
+}): React.JSX.Element {
+  return (
+    <AppShell activeNav={activeNav} {...(sidebar ? { sidebar } : {})}>
+      {children}
+    </AppShell>
+  );
 }
 
-export function App() {
-  const hash = useHashRoute();
+/** 对话路由：仅在 chat 路由挂载，避免设置页触发会话自动创建与 IPC 订阅。 */
+function ChatRoute(): React.JSX.Element {
+  const slots = useChatSlots();
+  return (
+    <ShellRoute activeNav="chat" sidebar={slots.sidebar}>
+      {slots.workspace}
+    </ShellRoute>
+  );
+}
 
-  if (import.meta.env.DEV && hash === '#/style-guide') {
+export function App(): React.JSX.Element {
+  const route = useRoute();
+
+  // dev 专用样式总览：独立全屏，不进 AppShell，release 构建被剔除。
+  if (import.meta.env.DEV && route.hash === '#/style-guide') {
     return <StyleGuide />;
   }
 
-  // E5S4 MCP 设置页：生产可见的独立 hash 路由。
-  if (hash === '#/mcp') {
-    return <McpSettingsView />;
+  switch (route.nav) {
+    case 'chat':
+      return <ChatRoute />;
+    case 'settings':
+      return (
+        <ShellRoute activeNav="settings">
+          {route.settingsSub === 'mcp' ? <McpSettingsView /> : <ProviderSettingsView />}
+        </ShellRoute>
+      );
+    default: {
+      // 5 个未交付入口：保留可直达 hash，但渲染 ComingSoon 占位（非死链）。
+      const label = COMING_SOON_LABELS[route.nav] ?? '该模块';
+      return (
+        <ShellRoute activeNav={route.nav}>
+          <ComingSoon label={label} />
+        </ShellRoute>
+      );
+    }
   }
-
-  // E4S2 模型 provider 设置页：生产可见的独立 hash 路由。
-  if (hash === '#/providers') {
-    return <ProviderSettingsView />;
-  }
-
-  return <ChatView />;
 }

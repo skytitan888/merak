@@ -1,0 +1,18 @@
+/* E2S3 未交付入口占位：居中承载 EmptyState，填满 AppShell 主工作区。 */
+
+.mk-coming {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-6);
+  background: var(--color-bg-base);
+}
+
+.mk-coming__state {
+  max-width: 32rem;
+  width: 100%;
+}

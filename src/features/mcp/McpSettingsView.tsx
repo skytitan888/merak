@@ -89,9 +89,6 @@ export function McpSettingsView(): React.JSX.Element {
     <section className="mk-mcp" aria-label="MCP 设置">
       <header className="mk-mcp__header">
         <div className="mk-mcp__heading">
-          <a className="mk-mcp__nav" href="#/">
-            ← 返回对话
-          </a>
           <h1 className="mk-mcp__title">MCP server 设置</h1>
           <p className="mk-mcp__subtitle">
             管理本地 Model Context Protocol server；子进程崩溃自动隔离并按退避重连。

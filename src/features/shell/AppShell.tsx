@@ -11,10 +11,11 @@
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
-import { NavRail, type NavItemId } from './NavRail';
+import { NavRail } from './NavRail';
 import { PanelDivider } from './PanelDivider';
 import { MenuIcon, PanelIcon } from './ShellIcons';
 import { STORAGE_KEYS, readShellWidthTokens } from './layout';
+import { type NavItemId } from './router';
 import { usePersistentState } from './usePersistentState';
 import { useShellTier } from './useShellTier';
 import './AppShell.css';
