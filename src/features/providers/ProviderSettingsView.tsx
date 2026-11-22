@@ -30,12 +30,15 @@ export function ProviderSettingsView(): React.JSX.Element {
     providers,
     state,
     error,
+    activeProviderId,
+    activeSwitching,
     busyId,
     busyAll,
     actionError,
     clearActionError,
     refresh,
     remove,
+    setActive,
     testConnection,
     listModels,
   } = useProviders();
@@ -127,6 +130,9 @@ export function ProviderSettingsView(): React.JSX.Element {
                 key={provider.id}
                 provider={provider}
                 busy={busyId === provider.id || busyAll}
+                isActive={activeProviderId === provider.id}
+                activeSwitching={activeSwitching}
+                onSetActive={setActive}
                 onTest={testConnection}
                 onListModels={listModels}
                 onEdit={openEdit}

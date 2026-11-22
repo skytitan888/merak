@@ -21,6 +21,10 @@ export interface UseProvidersResult {
   providers: ProviderInfo[];
   state: ProviderLoadState;
   error: string | null;
+  /** 当前激活的对话 provider id（null=回落内置 mock）。 */
+  activeProviderId: string | null;
+  /** 激活/清除激活动作进行中（所有卡片禁用切换）。 */
+  activeSwitching: boolean;
   /** 正在动作的 provider id（null 表示无单卡动作）。 */
   busyId: string | null;
   /** 列表级动作（首载/新建后刷新）进行中标志，与 busyId 互斥。 */
@@ -32,6 +36,8 @@ export interface UseProvidersResult {
   create: (input: ProviderInputShape) => Promise<boolean>;
   update: (input: ProviderInputShape) => Promise<boolean>;
   remove: (providerId: string) => Promise<boolean>;
+  /** 设为当前对话 provider；传 null 清除激活、回落 mock。成功返回 true。 */
+  setActive: (providerId: string | null) => Promise<boolean>;
   testConnection: (providerId: string) => Promise<ConnectionTestResult | null>;
   listModels: (providerId: string) => Promise<ProviderModel[] | null>;
 }
@@ -61,14 +67,23 @@ export function useProviders(): UseProvidersResult {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [busyAll, setBusyAll] = useState(false);
+  // 激活 provider 与列表分开持有：它来自应用配置（config.json），与 provider CRUD 不同源。
+  const [activeProviderId, setActiveProviderId] = useState<string | null>(null);
+  // 激活切换独立 busy：runAction 的 isAll 分支会清空 busyId，无法承载 'active' 标记。
+  const [activeSwitching, setActiveSwitching] = useState(false);
 
   // 并发动作守卫：仅最新动作可回写 busy，避免慢动作覆盖新动作按钮态。
   const actionSeq = useRef(0);
 
   const refresh = useCallback(async (): Promise<void> => {
     try {
-      const views = await ipc.listProviders();
+      // 列表与激活态并发取，互不阻塞；激活读取失败按"无激活（mock）"降级而非整页报错。
+      const [views, config] = await Promise.all([
+        ipc.listProviders(),
+        ipc.getConfig().catch(() => null),
+      ]);
       setProviders(views);
+      setActiveProviderId(config?.activeProviderId ?? null);
       setState('ready');
       setError(null);
     } catch (e) {
@@ -82,9 +97,13 @@ export function useProviders(): UseProvidersResult {
     let cancelled = false;
     async function load(): Promise<void> {
       try {
-        const views = await ipc.listProviders();
+        const [views, config] = await Promise.all([
+          ipc.listProviders(),
+          ipc.getConfig().catch(() => null),
+        ]);
         if (!cancelled) {
           setProviders(views);
+          setActiveProviderId(config?.activeProviderId ?? null);
           setState('ready');
           setError(null);
         }
@@ -145,6 +164,34 @@ export function useProviders(): UseProvidersResult {
     [runAction]
   );
 
+  // 激活/取消激活：独立 busy 标记，成功后 refresh 同时收敛列表与激活态。
+  // 后端在删除激活 provider 时会自动清空激活，setActive(null) 仅用于显式"切回 mock"。
+  const setActive = useCallback(
+    async (providerId: string | null): Promise<boolean> => {
+      if (!isTauriRuntime()) {
+        setActionError(OUTSIDE_TAURI_HINT);
+        return false;
+      }
+      const seq = ++actionSeq.current;
+      setActiveSwitching(true);
+      setActionError(null);
+      let ok = true;
+      try {
+        await ipc.setActiveProvider(providerId);
+      } catch (e) {
+        ok = false;
+        setActionError(describeError(e));
+      } finally {
+        if (actionSeq.current === seq) {
+          setActiveSwitching(false);
+        }
+      }
+      await refresh();
+      return ok;
+    },
+    [refresh]
+  );
+
   // 连接测试与模型拉取是只读探测：失败不抛，返回结构化结果/null 供 UI 展示。
   const testConnection = useCallback(
     async (providerId: string): Promise<ConnectionTestResult | null> => {
@@ -188,6 +235,8 @@ export function useProviders(): UseProvidersResult {
     providers,
     state,
     error,
+    activeProviderId,
+    activeSwitching,
     busyId,
     busyAll,
     actionError,
@@ -196,6 +245,7 @@ export function useProviders(): UseProvidersResult {
     create,
     update,
     remove,
+    setActive,
     testConnection,
     listModels,
   };

@@ -11,11 +11,12 @@ use std::sync::Arc;
 use tauri::Manager;
 
 use crate::core::audit::AuditStore;
+use crate::core::config::ConfigStore;
 use crate::core::eventbus::EventBus;
 use crate::core::session::SessionStore;
 use crate::core::storage::Db;
 use crate::core::vault::{KeyringSecretStore, SecretStore};
-use crate::ipc::provider_registry::ProviderRegistry;
+use crate::ipc::provider_registry::{ActiveProviderBackend, ProviderRegistry};
 use crate::ipc::ChatRuntime;
 use crate::mcp::McpHub;
 
@@ -162,13 +163,13 @@ pub fn run() {
                     .map_err(|err| format!("open merak.db failed: {err}"))?,
             );
 
-            // E4S5：会话/消息仓储 + 持久化对话运行时（MockProvider 后端，装配会话仓储后
-            // 用户消息在命令层落库、assistant 回复在流收尾落库，重启经 SQLite 完整恢复）。
+            // 应用配置 JSON 存储（E3S2 领域层就绪，M0 集成起真正实例化落盘）：
+            // 承载 active_provider_id/审批档位/主题/遥测开关，单写入口 ConfigStore::update。
+            let config_store = Arc::new(ConfigStore::new(data_dir.join("config.json")));
+
+            // E4S5：会话/消息仓储（用户消息在命令层落库、assistant 回复在流收尾落库）。
             let session_store = Arc::new(SessionStore::new(Arc::clone(&db)));
-            let chat_runtime = ChatRuntime::new_mock(Arc::clone(&event_bus))
-                .with_store(Arc::clone(&session_store));
             handle.manage(Arc::clone(&session_store));
-            handle.manage(chat_runtime);
             // M0 显式快失败：平台凭据库不可用直接中止启动，避免静默降级让用户误以为密钥已持久化。
             let vault: Arc<dyn SecretStore> = Arc::new(
                 KeyringSecretStore::new()
@@ -190,6 +191,18 @@ pub fn run() {
             let provider_registry = ProviderRegistry::new(Arc::clone(&db), Arc::clone(&vault))
                 .map_err(|err| format!("init provider registry failed: {err}"))?;
 
+            // M0 集成：对话运行时按 active_provider_id 路由真实 adapter，无激活回落内置 mock。
+            // 后端解析器组合配置存储与注册表；store 与 backend 均以 builder 注入，保留 new_mock 测试签名。
+            let chat_backend = Arc::new(ActiveProviderBackend::new(
+                Arc::clone(&config_store),
+                provider_registry.clone(),
+            ));
+            let chat_runtime = ChatRuntime::new_mock(Arc::clone(&event_bus))
+                .with_store(Arc::clone(&session_store))
+                .with_backend(chat_backend);
+            handle.manage(chat_runtime);
+
+            handle.manage(config_store);
             handle.manage(db);
             handle.manage(vault);
             handle.manage(audit);

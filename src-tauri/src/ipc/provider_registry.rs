@@ -15,10 +15,14 @@
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
+use async_trait::async_trait;
+
+use crate::core::config::ConfigStore;
 use crate::core::provider::{
     ProviderConfig, ProviderConfigError, ProviderConfigStore, ProviderKind,
 };
 use crate::core::vault::SecretStore;
+use crate::ipc::chat::{ChatBackend, ResolvedProvider};
 use crate::providers::anthropic::{AnthropicChatProvider, AnthropicProviderConfig};
 use crate::providers::error::{ProviderError, ProviderResult};
 use crate::providers::openai::{OpenAiChatProvider, OpenAiProviderConfig};
@@ -208,9 +212,83 @@ impl ProviderRegistry {
         Ok(provider)
     }
 
+    /// 读单个 provider 非敏感配置（含 default_model）；不存在返回 NotFound。
+    pub fn get_config(&self, id: &str) -> Result<ProviderConfig, ProviderConfigError> {
+        self.store().get(id)
+    }
+
     /// 注册表重建期的运行时错误转配置错误（rebuild 的 ProviderError 不携带持久化语义，
     /// 这里归一到 storage_error 以复用配置域错误通道；消息保留原始诊断）。
     fn to_config_error(err: ProviderError) -> ProviderConfigError {
         ProviderConfigError::Storage(err.to_string())
+    }
+}
+
+/// 生产对话后端：组合应用配置存储与运行时注册表，按激活 provider 解析真实 adapter。
+///
+/// 路由规则（与 ADR-0027 对齐）：
+/// - `active_provider_id` 为 None（未设置）→ 返回 None，由 `ChatRuntime` 回落内置 mock；
+/// - 激活 id 已不在注册表（被删/装配失败）→ 显式 `ProviderError`，不静默改走 mock；
+/// - 激活 provider 未选默认模型 → `ProviderError::bad_request`，提示先在设置里选模型。
+pub struct ActiveProviderBackend {
+    config_store: Arc<ConfigStore>,
+    registry: ProviderRegistry,
+}
+
+impl std::fmt::Debug for ActiveProviderBackend {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ActiveProviderBackend")
+            .finish_non_exhaustive()
+    }
+}
+
+impl ActiveProviderBackend {
+    /// 绑定配置文件与注册表。两者均为 `'static + Send + Sync` 的廉价克隆句柄。
+    pub fn new(config_store: Arc<ConfigStore>, registry: ProviderRegistry) -> Self {
+        Self {
+            config_store,
+            registry,
+        }
+    }
+
+    /// 当前激活 provider id（配置缺失/读盘失败按 None 处理，回落 mock 而非阻断对话）。
+    pub fn active_provider_id(&self) -> Option<String> {
+        self.config_store
+            .load()
+            .map(|config| config.active_provider_id)
+            .unwrap_or(None)
+    }
+}
+
+#[async_trait]
+impl ChatBackend for ActiveProviderBackend {
+    async fn resolve(&self) -> ProviderResult<Option<ResolvedProvider>> {
+        let Some(active_id) = self.active_provider_id() else {
+            return Ok(None);
+        };
+
+        // 注册表没有该 adapter：可能已被删除或启动期装配失败——显式报错，不静默走 mock。
+        let Some(provider) = self.registry.get(&active_id) else {
+            return Err(ProviderError::Unknown {
+                message: format!(
+                    "active provider '{active_id}' is not available (deleted or failed to build)"
+                ),
+            });
+        };
+
+        // 模型 id 来自该 provider 的持久化 default_model；缺失时给可诊断错误（设置页可修）。
+        let config =
+            self.registry
+                .get_config(&active_id)
+                .map_err(|err| ProviderError::Unknown {
+                    message: format!("failed to load active provider config: {err}"),
+                })?;
+        let Some(model) = config.default_model.filter(|m| !m.trim().is_empty()) else {
+            return Err(ProviderError::bad_request(format!(
+                "active provider '{active_id}' has no default model; select one in settings"
+            )));
+        };
+
+        Ok(Some((provider, model)))
     }
 }

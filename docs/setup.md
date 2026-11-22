@@ -463,3 +463,14 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 分支保护（远端仓库 Settings → Branches，非 YAML）：建规则要求 ci workflow 三矩阵全绿、勾选 Require branches to be up to date before merging、必要时要求线性历史/评审人数。
 - 【硬验收未满足，卡保持 backlog】当前仓库无 git 远端（git remote -v 为空）、无真实 PR，卡面"全矩阵通过+artifact 可下载"无法闭环。远端就绪收尾：①建 GitHub 仓库 git remote add origin 并推 main+验证分支开 PR；②观察三矩阵全绿、下载 merak-windows-installer 确认含 msi/exe；③首跑按 runner 实际报错修 YAML（如 webkit 包名）；④配分支保护；⑤以真实 run 链接为证据 record-external-outcome 标 done。
 - 已知边界：workflow 未经真实 runner 执行；签名/release 仅注释占位（待发布 Story 配 TAURI_SIGNING_PRIVATE_KEY）；MCP/真实 provider E2E 在 CI 仍 skip，需要时另建带 secrets 的专用 workflow。
+
+## 35. 对话接通真实 provider：ChatBackend 解析接缝与激活配置（计划外集成，2026-11-23，详见 ADR-0027）
+
+- 缘起：收口 ADR-0015 登记的无卡技术债——E4S4 的 ChatRuntime 构造期硬编码 MockProvider，E4S2 的 ProviderRegistry 真实 adapter 与对话命令从未接线；ConfigStore/active_provider_id 领域层就绪但 lib.rs 从未实例化，get_config/update_config 是 stub。用户在设置页配的真实 provider 无法驱动对话。
+- ChatBackend trait（ipc/chat.rs）：单方法 resolve() -> ProviderResult<Option<(Arc<dyn ChatProvider>, String)>>，类型别名 ResolvedProvider 消 clippy type-complexity；ChatRuntimeInner 加 backend: Option + with_backend() builder，new_mock/with_provider 签名与既有测试不动。send_message 改 async，三态：None 回落构造期 mock / Some 走真实 adapter / Err 透传不起流。
+- ActiveProviderBackend（ipc/provider_registry.rs）：组合 Arc<ConfigStore> + ProviderRegistry。激活 id 为空→None（mock）；注册表查不到→ProviderError::Unknown 显式报错不静默走 mock；缺 default_model→bad_request 提示去设置选模型。新增 ProviderRegistry::get_config 公开读方法。
+- 配置落地：lib.rs setup 实例化 ConfigStore(data_dir/config.json) 并 manage，chat_runtime 接 .with_store().with_backend()；commands.rs get_config/update_config 从 stub 改真实 load/update（DTO↔领域枚举显式 match，schema_version 强制 CURRENT 拒伪造）；新增 set_active_provider(Option<String>)（trim/空串归一 None，写入前 get_config 存在性校验，失败码 provider.not_found，回读返权威视图）；delete_provider 加 ConfigStore 注入，删的是当前激活则同步清空（双保险）。
+- 前端：useProviders 并发读 listProviders+getConfig（后者 catch 降级无激活），新增 activeProviderId/activeSwitching/setActive；激活切换独立 busy（runAction 的 isAll 会清 busyId 承载不了）；ProviderCard 加"设为当前/切回 Mock"按钮 + "当前对话"徽标（颜色+文字双表义）。
+- 测试：Rust 新增 3 个 ChatBackend 单测（StubBackend 替身验证 None 回落/Some 注入/Err 透传，spawn 流用 StreamDone oneshot 确定性等待而非 yield_now 轮询），全套 lib 143+集成 8 全绿；前端新增 useProviders.test.ts 4 用例（首载合并/ config 失败降级/setActive 下推与收敛/失败 actionError），pnpm test 5 文件 22 用例全过。
+- 门禁：cargo test --no-fail-fast 全绿、clippy -D warnings 净、fmt --check 净、pnpm lint:web exit 0。bindings 自动重导出 setActiveProvider(string|null)。
+- 已知边界：真实端到端对话仍需用户配有效 key（provider_live_smoke 缺 MERAK_PROVIDER_* 仍 skip）；M0 单激活 provider，不做按会话选 provider；激活切换不发审计事件；config.json 是运行期数据不进版本库；本集成无看板卡，在 ADR-0027 与本节登记。

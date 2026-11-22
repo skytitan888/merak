@@ -20,6 +20,11 @@ import { localizeProviderError } from './providerErrors';
 interface ProviderCardProps {
   provider: ProviderInfo;
   busy: boolean;
+  /** 该卡是否为当前激活的对话 provider。 */
+  isActive: boolean;
+  /** 激活/清除激活动作进行中（列表级 busy，所有卡片禁用切换）。 */
+  activeSwitching: boolean;
+  onSetActive: (id: string | null) => Promise<boolean>;
   onTest: (id: string) => Promise<ConnectionTestResult | null>;
   onListModels: (id: string) => Promise<ProviderModel[] | null>;
   onEdit: (provider: ProviderInfo) => void;
@@ -41,6 +46,9 @@ const KIND_TONE: Record<ProviderKind, BadgeTone> = {
 export function ProviderCard({
   provider,
   busy,
+  isActive,
+  activeSwitching,
+  onSetActive,
   onTest,
   onListModels,
   onEdit,
@@ -88,8 +96,36 @@ export function ProviderCard({
           <Badge tone={provider.hasSecret ? 'success' : 'warning'} dot>
             {provider.hasSecret ? '已存 key' : '无 key'}
           </Badge>
+          {isActive ? (
+            <Badge tone="accent" dot>
+              当前对话
+            </Badge>
+          ) : null}
         </div>
         <div className="mk-provider-card__actions">
+          {isActive ? (
+            <Button
+              size="sm"
+              variant="tertiary"
+              disabled={busy || activeSwitching}
+              loading={activeSwitching}
+              loadingLabel="切换中"
+              onClick={() => void onSetActive(null)}
+            >
+              切回 Mock
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy || activeSwitching}
+              loading={activeSwitching}
+              loadingLabel="切换中"
+              onClick={() => void onSetActive(provider.id)}
+            >
+              设为当前
+            </Button>
+          )}
           <Button
             size="sm"
             variant="primary"

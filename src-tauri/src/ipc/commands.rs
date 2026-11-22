@@ -14,6 +14,10 @@ use crate::core::audit::{
     AuditFilter as DomainAuditFilter, AuditRecord as DomainAuditRecord, AuditStore,
     PolicyDecision as DomainDecision,
 };
+use crate::core::config::{
+    AppConfig as DomainAppConfig, ApprovalMode as DomainApprovalMode, ConfigError, ConfigStore,
+    ThemePreference as DomainTheme, CURRENT_SCHEMA_VERSION,
+};
 use crate::core::eventbus::DomainEvent;
 use crate::core::mcp::{McpServerConfig as DomainMcpServerConfig, SecretEnvs};
 use crate::core::provider::{
@@ -48,24 +52,115 @@ fn placeholder_error(what: &str) -> AppError {
 
 // ───────────────────────── config 域 ─────────────────────────
 
-#[tauri::command]
-#[specta::specta]
-pub fn get_config() -> Result<AppConfig, AppError> {
-    // E3S2 接配置存储；这里返回默认安全值验证类型管线。
-    Ok(AppConfig {
-        schema_version: 1,
-        telemetry_enabled: false,
-        approval_mode: ApprovalMode::Strict,
-        active_provider_id: None,
-        theme: ThemePreference::Dark,
-    })
+/// 配置层错误 → IPC 边界错误；稳定码 `config.*`，前端据码映射，不依赖 message 文本。
+fn config_to_app_error(err: ConfigError) -> AppError {
+    let code = match &err {
+        ConfigError::Io(_) => "config.io_error",
+        ConfigError::Json(_) => "config.serde_error",
+        ConfigError::Migration(_) => "config.migration_error",
+    };
+    AppError {
+        code: code.to_string(),
+        message: err.to_string(),
+    }
+}
+
+/// 领域 AppConfig → IPC DTO（字段同名，枚举线值一致，显式构造防漂移）。
+fn domain_config_to_dto(config: DomainAppConfig) -> AppConfig {
+    AppConfig {
+        schema_version: config.schema_version,
+        telemetry_enabled: config.telemetry_enabled,
+        approval_mode: match config.approval_mode {
+            DomainApprovalMode::Strict => ApprovalMode::Strict,
+            DomainApprovalMode::Balanced => ApprovalMode::Balanced,
+        },
+        active_provider_id: config.active_provider_id,
+        theme: match config.theme {
+            DomainTheme::Dark => ThemePreference::Dark,
+            DomainTheme::Light => ThemePreference::Light,
+            DomainTheme::System => ThemePreference::System,
+        },
+    }
+}
+
+/// IPC DTO → 领域 AppConfig；schema 版本以当前受支持版本为准（拒绝被前端伪造的版本号）。
+fn dto_config_to_domain(config: AppConfig) -> DomainAppConfig {
+    DomainAppConfig {
+        schema_version: CURRENT_SCHEMA_VERSION,
+        telemetry_enabled: config.telemetry_enabled,
+        approval_mode: match config.approval_mode {
+            ApprovalMode::Strict => DomainApprovalMode::Strict,
+            ApprovalMode::Balanced => DomainApprovalMode::Balanced,
+        },
+        active_provider_id: config.active_provider_id,
+        theme: match config.theme {
+            ThemePreference::Dark => DomainTheme::Dark,
+            ThemePreference::Light => DomainTheme::Light,
+            ThemePreference::System => DomainTheme::System,
+        },
+    }
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn update_config(config: AppConfig) -> Result<AppConfig, AppError> {
-    // 单写入口占位；E3S2 落迁移与审计触发。
-    Ok(config)
+pub fn get_config(store: State<'_, ConfigStore>) -> Result<AppConfig, AppError> {
+    // 文件不存在时领域层返回默认安全值（不写盘），首次 update 才创建文件。
+    let config = store.load().map_err(config_to_app_error)?;
+    Ok(domain_config_to_dto(config))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn update_config(
+    config: AppConfig,
+    store: State<'_, ConfigStore>,
+) -> Result<AppConfig, AppError> {
+    // 单写入口：读-改-原子落盘；这里整体替换为前端给定的安全字段。
+    let domain = dto_config_to_domain(config);
+    store
+        .update(|current| {
+            *current = domain.clone();
+            Ok(())
+        })
+        .map_err(config_to_app_error)?;
+    Ok(domain_config_to_dto(domain))
+}
+
+/// 设置/清除当前激活的对话 provider。
+///
+/// `provider_id` 为 None 或空串 → 清除激活，对话回落内置 mock；非空时必须能在运行时
+/// 注册表解析到已装配 adapter，否则返回 `provider.not_found`，拒绝写入悬空 id。
+#[tauri::command]
+#[specta::specta]
+pub fn set_active_provider(
+    provider_id: Option<String>,
+    store: State<'_, ConfigStore>,
+    registry: State<'_, ProviderRegistry>,
+) -> Result<AppConfig, AppError> {
+    let normalized = provider_id
+        .map(|id| id.trim().to_string())
+        .filter(|id| !id.is_empty());
+
+    if let Some(id) = &normalized {
+        // 存在性校验走配置仓储（注册表只持有装配成功的 adapter，未配置/装配失败在此显式暴露）。
+        if registry.get_config(id).is_err() {
+            return Err(AppError {
+                code: "provider.not_found".to_string(),
+                message: format!("no configured provider with id '{id}'"),
+            });
+        }
+    }
+
+    store
+        .update(|config| {
+            config.active_provider_id = normalized.clone();
+            Ok(())
+        })
+        .map_err(config_to_app_error)?;
+
+    // 回读完整配置返回，保证前端拿到的是落盘后的权威视图（其余字段不被本命令改动）。
+    let config = store.load().map_err(config_to_app_error)?;
+    Ok(domain_config_to_dto(config))
 }
 
 // ───────────────────────── provider 域 ─────────────────────────
@@ -177,15 +272,33 @@ pub fn update_provider(
 }
 
 /// 删除 provider 并级联清密钥，随后重建注册表。
+///
+/// 若删除的正是当前激活 provider，同步清空 `active_provider_id`，让对话回落内置 mock，
+/// 避免留下悬空激活 id（ActiveProviderBackend 对悬空 id 会显式报错，这里主动消因）。
 #[tauri::command]
 #[specta::specta]
 pub fn delete_provider(
     provider_id: String,
     registry: State<'_, ProviderRegistry>,
+    config_store: State<'_, ConfigStore>,
 ) -> Result<(), AppError> {
     registry
         .delete_config(&provider_id)
-        .map_err(provider_config_to_app_error)
+        .map_err(provider_config_to_app_error)?;
+
+    let active = config_store
+        .load()
+        .map_err(config_to_app_error)?
+        .active_provider_id;
+    if active.as_deref() == Some(provider_id.as_str()) {
+        config_store
+            .update(|config| {
+                config.active_provider_id = None;
+                Ok(())
+            })
+            .map_err(config_to_app_error)?;
+    }
+    Ok(())
 }
 
 /// 列出某 provider 可用模型（真实 HTTP GET /models）。
@@ -397,6 +510,7 @@ pub async fn send_message(
     // 流式结果只走事件总线（stream:chunk/done/error），命令本身立即返回。
     runtime
         .send_message(&session_id, &content)
+        .await
         .map_err(provider_to_app_error)
 }
 
@@ -855,6 +969,7 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
         .commands(collect_commands![
             get_config,
             update_config,
+            set_active_provider,
             list_providers,
             create_provider,
             update_provider,

@@ -8,13 +8,25 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	getConfig: (options?: InvokeOptions) => __TAURI_INVOKE<AppConfig_Serialize>("get_config", undefined, options),
 	updateConfig: (config: AppConfig_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<AppConfig_Serialize>("update_config", { config }, options),
+	/**
+	 *  设置/清除当前激活的对话 provider。
+	 * 
+	 *  `provider_id` 为 None 或空串 → 清除激活，对话回落内置 mock；非空时必须能在运行时
+	 *  注册表解析到已装配 adapter，否则返回 `provider.not_found`，拒绝写入悬空 id。
+	 */
+	setActiveProvider: (providerId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<AppConfig_Serialize>("set_active_provider", { providerId }, options),
 	/**  列出全部 provider：配置（不含密钥）+ vault 是否已有 key 的布尔态。 */
 	listProviders: (options?: InvokeOptions) => __TAURI_INVOKE<ProviderInfo_Serialize[]>("list_providers", undefined, options),
 	/**  新建 provider 配置；若带 api_key 则写入保险库，随后重建运行时注册表。 */
 	createProvider: (input: ProviderInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("create_provider", { input }, options),
 	/**  更新 provider 非敏感配置；`api_key` 为 None 时不动密钥，空串清除，非空串轮换。 */
 	updateProvider: (input: ProviderInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_provider", { input }, options),
-	/**  删除 provider 并级联清密钥，随后重建注册表。 */
+	/**
+	 *  删除 provider 并级联清密钥，随后重建注册表。
+	 * 
+	 *  若删除的正是当前激活 provider，同步清空 `active_provider_id`，让对话回落内置 mock，
+	 *  避免留下悬空激活 id（ActiveProviderBackend 对悬空 id 会显式报错，这里主动消因）。
+	 */
 	deleteProvider: (providerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_provider", { providerId }, options),
 	/**  列出某 provider 可用模型（真实 HTTP GET /models）。 */
 	listProviderModels: (providerId: string, options?: InvokeOptions) => __TAURI_INVOKE<ProviderModel_Serialize[]>("list_provider_models", { providerId }, options),

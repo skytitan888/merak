@@ -14,13 +14,31 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use async_trait::async_trait;
+
 use crate::core::eventbus::{DomainEvent, EventBus};
 use crate::core::session::{Role as SessionRole, SessionStore};
 use crate::providers::cancel::CancellationToken;
-use crate::providers::error::ProviderError;
+use crate::providers::error::{ProviderError, ProviderResult};
 use crate::providers::mock::MockProvider;
 use crate::providers::provider::ChatProvider;
 use crate::providers::types::{ChatMessage, ChatRequest, Role, StreamEvent};
+
+/// 后端解析结果：provider trait object 与其模型 id 的组合。
+pub type ResolvedProvider = (Arc<dyn ChatProvider>, String);
+
+/// 对话后端解析接缝：按当前激活配置返回要使用的 provider trait object 与模型 id。
+///
+/// 生产实现（见 `super::provider_registry`）组合配置存储与运行时注册表：
+/// 有激活 provider 且仍已装配时返回真实 adapter（`Some`），未配置激活项时返回 `None`，
+/// 由 `ChatRuntime` 回落其构造期内置 mock。抽成 trait 让路由逻辑可在普通单测里用
+/// 确定性替身覆盖，无需 HTTP/密钥/窗口。
+#[async_trait]
+pub trait ChatBackend: Send + Sync {
+    /// 解析本次发送应使用的 (provider, model)；无激活 provider 返回 `None`（回落 mock）。
+    /// 激活项已失效或缺省模型等不可恢复问题以 [`ProviderError`] 显式上抛，不静默吞掉。
+    async fn resolve(&self) -> ProviderResult<Option<ResolvedProvider>>;
+}
 
 /// M0 演示用固定模型 id，与 MockProvider 声明的模型一致；真实 provider 从配置取模型。
 const MOCK_MODEL_ID: &str = "mock-model-1";
@@ -47,6 +65,8 @@ struct ChatRuntimeInner {
     /// 可选会话仓储：装配后，用户消息在命令层落库、assistant 完整回复在流收尾时落库（E4S5）。
     /// None 时运行时退化为 E4S4 的纯事件模式（单测与未接库的装配用）。
     store: Option<Arc<SessionStore>>,
+    /// 可选动态后端：装配后按当前激活 provider 解析真实 adapter；None 恒用构造期固定 provider（mock）。
+    backend: Option<Arc<dyn ChatBackend>>,
 }
 
 impl std::fmt::Debug for ChatRuntime {
@@ -72,6 +92,7 @@ impl ChatRuntime {
                 bus,
                 cancels: Mutex::new(HashMap::new()),
                 store: None,
+                backend: None,
             }),
         }
     }
@@ -89,6 +110,7 @@ impl ChatRuntime {
                 bus,
                 cancels: Mutex::new(HashMap::new()),
                 store: None,
+                backend: None,
             }),
         }
     }
@@ -107,6 +129,7 @@ impl ChatRuntime {
                     bus: Arc::clone(&self.inner.bus),
                     cancels: Mutex::new(HashMap::new()),
                     store: Some(store),
+                    backend: self.inner.backend.clone(),
                 };
                 self.inner = Arc::new(inner);
             }
@@ -114,7 +137,28 @@ impl ChatRuntime {
         self
     }
 
-    /// 当前默认 provider 的稳定 id（诊断/测试用）。
+    /// 注入动态后端解析器，开启「按激活 provider 路由真实 adapter、无激活回落 mock」（M0 集成）。
+    /// 与 [`Self::with_store`] 同构：装配早期尚无克隆时直接改，否则兜底新建 inner。
+    #[must_use]
+    pub fn with_backend(mut self, backend: Arc<dyn ChatBackend>) -> Self {
+        match Arc::get_mut(&mut self.inner) {
+            Some(inner) => inner.backend = Some(backend),
+            None => {
+                let inner = ChatRuntimeInner {
+                    provider: Arc::clone(&self.inner.provider),
+                    model: self.inner.model.clone(),
+                    bus: Arc::clone(&self.inner.bus),
+                    cancels: Mutex::new(HashMap::new()),
+                    store: self.inner.store.clone(),
+                    backend: Some(backend),
+                };
+                self.inner = Arc::new(inner);
+            }
+        }
+        self
+    }
+
+    /// 当前默认 provider 的稳定 id（诊断/测试用；装配动态后端后此值是构造期兜底 mock 的 id）。
     pub fn provider_id(&self) -> &str {
         self.inner.provider.id()
     }
@@ -122,14 +166,17 @@ impl ChatRuntime {
     /// 发送一条用户消息并异步流式回复。
     ///
     /// 立即返回（流在 tauri async runtime 的任务内运行）；同一会话已有流在跑时拒绝，
-    /// 避免分片交错。空入参由命令层先拦截，这里做防御性校验。
-    pub fn send_message(&self, session_id: &str, content: &str) -> Result<(), ProviderError> {
-        self.send_message_on(
-            self.inner.provider.clone(),
-            &self.inner.model,
-            session_id,
-            content,
-        )
+    /// 避免分片交错。空入参由命令层先拦截，这里做防御性校验。装配动态后端时，先按当前
+    /// 激活 provider 解析真实 adapter，未激活/未命中则回落构造期的 mock。
+    pub async fn send_message(&self, session_id: &str, content: &str) -> ProviderResult<()> {
+        let (provider, model) = match &self.inner.backend {
+            Some(backend) => match backend.resolve().await? {
+                Some(resolved) => resolved,
+                None => (self.inner.provider.clone(), self.inner.model.clone()),
+            },
+            None => (self.inner.provider.clone(), self.inner.model.clone()),
+        };
+        self.send_message_on(provider, &model, session_id, content)
     }
 
     /// 在指定 provider 上发送（供多 provider 选择路径；model 为空回落运行时默认模型）。
@@ -301,12 +348,30 @@ mod tests {
         chunks
     }
 
+    /// 订阅下一次 StreamDone，返回在该事件派发时完成的 oneshot 接收端。
+    ///
+    /// spawn 出去的流任务跑在 tauri 的 tokio runtime 上，测试用它做确定性同步
+    /// （而不是 yield_now 轮询）；persist_assistant 在发 Done 之前执行，故 Done 到达即可断言落库。
+    fn wait_for_stream_done(bus: &Arc<EventBus>) -> tokio::sync::oneshot::Receiver<()> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let done_slot = std::sync::Mutex::new(Some(tx));
+        bus.subscribe(move |event| {
+            if matches!(event, DomainEvent::StreamDone { .. }) {
+                if let Some(tx) = done_slot.lock().unwrap_or_else(|p| p.into_inner()).take() {
+                    let _ = tx.send(());
+                }
+            }
+        });
+        rx
+    }
+
     #[tokio::test]
     async fn empty_input_is_rejected_without_spawn() {
         let bus = Arc::new(EventBus::new());
         let rt = ChatRuntime::new_mock(bus);
         let err = rt
             .send_message("", "hi")
+            .await
             .expect_err("empty session rejected");
         assert_eq!(err.code(), "provider.bad_request");
         assert_eq!(rt.active_stream_count(), 0);
@@ -325,6 +390,7 @@ mod tests {
 
         let err = rt
             .send_message("s-busy", "hello")
+            .await
             .expect_err("concurrent stream rejected");
         assert_eq!(err.code(), "provider.bad_request");
     }
@@ -448,5 +514,113 @@ mod tests {
         assert_eq!(msgs[0].content, MOCK_REPLY);
         // 落库后摘要消息计数同步为 1。
         assert_eq!(store.list_sessions(None).unwrap()[0].message_count, 1);
+    }
+
+    /// 确定性 ChatBackend 替身：按预设结果决定回落 mock / 注入真实 provider / 报错。
+    struct StubBackend {
+        outcome: std::sync::Mutex<ProviderResult<Option<ResolvedProvider>>>,
+    }
+
+    impl StubBackend {
+        fn new(outcome: ProviderResult<Option<ResolvedProvider>>) -> Self {
+            Self {
+                outcome: std::sync::Mutex::new(outcome),
+            }
+        }
+    }
+
+    #[async_trait]
+    impl ChatBackend for StubBackend {
+        async fn resolve(&self) -> ProviderResult<Option<ResolvedProvider>> {
+            // 取出预设结果（测试单线程访问，poison 不影响断言意图）。
+            let mut guard = self.outcome.lock().unwrap_or_else(|p| p.into_inner());
+            // 用一个占位错误把旧值换出来（ProviderError 无 Default，先放一个再替换）。
+            let placeholder = Err(ProviderError::Unknown {
+                message: "stub consumed".to_string(),
+            });
+            std::mem::replace(&mut *guard, placeholder)
+        }
+    }
+
+    #[tokio::test]
+    async fn backend_resolving_none_falls_back_to_construction_mock() {
+        let bus = Arc::new(EventBus::new());
+        let done = wait_for_stream_done(&bus);
+        let runtime = ChatRuntime::new_mock(Arc::clone(&bus))
+            .with_backend(Arc::new(StubBackend::new(Ok(None))));
+
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let store = Arc::new(SessionStore::new(Arc::clone(&db)));
+        let session = store.create_session(None).unwrap();
+        let runtime = runtime.with_store(Arc::clone(&store));
+
+        // 无后端命中时不报错：回落到构造期 MockProvider，流正常收尾。
+        runtime
+            .send_message(&session.id, "hello")
+            .await
+            .expect("mock fallback sends successfully");
+        // 确定性等待 spawn 的流任务收尾（persist_assistant 在发 Done 前完成）。
+        done.await.expect("stream done emitted");
+        let msgs = store.list_messages(&session.id).unwrap();
+        assert!(
+            msgs.iter()
+                .any(|m| m.role == SessionRole::Assistant && m.content == MOCK_REPLY),
+            "fallback mock reply persisted"
+        );
+    }
+
+    #[tokio::test]
+    async fn backend_resolving_some_routes_to_injected_provider() {
+        let bus = Arc::new(EventBus::new());
+        let done = wait_for_stream_done(&bus);
+        // 注入一个回复内容独特的 MockProvider，验证路由确实走到它而非构造期 mock。
+        let injected_reply = "INJECTED-PROVIDER-REPLY";
+        let injected: Arc<dyn ChatProvider> =
+            Arc::new(MockProvider::new("injected", injected_reply));
+        let runtime = ChatRuntime::new_mock(Arc::clone(&bus)).with_backend(Arc::new(
+            StubBackend::new(Ok(Some((injected, "injected-model".to_string())))),
+        ));
+
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let store = Arc::new(SessionStore::new(Arc::clone(&db)));
+        let session = store.create_session(None).unwrap();
+        let runtime = runtime.with_store(Arc::clone(&store));
+
+        runtime
+            .send_message(&session.id, "hello")
+            .await
+            .expect("injected provider sends successfully");
+        done.await.expect("stream done emitted");
+        let msgs = store.list_messages(&session.id).unwrap();
+        assert!(
+            msgs.iter()
+                .any(|m| m.role == SessionRole::Assistant && m.content == injected_reply),
+            "injected provider reply persisted (not the construction mock)"
+        );
+        assert!(
+            !msgs.iter().any(|m| m.content == MOCK_REPLY),
+            "construction mock must not run when backend resolves Some"
+        );
+    }
+
+    #[tokio::test]
+    async fn backend_error_propagates_and_starts_no_stream() {
+        let bus = Arc::new(EventBus::new());
+        let runtime = ChatRuntime::new_mock(Arc::clone(&bus)).with_backend(Arc::new(
+            StubBackend::new(Err(ProviderError::Unknown {
+                message: "active provider unavailable".to_string(),
+            })),
+        ));
+
+        let err = runtime
+            .send_message("s1", "hello")
+            .await
+            .expect_err("backend resolve error must surface");
+        assert_eq!(err.code(), "provider.unknown");
+        assert_eq!(
+            runtime.active_stream_count(),
+            0,
+            "no cancel registry entry: stream never started"
+        );
     }
 }
