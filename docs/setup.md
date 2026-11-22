@@ -422,3 +422,16 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 工程坑：①on_window_event 的接收者与 move 闭包都要持窗口，须先 let close_target=main_window.clone() 再 move；②热键符号 feature 门控在 Input_KeyboardAndMouse 而非 WindowsAndMessaging，初版导入路径报 E0432；③workspace deny(unsafe_code) 对 FFI 报 -D unsafe-code，模块级 allow 开口。
 - 复验：cargo test --no-fail-fast = lib 136（新增 system 3 + hotkey 2，前值 131）+ mcp E2E 4（MODULE_NOT_FOUND merak-definitely-missing-entry.cjs 是 missing_binary 负向测试预期输出）+ rmcp 1 + provider 冒烟 2 = 143 passed / 0 failed（首次集成测试撞 os error 14001 SxS/360 瞬时锁 exe，缓存后重跑全绿）；clippy --all-targets -D warnings 净；cargo fmt 首次有 diff 自动修后 --check 净；pnpm lint:web exit 0（前端仅 bindings.ts 生成变更）。
 - 已知边界（留后续）：快捷键仅 Windows 实现/验收，mac/Linux 为 no-op 桩（三平台化再补）；无运行期反注册与自定义热键持久化；tray 菜单与热键实际交互依赖桌面环境，属手工走查项，lib 单测只固化纯常量/线值契约（VK_M=0x4D、菜单 id、默认快捷键、窗口 label）。
+
+## 32. timeline 步骤节点数据骨架与折叠 UI（E4S6，2026-11-22 落地，详见 ADR-0024）
+
+- 范围（research/merak-m0-breakdown.md:99、:139、:177）：步骤节点结构（规划/工具/观察/产物 + 耗时/状态/来源）与折叠 UI，mock 事件驱动验证，真实事件 M1 接。依赖 E3S6（事件总线，timeline-event 占位频道已就绪）、E2S5（基础组件）。
+- 纯前端、零新依赖、零 Rust/bindings 改动：新建 src/features/timeline/ 五文件，不动 src-tauri 与生成的 bindings.ts（TimelineEvent={sessionId,nodeJson} 契约 E3S6 已定型，M0 无真实发射点）。
+- types.ts：TimelineNode 节点形状（id/sessionId/kind 四类/status 三态 running|done|error/title/seq/startedAt/durationMs/source/detail?）；TIMELINE_KIND_LABELS/TIMELINE_STATUS_LABELS 中文标签单一数据源；parseTimelineNode(nodeJson,expectedSessionId) 对脏数据零信任（逐字段类型校验+必填+sessionId 交叉核对，不符返 null 静默丢弃），source 缺失归一 'unknown'；compareTimelineNodes（seq→startedAt→id 全序）、upsertTimelineNode（按 id upsert 不就地改入参）、formatDuration（<1s 给 ms 否则一位小数 s）。
+- mockTimeline.ts：emitMockTimeline(sessionId,emit) 产出与真实频道同形的 {sessionId,nodeJson} 事件，4 节点（plan/tool/observation/artifact）× running→done 状态流转，步进 650ms，返回 cancel 清理全部定时器；M1 接真实发射点后本文件可整体删除而组件零改动。
+- useTimeline.ts：单一 ingest 入口（真实 useEvent('timelineEvent') 与 mock 共用 parse+upsert 路径）；nodes/mockRunning/runMock/clear；runMock 组合清理（步骤定时器+播放态复位定时器，避免后者覆盖前者的 cancel）；卸载取消。
+- TimelinePanel.tsx + timeline.css：两层折叠（面板级 aria-expanded/aria-controls + 节点级明细折叠，仅 detail 存在才出按钮）；步骤列表 role=log + aria-live=polite，运行中节点 aria-busy；状态 Badge 文案+颜色双重表义（running=info/done=success/error=danger，running 带 dot）；空态 EmptyState +「播放 mock 步骤」按钮（显式用户动作，不自动注入）；面板限高 15rem 内部滚动不挤压对话区，全 design token 无硬编码色值，reduced-motion 收口 chevron。
+- 接线：useChatSlots.tsx 仅 +4 行，header 与 body 之间挂 <TimelinePanel key={activeId} sessionId={activeId}/>；key 绑定会话使切换即整体重挂清空（parse 层 sessionId 过滤双保险防串会话）。
+- 工程坑：①exactOptionalPropertyTypes 下可选字段 detail 不能直接给 string|undefined，改条件展开 ...(spec.detail?{detail:spec.detail}:{})，source 必填位 null 归一 'unknown'；②eslint no-unnecessary-type-assertion 拦 'done' as TimelineNodeStatus（字面量本属联合），去断言并删未用导入；③react-hooks 纪律延续：事件回调内 setState 合规，不在 effect 体做同步 setState，ref 仅在 effect/回调写。
+- 复验：pnpm lint:web（tsc --noEmit && eslint . && prettier . --check）exit 0（prettier 首轮 3 文件格式告警，--write 后净）；无 Rust 改动故不跑 cargo 门禁；前端自动化单测待 E1S5（Vitest+RTL）落地，当前验证靠类型门禁 + 手工 mock 走查。
+- 已知边界（留后续）：节点类型当前前端单方定义，M1 Rust 定型若字段不一致需校准 parse（容错使不匹配事件被丢弃而非崩溃）；面板是内嵌折叠区而非 DESIGN.md 的标签页（屏幕直播/diff/产物视图齐备后统一重构标签形态）；timeline 为运行期过程视图不做跨会话持久化（会话消息持久化由 E4S5 承担）。

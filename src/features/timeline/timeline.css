@@ -1,0 +1,178 @@
+/* E4S6 timeline 数据骨架：主工作区内的可折叠步骤面板，全量引用 design token。 */
+
+.mk-timeline {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+}
+
+.mk-timeline__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-6);
+}
+
+.mk-timeline__collapse-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.mk-timeline__collapse-toggle:hover {
+  background: var(--color-bg-hover);
+}
+
+.mk-timeline__collapse-toggle:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+.mk-timeline__chevron {
+  display: inline-block;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+  transition: transform var(--motion-fast) var(--ease-standard);
+}
+
+.mk-timeline__chevron--collapsed {
+  transform: rotate(-90deg);
+}
+
+.mk-timeline__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-fg);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.mk-timeline__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 0 auto;
+}
+
+.mk-timeline__body {
+  padding: 0 var(--space-6) var(--space-3);
+  max-height: 15rem;
+  overflow-y: auto;
+}
+
+.mk-timeline__empty {
+  padding: var(--space-4) 0;
+}
+
+.mk-timeline__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mk-timeline__node {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-base);
+  padding: var(--space-2) var(--space-3);
+}
+
+.mk-timeline__node[data-status='error'] {
+  border-color: var(--color-danger-border);
+}
+
+.mk-timeline__node-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.mk-timeline__kind {
+  flex: 0 0 auto;
+}
+
+.mk-timeline__node-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mk-timeline__duration {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+}
+
+.mk-timeline__detail-toggle {
+  flex: 0 0 auto;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+
+.mk-timeline__detail-toggle:hover {
+  background: var(--color-bg-hover);
+}
+
+.mk-timeline__detail-toggle:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+.mk-timeline__detail {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mk-timeline__detail-source {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+}
+
+.mk-timeline__detail-text {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  line-height: var(--line-height-base);
+  word-break: break-word;
+}
+
+/* 尊重系统减少动效偏好（tokens.css 已全局归零 transition，这里显式收口本组件的 chevron）。 */
+@media (prefers-reduced-motion: reduce) {
+  .mk-timeline__chevron {
+    transition: none;
+  }
+}
