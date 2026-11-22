@@ -3,33 +3,40 @@
 //! 稳定错误码前缀 `mcp.runtime.*`，与配置域的 `mcp.invalid_config` 等区分；
 //! 错误 Display 只含类别与上下文，绝不输出 env/密钥值。
 
-use std::fmt;
-
 /// MCP 运行时（连接、工具发现、工具调用、超时取消）失败。
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum McpRuntimeError {
     /// 指定 server 未连接或未注册。
+    #[error("MCP server not connected: {0}")]
     NotConnected(String),
     /// 拉起 stdio 子进程或 initialize 握手失败。
+    #[error("failed to spawn MCP server: {0}")]
     Spawn(String),
     /// 协议层（rmcp ServiceError）失败。
+    #[error("MCP protocol error: {0}")]
     Protocol(String),
     /// 工具调用超过调用方给定的超时。
+    #[error("tool {tool} on {server_id} timed out")]
     Timeout { server_id: String, tool: String },
     /// 调用被取消令牌主动取消。
+    #[error("tool {tool} on {server_id} was cancelled")]
     Cancelled { server_id: String, tool: String },
     /// 工具返回了 MCP `isError` 语义的错误结果。
+    #[error("tool {tool} on {server_id} returned an error: {message}")]
     ToolError {
         server_id: String,
         tool: String,
         message: String,
     },
     /// 工具结果不含可提取的文本内容。
+    #[error("tool {tool} on {server_id} returned no text content")]
     NoTextContent { server_id: String, tool: String },
     /// 配置/仓储层错误透传。
-    Config(crate::core::mcp::McpConfigError),
+    #[error("MCP config error: {0}")]
+    Config(#[from] crate::core::mcp::McpConfigError),
     /// 审计写入失败（安全底座不可静默）。
-    Audit(crate::core::audit::AuditError),
+    #[error("audit write failed: {0}")]
+    Audit(#[from] crate::core::audit::AuditError),
 }
 
 /// 稳定错误码，供前端按码分支处理与展示。
@@ -47,54 +54,6 @@ impl McpRuntimeError {
             McpRuntimeError::Config(_) => "mcp.runtime.config_error",
             McpRuntimeError::Audit(_) => "mcp.runtime.audit_error",
         }
-    }
-}
-
-impl fmt::Display for McpRuntimeError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            McpRuntimeError::NotConnected(id) => write!(f, "MCP server not connected: {id}"),
-            McpRuntimeError::Spawn(msg) => write!(f, "failed to spawn MCP server: {msg}"),
-            McpRuntimeError::Protocol(msg) => write!(f, "MCP protocol error: {msg}"),
-            McpRuntimeError::Timeout { server_id, tool } => {
-                write!(f, "tool {tool} on {server_id} timed out")
-            }
-            McpRuntimeError::Cancelled { server_id, tool } => {
-                write!(f, "tool {tool} on {server_id} was cancelled")
-            }
-            McpRuntimeError::ToolError {
-                server_id,
-                tool,
-                message,
-            } => write!(f, "tool {tool} on {server_id} returned an error: {message}"),
-            McpRuntimeError::NoTextContent { server_id, tool } => {
-                write!(f, "tool {tool} on {server_id} returned no text content")
-            }
-            McpRuntimeError::Config(e) => write!(f, "MCP config error: {e}"),
-            McpRuntimeError::Audit(e) => write!(f, "audit write failed: {e}"),
-        }
-    }
-}
-
-impl std::error::Error for McpRuntimeError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            McpRuntimeError::Config(e) => Some(e),
-            McpRuntimeError::Audit(e) => Some(e),
-            _ => None,
-        }
-    }
-}
-
-impl From<crate::core::mcp::McpConfigError> for McpRuntimeError {
-    fn from(value: crate::core::mcp::McpConfigError) -> Self {
-        McpRuntimeError::Config(value)
-    }
-}
-
-impl From<crate::core::audit::AuditError> for McpRuntimeError {
-    fn from(value: crate::core::audit::AuditError) -> Self {
-        McpRuntimeError::Audit(value)
     }
 }
 

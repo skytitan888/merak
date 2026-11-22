@@ -156,10 +156,7 @@ impl ProviderRegistry {
                     next.insert(config.id.clone(), provider);
                 }
                 Err(err) => {
-                    eprintln!(
-                        "provider registry: skip {} due to build failure: {err}",
-                        config.id
-                    );
+                    tracing::warn!(provider = %config.id, error = %err, "provider registry: skip provider due to build failure");
                 }
             }
         }

@@ -15,6 +15,7 @@
 pub mod audit;
 pub mod config;
 pub mod eventbus;
+pub mod logging;
 pub mod mcp;
 pub mod provider;
 pub mod session;

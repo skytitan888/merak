@@ -807,7 +807,7 @@ pub fn emit_domain_event(app: &tauri::AppHandle, event: &DomainEvent) {
             match serde_json::from_str::<AuditEvent>(event_json) {
                 Ok(audit) => AuditEventEvent { event: audit }.emit(app),
                 Err(err) => {
-                    eprintln!("eventbus bridge: skip malformed audit event: {err}");
+                    tracing::warn!(error = %err, "eventbus bridge: skip malformed audit event");
                     return;
                 }
             }
@@ -824,7 +824,7 @@ pub fn emit_domain_event(app: &tauri::AppHandle, event: &DomainEvent) {
         .emit(app),
     };
     if let Err(err) = result {
-        // 前端无监听者时 emit 也可能报错；总线不因此中断，记录待 E1S6 日志底座接管。
-        eprintln!("eventbus bridge: emit failed: {err}");
+        // 前端无监听者时 emit 也可能报错；总线不因此中断，E1S6 起经 tracing 记录。
+        tracing::warn!(error = %err, "eventbus bridge: emit failed");
     }
 }

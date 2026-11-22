@@ -83,7 +83,7 @@ impl Db {
             Err(err) => {
                 // rollback 失败只记录，原始业务错误优先返回。
                 if let Err(rb) = tx.rollback() {
-                    eprintln!("warning: transaction rollback failed: {rb}");
+                    tracing::warn!(error = %rb, "transaction rollback failed");
                 }
                 Err(err)
             }

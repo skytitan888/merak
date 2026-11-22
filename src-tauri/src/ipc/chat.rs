@@ -271,12 +271,12 @@ mod inner {
     }
 
     /// 把完整（或取消时的部分）assistant 回复落库；无仓储/空文本跳过，存储故障只记录不打断收尾
-    /// （事件已推送，持久化失败不应让前端流挂起；E1S6 日志底座接入后替换 eprintln）。
+    /// （事件已推送，持久化失败不应让前端流挂起；E1S6 起经 tracing 落日志文件）。
     fn persist_assistant(runtime: &Arc<ChatRuntimeInner>, session_id: &str, text: &str) {
         if let Some(store) = &runtime.store {
             if !text.is_empty() {
                 if let Err(err) = store.append_message(session_id, SessionRole::Assistant, text) {
-                    eprintln!("chat runtime: persist assistant message failed: {err}");
+                    tracing::warn!(session_id = %session_id, error = %err, "chat runtime: persist assistant message failed");
                 }
             }
         }

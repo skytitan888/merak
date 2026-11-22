@@ -82,6 +82,11 @@ rmcp = { version = "3.10.0", default-features = false, features = [
   "client",
   "transport-child-process",
 ] }
+# E1S6：结构化日志 facade 与统一错误派生。版本对齐 Cargo.lock 既有传递版本（离线可编译，
+# 本地 registry 缓存已含）。刻意不引 tracing-subscriber/tracing-appender：本机离线拉取有
+# TLS/安全软件风险，改为自研轻量 Subscriber + 按天滚动 writer（见 core/logging.rs 与 ADR-0016）。
+thiserror = "2.0.21"
+tracing = "0.1.44"
 
 # E3S4：密钥保险库。关闭 default（v1 会把三平台后端全拉进来），按编译目标只启用对应原生后端：
 # Windows→Credential Manager，macOS→Keychain，Linux→Secret Service（zbus）。

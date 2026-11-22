@@ -1,35 +1,17 @@
-//! 配置层错误。与 storage 错误同策略：M0 手写 From/Display，不引 thiserror。
-
-use std::fmt;
+//! 配置层错误。E1S6 起与 storage 同策略，用 `thiserror` 派生，替代手写 From/Display。
 
 /// 配置读写/迁移错误。
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     /// 文件 IO 失败（读写、建目录、rename）。
+    #[error("config io error: {0}")]
     Io(String),
     /// JSON 序列化/反序列化失败。
-    Json(serde_json::Error),
+    #[error("config json error: {0}")]
+    Json(#[source] serde_json::Error),
     /// schema 版本缺失、过新或无对应迁移路径。
+    #[error("config migration error: {0}")]
     Migration(String),
-}
-
-impl fmt::Display for ConfigError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ConfigError::Io(msg) => write!(f, "config io error: {msg}"),
-            ConfigError::Json(e) => write!(f, "config json error: {e}"),
-            ConfigError::Migration(msg) => write!(f, "config migration error: {msg}"),
-        }
-    }
-}
-
-impl std::error::Error for ConfigError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            ConfigError::Json(e) => Some(e),
-            ConfigError::Io(_) | ConfigError::Migration(_) => None,
-        }
-    }
 }
 
 impl From<std::io::Error> for ConfigError {

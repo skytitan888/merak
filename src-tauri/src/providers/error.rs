@@ -2,11 +2,15 @@
 //!
 //! 错误码是跨层稳定契约：ipc 层后续把它映射成 `AppError`，前端据码映射文案与文档链接。
 //! 本层不依赖 tauri/specta，与 core 同为 tauri-free 领域层。
+//!
+//! E1S6：派生 `thiserror::Error` 统一错误体系；因 `RateLimited` 的 Display 依赖
+//! `retry_after_ms` 是否存在的条件分支，无法用单一 `#[error]` 表达，故 Display 仍手写，
+//! thiserror 仅负责生成标准 `Error` 实现（source 为 None，与原空实现等价）。
 
 use std::fmt;
 
 /// Provider 调用失败的分类错误。`code()` 输出稳定字符串线值，禁止前端依赖 message 文本。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ProviderError {
     /// 401/403：API key 缺失、无效或权限不足。
     Auth { message: String },
@@ -85,8 +89,6 @@ impl fmt::Display for ProviderError {
         }
     }
 }
-
-impl std::error::Error for ProviderError {}
 
 /// Provider 层统一 Result 别名。
 pub type ProviderResult<T> = Result<T, ProviderError>;

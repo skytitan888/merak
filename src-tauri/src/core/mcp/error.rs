@@ -3,20 +3,23 @@
 //! 错误消息只携带 server id / 变量名等标识，绝不携带密钥值；
 //! 底层存储/保险库错误经 `Storage`/`Vault` 归一，不透传平台文本。
 
-use std::fmt;
-
 /// MCP 配置操作失败。
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum McpConfigError {
     /// 输入不合法（空 id/command、重复 id 等），附带可读原因。
+    #[error("invalid MCP config: {0}")]
     Invalid(String),
     /// 指定 server 不存在。
+    #[error("MCP server not found: {0}")]
     NotFound(String),
     /// 持久化层失败（SQLite）。
+    #[error("MCP config storage failure: {0}")]
     Storage(String),
     /// 保险库失败（密钥读写删）。
+    #[error("secret vault failure: {0}")]
     Vault(String),
     /// 序列化/反序列化配置 JSON 失败（理论上不应发生，属内部不变量破坏）。
+    #[error("MCP config (de)serialization failure: {0}")]
     Serde(String),
 }
 
@@ -36,20 +39,6 @@ impl McpConfigError {
         }
     }
 }
-
-impl fmt::Display for McpConfigError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            McpConfigError::Invalid(why) => write!(f, "invalid MCP config: {why}"),
-            McpConfigError::NotFound(id) => write!(f, "MCP server not found: {id}"),
-            McpConfigError::Storage(why) => write!(f, "MCP config storage failure: {why}"),
-            McpConfigError::Vault(why) => write!(f, "secret vault failure: {why}"),
-            McpConfigError::Serde(why) => write!(f, "MCP config (de)serialization failure: {why}"),
-        }
-    }
-}
-
-impl std::error::Error for McpConfigError {}
 
 impl From<crate::core::storage::StorageError> for McpConfigError {
     fn from(e: crate::core::storage::StorageError) -> Self {

@@ -102,12 +102,21 @@ pub fn run() {
                         fallback.display()
                     )
                 })?;
-                eprintln!(
-                    "[merak] standard data dir not writable, falling back to {}",
-                    fallback.display()
+                tracing::warn!(
+                    fallback_dir = %fallback.display(),
+                    "standard data dir not writable, falling back to LocalLow"
                 );
                 fallback
             };
+
+            // E1S6：日志底座——stderr + data_dir/logs 下按天滚动文件，全局只初始化一次。
+            // 初始化失败不阻断启动（模块内部已降级为仅 stderr），这里只记录结果。
+            match crate::core::logging::init_file_logging(&data_dir) {
+                Ok(log_path) => {
+                    tracing::info!(log_dir = %log_path.display(), "file logging initialized")
+                }
+                Err(err) => eprintln!("merak logging: global subscriber init failed: {err}"),
+            }
 
             // WebView2 数据目录（浏览器多进程目录，与受同一拦截的文件写入共用同一可写根）。
             // 声明式窗口已在 tauri.conf.json 设 "create": false，这里复用 WindowConfig 并覆盖
@@ -178,15 +187,15 @@ pub fn run() {
                 ipc::commands::emit_domain_event(&handle, domain_event);
             });
 
-            // E1S2 验收点：窗口由 tauri.conf.json 声明创建，这里只做启动日志占位。
+            // E1S2 验收点：窗口由 tauri.conf.json 声明创建，这里只做启动日志。
             // Tauri 2 的 App 无 platform() 方法，平台信息走 std::env::consts。
             #[cfg(debug_assertions)]
-            println!(
-                "{} {} dev setup on {}/{}",
-                APP_NAME,
-                APP_VERSION,
-                std::env::consts::OS,
-                std::env::consts::ARCH
+            tracing::info!(
+                app = APP_NAME,
+                version = APP_VERSION,
+                os = std::env::consts::OS,
+                arch = std::env::consts::ARCH,
+                "dev setup complete"
             );
             Ok(())
         })

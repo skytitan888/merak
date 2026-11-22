@@ -3,16 +3,17 @@
 //! 错误消息只携带 session id 等标识，不携带消息正文等用户内容；
 //! 底层存储错误经 `Storage` 归一，不透传平台文本（与 `core::mcp::error` 同一纪律）。
 
-use std::fmt;
-
 /// 会话/消息操作失败。
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum SessionError {
     /// 输入不合法（空 id/title、非法 role 等），附带可读原因。
+    #[error("invalid session: {0}")]
     Invalid(String),
     /// 指定会话不存在。
+    #[error("session not found: {0}")]
     NotFound(String),
     /// 持久化层失败（SQLite）。
+    #[error("session storage failure: {0}")]
     Storage(String),
 }
 
@@ -30,18 +31,6 @@ impl SessionError {
         }
     }
 }
-
-impl fmt::Display for SessionError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            SessionError::Invalid(why) => write!(f, "invalid session: {why}"),
-            SessionError::NotFound(id) => write!(f, "session not found: {id}"),
-            SessionError::Storage(why) => write!(f, "session storage failure: {why}"),
-        }
-    }
-}
-
-impl std::error::Error for SessionError {}
 
 impl From<crate::core::storage::StorageError> for SessionError {
     fn from(e: crate::core::storage::StorageError) -> Self {

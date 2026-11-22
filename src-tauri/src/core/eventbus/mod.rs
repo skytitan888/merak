@@ -156,11 +156,8 @@ impl EventBus {
                 (slot.callback)(event);
             }));
             if outcome.is_err() {
-                // 不向调用方传播订阅者 panic；记录到 stderr 供 E1S6 日志底座接管。
-                eprintln!(
-                    "eventbus subscriber {:?} panicked while handling event",
-                    slot.id
-                );
+                // 不向调用方传播订阅者 panic；E1S6 起接入 tracing 日志底座。
+                tracing::error!(slot = ?slot.id, "eventbus subscriber panicked while handling event");
             }
         }
     }
