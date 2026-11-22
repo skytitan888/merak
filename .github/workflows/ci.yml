@@ -1,0 +1,152 @@
+# Merak M0 CI（E1S4）。
+#
+# 设计约束（见 docs/adr/0026-ci-pipeline.md）：
+# - 单一 workflow + OS 矩阵；Windows 跑完整门禁与 Tauri 打包，macOS/Ubuntu 仅 cargo check
+#   （M0 只发布 Windows 包，但跨平台编译门禁防止平台特定 API 泄漏：hotkey/system 已做 cfg 隔离）。
+# - 不依赖仓库私有脚本：.toolchain/cargo-*.bat 是本机 MSVC/RC/TMP 的 Windows 专用封装，
+#   GHA runner 自带稳定工具链，直接调用 cargo/pnpm 原生命令。
+# - MCP E2E（MERAK_E2E_*）与 provider 冒烟（MERAK_PROVIDER_*）缺环境变量时测试自身优雅 skip，
+#   CI 不配置密钥/社区 server 即全绿；TEST_TMPDIR 指向 runner 仓外临时目录，让 is_repo 守卫跑完整断言。
+# - 打包走直接 `pnpm tauri:build` + upload-artifact，不引入带 release 语义的第三方 action；
+#   签名与 release 仅文末占位注释，M0 不启用。
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# 同一 ref 的新推送取消进行中的旧 run，省 runner 分钟。
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# 默认只读 GITHUB_TOKEN；本 workflow 不写仓库、不发 release。
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.os-label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            os-label: windows / full gate + package
+            full-gate: true
+          - os: macos-latest
+            os-label: macos / cargo check
+            full-gate: false
+          - os: ubuntu-latest
+            os-label: ubuntu / cargo check
+            full-gate: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # ---- Rust 工具链（三 OS 共用；版本由 rust-toolchain.toml 锚定 stable + rustfmt/clippy）----
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      # Rust 缓存：workspace 指向 src-tauri，key 随 Cargo.lock 自动失效。
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # 非 Windows 编译门禁的系统依赖：Tauri/wry 需要 webkit2gtk 等原生库，
+      # zbus-secret-service-keyring-store 需要 libdbus；ubuntu-latest 不预装全套。
+      # macOS runner 自带 Cocoa/WebKit 框架，无需额外步骤。
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            libdbus-1-dev \
+            patchelf
+
+      # ---- 前端工具链（仅 Windows 完整门禁需要；cargo check 两平台跳过以省时）----
+      - name: Install pnpm
+        if: matrix.full-gate
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - name: Setup Node
+        if: matrix.full-gate
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install frontend dependencies (frozen lockfile)
+        if: matrix.full-gate
+        run: pnpm install --frozen-lockfile
+
+      # ---- 跨平台编译门禁（三 OS 都跑）：平台特定 API 泄漏在此暴露 ----
+      - name: Cargo check (cross-platform leak guard)
+        working-directory: src-tauri
+        run: cargo check --all-targets
+
+      # ---- 仅 Windows 的完整门禁 ----
+      - name: Rust formatting check
+        if: matrix.full-gate
+        working-directory: src-tauri
+        run: cargo fmt --all -- --check
+
+      - name: Clippy (deny warnings)
+        if: matrix.full-gate
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Rust test suite
+        if: matrix.full-gate
+        working-directory: src-tauri
+        env:
+          # runner 临时目录在仓库外，core::paths::is_repo 守卫据此跑完整断言而非 skip；
+          # 不配 MERAK_E2E_* / MERAK_PROVIDER_*，相关集成测试按设计优雅 skip 不计失败。
+          TEST_TMPDIR: ${{ runner.temp }}
+        run: cargo test --no-fail-fast
+
+      - name: Web type/lint/format gate
+        if: matrix.full-gate
+        run: pnpm lint:web
+
+      - name: Frontend unit tests (Vitest + RTL)
+        if: matrix.full-gate
+        run: pnpm test
+
+      # beforeBuildCommand 会先跑 root 的 `pnpm build`（tsc + vite），再打 msi/nsis（bundle.targets=all）。
+      - name: Build Tauri app and Windows installer
+        if: matrix.full-gate
+        run: pnpm tauri:build
+
+      - name: Upload Windows installer artifacts
+        if: matrix.full-gate
+        uses: actions/upload-artifact@v7
+        with:
+          name: merak-windows-installer
+          # 通配覆盖 msi/nsis/exe，bundle 目标调整时不必改 workflow。
+          path: |
+            src-tauri/target/release/bundle/**/*.msi
+            src-tauri/target/release/bundle/**/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+# ---- 发布占位（M0 不启用，留待签名/release Story）----
+# 1. 代码签名：在仓库 Secrets 配 TAURI_SIGNING_PRIVATE_KEY 与 TAURI_SIGNING_PRIVATE_KEY_PASSWORD，
+#    并在 tauri.conf.json 启用 bundle.createUpdaterArtifacts；Windows EV 证书需额外 runner 证书库步骤。
+# 2. 正式 release：加 softprops/action-gh-release 或 tauri-apps/tauri-action，按 tag 发布并把
+#    permissions.contents 提为 write；当前 workflow 刻意保持 contents: read、零发布副作用。
+# 3. 分支保护（GitHub 仓库 Settings → Branches，非 YAML）：要求本 workflow 三矩阵全绿、
+#    Require branches to be up to date before merging；详见 docs/setup.md §34。
