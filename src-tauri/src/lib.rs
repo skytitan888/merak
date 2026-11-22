@@ -12,6 +12,7 @@ use tauri::Manager;
 
 use crate::core::audit::AuditStore;
 use crate::core::eventbus::EventBus;
+use crate::core::session::SessionStore;
 use crate::core::storage::Db;
 use crate::core::vault::{KeyringSecretStore, SecretStore};
 use crate::ipc::provider_registry::ProviderRegistry;
@@ -67,12 +68,8 @@ pub fn run() {
     // E3S6：进程内事件总线，Arc 共享给命令/未来 provider 与 MCP 模块发布领域事件。
     let event_bus = Arc::new(EventBus::new());
 
-    // E4S4：对话运行时（M0 为离线 MockProvider），复用同一总线把流式分片推给前端。
-    let chat_runtime = ChatRuntime::new_mock(Arc::clone(&event_bus));
-
     tauri::Builder::default()
         .manage(Arc::clone(&event_bus))
-        .manage(chat_runtime)
         .invoke_handler(specta_builder.invoke_handler())
         .setup(move |app| {
             // 事件频道挂载（E3S6 事件总线复用同一注册面）。
@@ -138,6 +135,14 @@ pub fn run() {
                 Db::open(data_dir.join("merak.db"))
                     .map_err(|err| format!("open merak.db failed: {err}"))?,
             );
+
+            // E4S5：会话/消息仓储 + 持久化对话运行时（MockProvider 后端，装配会话仓储后
+            // 用户消息在命令层落库、assistant 回复在流收尾落库，重启经 SQLite 完整恢复）。
+            let session_store = Arc::new(SessionStore::new(Arc::clone(&db)));
+            let chat_runtime = ChatRuntime::new_mock(Arc::clone(&event_bus))
+                .with_store(Arc::clone(&session_store));
+            handle.manage(Arc::clone(&session_store));
+            handle.manage(chat_runtime);
             // M0 显式快失败：平台凭据库不可用直接中止启动，避免静默降级让用户误以为密钥已持久化。
             let vault: Arc<dyn SecretStore> = Arc::new(
                 KeyringSecretStore::new()

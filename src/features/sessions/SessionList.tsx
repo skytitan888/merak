@@ -1,0 +1,238 @@
+/**
+ * 会话侧栏（E4S5）：搜索 + 新建 + 会话列表（重命名/删除）。
+ *
+ * 纯展示+交互组件，数据全部来自 useSessions；当前选中会话由父组件受控传入。
+ * 破坏性删除走 Modal 二次确认（对齐 MCP 设置的删除范式），重命名就地行内编辑。
+ */
+import { useEffect, useRef, useState } from 'react';
+
+import { Badge, Button, EmptyState, ErrorState, Input, Modal, Skeleton } from '../../components/ui';
+import type { SessionSummary } from '../../lib/ipc';
+import type { SessionLoadState } from './useSessions';
+
+export interface SessionListProps {
+  sessions: SessionSummary[];
+  state: SessionLoadState;
+  error: string | null;
+  query: string;
+  activeId: string | null;
+  busyId: string | null;
+  busyCreate: boolean;
+  onQueryChange: (query: string) => void;
+  onRefresh: () => void;
+  onCreate: () => void;
+  onSelect: (sessionId: string) => void;
+  onRename: (sessionId: string, title: string) => void;
+  onDelete: (sessionId: string) => void;
+}
+
+export function SessionList({
+  sessions,
+  state,
+  error,
+  query,
+  activeId,
+  busyId,
+  busyCreate,
+  onQueryChange,
+  onRefresh,
+  onCreate,
+  onSelect,
+  onRename,
+  onDelete,
+}: SessionListProps): React.JSX.Element {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<SessionSummary | null>(null);
+  const editInputRef = useRef<HTMLInputElement>(null);
+
+  // 进入编辑态时聚焦并选中现有标题。
+  useEffect(() => {
+    if (editingId !== null) {
+      editInputRef.current?.focus();
+      editInputRef.current?.select();
+    }
+  }, [editingId]);
+
+  const startRename = (session: SessionSummary): void => {
+    setEditingId(session.id);
+    setDraftTitle(session.title);
+  };
+
+  const commitRename = (): void => {
+    if (editingId === null) return;
+    const title = draftTitle.trim();
+    // 空标题不提交（后端会回退默认标题，但前端直接取消更省一次往返）。
+    if (title !== '') {
+      onRename(editingId, title);
+    }
+    setEditingId(null);
+  };
+
+  const cancelRename = (): void => {
+    setEditingId(null);
+  };
+
+  const confirmDelete = (): void => {
+    if (deleteTarget) {
+      onDelete(deleteTarget.id);
+      setDeleteTarget(null);
+    }
+  };
+
+  return (
+    <aside className="mk-sessions" aria-label="会话列表">
+      <div className="mk-sessions__toolbar">
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={onCreate}
+          loading={busyCreate}
+          loadingLabel="创建中"
+          className="mk-sessions__create"
+        >
+          ＋ 新建会话
+        </Button>
+        <Input
+          value={query}
+          onChange={(e) => onQueryChange(e.target.value)}
+          placeholder="搜索会话标题…"
+          aria-label="搜索会话"
+          leadingIcon={<span aria-hidden="true">🔍</span>}
+        />
+      </div>
+
+      <div className="mk-sessions__list" role="list">
+        {state === 'loading' ? (
+          <div className="mk-sessions__skeletons" aria-busy="true" aria-label="加载会话列表">
+            <Skeleton width="100%" height={56} />
+            <Skeleton width="100%" height={56} />
+            <Skeleton width="90%" height={56} />
+          </div>
+        ) : state === 'error' ? (
+          <ErrorState
+            message="无法加载会话列表"
+            {...(error ? { diagnostic: error } : {})}
+            onRetry={onRefresh}
+          />
+        ) : sessions.length === 0 ? (
+          <EmptyState
+            title={query.trim() !== '' ? '没有匹配的会话' : '还没有会话'}
+            description={
+              query.trim() !== ''
+                ? '换个关键词试试，或清空搜索查看全部会话。'
+                : '新建一个会话开始对话；首条消息会自动生成标题，重启后完整恢复。'
+            }
+            action={
+              query.trim() === '' ? (
+                <Button size="sm" onClick={onCreate}>
+                  新建第一个会话
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          sessions.map((session) => {
+            const isActive = session.id === activeId;
+            const isEditing = session.id === editingId;
+            const isBusy = session.id === busyId;
+            return (
+              <article
+                key={session.id}
+                role="listitem"
+                className={['mk-sessions__item', isActive ? 'mk-sessions__item--active' : ''].join(
+                  ' '
+                )}
+              >
+                {isEditing ? (
+                  <div className="mk-sessions__rename">
+                    <Input
+                      ref={editInputRef}
+                      value={draftTitle}
+                      onChange={(e) => setDraftTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') commitRename();
+                        if (e.key === 'Escape') cancelRename();
+                      }}
+                      aria-label="会话标题"
+                    />
+                    <div className="mk-sessions__rename-actions">
+                      <Button size="sm" variant="primary" onClick={commitRename}>
+                        保存
+                      </Button>
+                      <Button size="sm" variant="tertiary" onClick={cancelRename}>
+                        取消
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="mk-sessions__select"
+                      onClick={() => onSelect(session.id)}
+                      aria-current={isActive ? 'page' : undefined}
+                    >
+                      <span className="mk-sessions__title" title={session.title}>
+                        {session.title}
+                      </span>
+                      <span className="mk-sessions__meta">
+                        <Badge tone="neutral">{session.messageCount} 条消息</Badge>
+                      </span>
+                    </button>
+                    <div className="mk-sessions__item-actions">
+                      <button
+                        type="button"
+                        className="mk-sessions__icon-btn"
+                        onClick={() => startRename(session)}
+                        aria-label={`重命名 ${session.title}`}
+                        disabled={isBusy}
+                      >
+                        重命名
+                      </button>
+                      <button
+                        type="button"
+                        className="mk-sessions__icon-btn mk-sessions__icon-btn--danger"
+                        onClick={() => setDeleteTarget(session)}
+                        aria-label={`删除 ${session.title}`}
+                        disabled={isBusy}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </>
+                )}
+              </article>
+            );
+          })
+        )}
+      </div>
+
+      <Modal
+        open={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        title="删除会话"
+        footer={
+          <>
+            <Button variant="tertiary" onClick={() => setDeleteTarget(null)}>
+              取消
+            </Button>
+            <Button
+              variant="danger"
+              onClick={confirmDelete}
+              loading={busyId === deleteTarget?.id}
+              loadingLabel="删除中"
+            >
+              确认删除
+            </Button>
+          </>
+        }
+      >
+        <p className="mk-sessions__delete-text">
+          将删除会话 <code>{deleteTarget?.title}</code> 及其全部消息（含{' '}
+          {deleteTarget?.messageCount ?? 0} 条）。此操作不可撤销。
+        </p>
+      </Modal>
+    </aside>
+  );
+}

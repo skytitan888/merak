@@ -23,7 +23,11 @@ export const commands = {
 	 *  测量往返延迟；失败回稳定错误码，前端据码给文档链接。
 	 */
 	testProviderConnection: (providerId: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionTestResult_Serialize>("test_provider_connection", { providerId }, options),
-	listSessions: (options?: InvokeOptions) => __TAURI_INVOKE<SessionSummary[]>("list_sessions", undefined, options),
+	createSession: (title: string | null, options?: InvokeOptions) => __TAURI_INVOKE<SessionSummary>("create_session", { title }, options),
+	listSessions: (query: string | null, options?: InvokeOptions) => __TAURI_INVOKE<SessionSummary[]>("list_sessions", { query }, options),
+	renameSession: (sessionId: string, title: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_session", { sessionId, title }, options),
+	deleteSession: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_session", { sessionId }, options),
+	getSessionMessages: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatMessage[]>("get_session_messages", { sessionId }, options),
 	sendMessage: (sessionId: string, content: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_message", { sessionId, content }, options),
 	cancelStream: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_stream", { sessionId }, options),
 	/**  列出 server 卡片：配置（不含密钥）+ 实时连通状态 + 已连接 server 的工具数。 */

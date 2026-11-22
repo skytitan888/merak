@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use crate::core::eventbus::{DomainEvent, EventBus};
+use crate::core::session::{Role as SessionRole, SessionStore};
 use crate::providers::cancel::CancellationToken;
 use crate::providers::error::ProviderError;
 use crate::providers::mock::MockProvider;
@@ -43,6 +44,9 @@ struct ChatRuntimeInner {
     bus: Arc<EventBus>,
     /// 按会话登记正在运行的取消令牌；流结束后移除。
     cancels: Mutex<HashMap<String, CancellationToken>>,
+    /// 可选会话仓储：装配后，用户消息在命令层落库、assistant 完整回复在流收尾时落库（E4S5）。
+    /// None 时运行时退化为 E4S4 的纯事件模式（单测与未接库的装配用）。
+    store: Option<Arc<SessionStore>>,
 }
 
 impl std::fmt::Debug for ChatRuntime {
@@ -67,6 +71,7 @@ impl ChatRuntime {
                 model: MOCK_MODEL_ID.to_string(),
                 bus,
                 cancels: Mutex::new(HashMap::new()),
+                store: None,
             }),
         }
     }
@@ -83,8 +88,30 @@ impl ChatRuntime {
                 model,
                 bus,
                 cancels: Mutex::new(HashMap::new()),
+                store: None,
             }),
         }
+    }
+
+    /// 注入会话仓储，开启消息持久化（E4S5）。返回新运行时（Arc 内部共享，原引用不受影响）。
+    #[must_use]
+    pub fn with_store(mut self, store: Arc<SessionStore>) -> Self {
+        // inner 是 Arc：这里取可变需要先确保唯一；运行时在装配早期、尚无克隆时调用，
+        // 若已被共享则用 get_mut 失败兜底为新建 inner（拷贝轻量句柄）。
+        match Arc::get_mut(&mut self.inner) {
+            Some(inner) => inner.store = Some(store),
+            None => {
+                let inner = ChatRuntimeInner {
+                    provider: Arc::clone(&self.inner.provider),
+                    model: self.inner.model.clone(),
+                    bus: Arc::clone(&self.inner.bus),
+                    cancels: Mutex::new(HashMap::new()),
+                    store: Some(store),
+                };
+                self.inner = Arc::new(inner);
+            }
+        }
+        self
     }
 
     /// 当前默认 provider 的稳定 id（诊断/测试用）。
@@ -194,10 +221,13 @@ mod inner {
         let mut seq: u32 = 0;
         let bus = Arc::clone(&runtime.bus);
         let session_for_sink = session_id.clone();
+        // 累积 assistant 全文用于落库（事件仍逐片推送，前端不依赖这里的缓冲）。
+        let mut assistant_text = String::new();
 
         let result = provider
             .stream_chat(request, &token, &mut |event| match event {
                 StreamEvent::TextDelta { delta } => {
+                    assistant_text.push_str(&delta);
                     bus.publish(&DomainEvent::StreamChunk {
                         session_id: session_for_sink.clone(),
                         delta,
@@ -220,10 +250,14 @@ mod inner {
             .remove(&session_id);
 
         match result {
-            Ok(()) => runtime.bus.publish(&DomainEvent::StreamDone { session_id }),
+            Ok(()) => {
+                persist_assistant(&runtime, &session_id, &assistant_text);
+                runtime.bus.publish(&DomainEvent::StreamDone { session_id });
+            }
             Err(err) => {
                 if err.is_cancelled() {
-                    // 本地主动停止：按正常收尾处理，前端不展示错误态。
+                    // 本地主动停止：按正常收尾处理，前端不展示错误态；已产出的部分回复仍落库。
+                    persist_assistant(&runtime, &session_id, &assistant_text);
                     runtime.bus.publish(&DomainEvent::StreamDone { session_id });
                 } else {
                     runtime.bus.publish(&DomainEvent::StreamError {
@@ -235,11 +269,24 @@ mod inner {
             }
         }
     }
+
+    /// 把完整（或取消时的部分）assistant 回复落库；无仓储/空文本跳过，存储故障只记录不打断收尾
+    /// （事件已推送，持久化失败不应让前端流挂起；E1S6 日志底座接入后替换 eprintln）。
+    fn persist_assistant(runtime: &Arc<ChatRuntimeInner>, session_id: &str, text: &str) {
+        if let Some(store) = &runtime.store {
+            if !text.is_empty() {
+                if let Err(err) = store.append_message(session_id, SessionRole::Assistant, text) {
+                    eprintln!("chat runtime: persist assistant message failed: {err}");
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::storage::Db;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// 收集总线上的 stream 事件，返回 (chunk 数, done 数, error 数)。
@@ -372,5 +419,34 @@ mod tests {
         let rt = ChatRuntime::with_provider(bus, provider, "agnes-3.0-flash".to_string());
         assert_eq!(rt.provider_id(), "agnes-mock");
         assert_eq!(rt.inner.model, "agnes-3.0-flash");
+    }
+
+    #[tokio::test]
+    async fn completed_stream_persists_full_assistant_message() {
+        let bus = Arc::new(EventBus::new());
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let store = Arc::new(SessionStore::new(Arc::clone(&db)));
+        let session = store.create_session(None).unwrap();
+
+        let runtime = ChatRuntime::new_mock(bus).with_store(Arc::clone(&store));
+        let token = CancellationToken::new();
+        let provider: Arc<dyn ChatProvider> = Arc::new(MockProvider::new("mock", MOCK_REPLY));
+        inner::run_stream(
+            Arc::clone(&runtime.inner),
+            provider,
+            MOCK_MODEL_ID.to_string(),
+            session.id.clone(),
+            "hello".to_string(),
+            token,
+        )
+        .await;
+
+        // 重启等价读取：assistant 全文作为一条消息落库（用户消息由命令层负责，不在此测）。
+        let msgs = store.list_messages(&session.id).unwrap();
+        assert_eq!(msgs.len(), 1);
+        assert_eq!(msgs[0].role, SessionRole::Assistant);
+        assert_eq!(msgs[0].content, MOCK_REPLY);
+        // 落库后摘要消息计数同步为 1。
+        assert_eq!(store.list_sessions(None).unwrap()[0].message_count, 1);
     }
 }

@@ -1,45 +1,195 @@
 /**
- * 对话视图（E4S4）：useChat 状态 + MessageList + ChatComposer 的组装层。
- * 顶层错误（发送失败/非 Tauri 环境）用错误色 callout 呈现，消息级错误仍在气泡内就地展示。
+ * 对话视图（E4S4 流式 + E4S5 会话管理）：会话侧栏 + 对话区的两栏组装层。
+ *
+ * 会话生命周期在本层受控：useSessions 管摘要列表/CRUD/搜索，useChat 管当前会话的消息与流。
+ * - 首载列表 ready 后自动选中最近活动的会话；没有会话时自动建一个，保证总有可对话目标。
+ * - 删除当前会话后自动切到剩余的最近会话，无剩余则新建。
+ * - 流收尾触发摘要重拉（首条消息的自动标题、消息计数、排序都在后端落库后收敛）。
  */
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { Toast, ToastViewport } from '../../components/ui';
 import { ChatComposer } from './ChatComposer';
 import { MessageList } from './MessageList';
+import { SessionList } from './SessionList';
 import { useChat } from './useChat';
+import { useSessions } from './useSessions';
 import './ChatView.css';
 
+interface SuccessToast {
+  key: number;
+  text: string;
+}
+
 export function ChatView(): React.JSX.Element {
-  const { messages, status, error, send, cancel, retry } = useChat();
+  const {
+    sessions,
+    state: sessionState,
+    error: sessionError,
+    query,
+    busyId,
+    busyCreate,
+    actionError,
+    clearActionError,
+    refresh,
+    create,
+    rename,
+    remove,
+    setQuery,
+  } = useSessions();
+
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [success, setSuccess] = useState<SuccessToast | null>(null);
+  // 标记是否已做过首载自动选择，避免搜索过滤后 effect 反复改选中态。
+  const didInitSelection = useRef(false);
+
+  // 成功 toast 自动消失；key 变化即重新计时。
+  useEffect(() => {
+    if (!success) return;
+    const timer = window.setTimeout(() => setSuccess(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [success]);
+
+  // 列表首次 ready：选中最近会话；一个都没有则自动创建。
+  useEffect(() => {
+    if (didInitSelection.current || sessionState !== 'ready') {
+      return;
+    }
+    didInitSelection.current = true;
+    if (sessions.length > 0) {
+      // 经一次微任务再写选中态，避免 effect 体同步 setState 触发级联渲染（react-hooks 规则）。
+      const firstId = sessions[0]?.id ?? null;
+      void Promise.resolve().then(() => setActiveId(firstId));
+    } else {
+      void create().then((id) => {
+        if (id) setActiveId(id);
+      });
+    }
+    // 仅在首载 ready 边沿执行一次；create 引用稳定（依赖 refresh/load）。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionState]);
+
+  const handleCreate = useCallback((): void => {
+    void create().then((id) => {
+      if (id) {
+        setActiveId(id);
+        setSuccess({ key: Date.now(), text: '已新建会话' });
+      }
+    });
+  }, [create]);
+
+  const handleRename = useCallback(
+    (sessionId: string, title: string): void => {
+      void rename(sessionId, title).then((ok) => {
+        if (ok) setSuccess({ key: Date.now(), text: '已重命名会话' });
+      });
+    },
+    [rename]
+  );
+
+  const handleDelete = useCallback(
+    (sessionId: string): void => {
+      void remove(sessionId).then((ok) => {
+        if (!ok) return;
+        setSuccess({ key: Date.now(), text: '已删除会话' });
+        if (sessionId !== activeId) return;
+        // 删的是当前会话：切到剩余最近会话，没有则新建。
+        const remaining = sessions.filter((s) => s.id !== sessionId);
+        if (remaining.length > 0) {
+          setActiveId(remaining[0]?.id ?? null);
+        } else {
+          setActiveId(null);
+          void create().then((id) => {
+            if (id) setActiveId(id);
+          });
+        }
+      });
+    },
+    [activeId, create, remove, sessions]
+  );
+
+  // 流收尾后重拉摘要（自动标题/计数/排序）。useChat 在 done/error/命令失败时统一回调。
+  const handleMessagesSettled = useCallback(() => {
+    void refresh();
+  }, [refresh]);
+
+  const chat = useChat(
+    // activeId 在首载自动选择前可能为 null；给一个稳定占位 id，选择完成即切换并挂载历史。
+    activeId
+      ? { sessionId: activeId, onMessagesSettled: handleMessagesSettled }
+      : { sessionId: '__pending__', onMessagesSettled: handleMessagesSettled }
+  );
 
   return (
-    <section className="mk-chat" aria-label="Merak chat">
-      <header className="mk-chat__header">
-        <div className="mk-chat__header-row">
-          <h1 className="mk-chat__title">Merak</h1>
-          <nav className="mk-chat__nav-group" aria-label="设置入口">
-            <a className="mk-chat__nav" href="#/providers">
-              模型 provider
-            </a>
-            <a className="mk-chat__nav" href="#/mcp">
-              MCP 设置
-            </a>
-          </nav>
-        </div>
-        <p className="mk-chat__subtitle">Local-first agent workbench · M0 mock stream</p>
-      </header>
+    <section className="mk-chat-shell" aria-label="Merak chat">
+      <SessionList
+        sessions={sessions}
+        state={sessionState}
+        error={sessionError}
+        query={query}
+        activeId={activeId}
+        busyId={busyId}
+        busyCreate={busyCreate}
+        onQueryChange={setQuery}
+        onRefresh={() => void refresh()}
+        onCreate={handleCreate}
+        onSelect={setActiveId}
+        onRename={handleRename}
+        onDelete={handleDelete}
+      />
 
-      {error ? (
-        <div className="mk-chat__error" role="alert">
-          {error}
-        </div>
-      ) : null}
+      <div className="mk-chat">
+        <header className="mk-chat__header">
+          <div className="mk-chat__header-row">
+            <h1 className="mk-chat__title">
+              {sessions.find((s) => s.id === activeId)?.title ?? 'Merak'}
+            </h1>
+            <nav className="mk-chat__nav-group" aria-label="设置入口">
+              <a className="mk-chat__nav" href="#/providers">
+                模型 provider
+              </a>
+              <a className="mk-chat__nav" href="#/mcp">
+                MCP 设置
+              </a>
+            </nav>
+          </div>
+          <p className="mk-chat__subtitle">
+            Local-first agent workbench · 会话持久化 · M0 mock stream
+          </p>
+        </header>
 
-      <div className="mk-chat__body">
-        <MessageList messages={messages} onRetry={() => void retry()} />
+        {chat.error ? (
+          <div className="mk-chat__error" role="alert">
+            {chat.error}
+          </div>
+        ) : null}
+
+        <div className="mk-chat__body">
+          {chat.loadingHistory ? (
+            <div className="mk-chat__history-busy" aria-busy="true">
+              正在加载历史消息…
+            </div>
+          ) : null}
+          <MessageList messages={chat.messages} onRetry={() => void chat.retry()} />
+        </div>
+
+        <footer className="mk-chat__footer">
+          <ChatComposer
+            status={chat.status}
+            onSend={(content) => void chat.send(content)}
+            onCancel={chat.cancel}
+          />
+        </footer>
       </div>
 
-      <footer className="mk-chat__footer">
-        <ChatComposer status={status} onSend={(content) => void send(content)} onCancel={cancel} />
-      </footer>
+      <ToastViewport>
+        {actionError ? (
+          <Toast tone="danger" onClose={clearActionError}>
+            {actionError}
+          </Toast>
+        ) : null}
+        {success ? <Toast tone="success">{success.text}</Toast> : null}
+      </ToastViewport>
     </section>
   );
 }

@@ -1,0 +1,530 @@
+//! 会话与消息的 SQLite 仓储（E4S5）。
+//!
+//! 职责（验收：新建/列表/重命名/删除/持久化，重启完整恢复）：
+//! - 会话 CRUD 落在 schema v1 的 `sessions` 表；消息落在 `messages` 表，
+//!   删除会话经 `ON DELETE CASCADE` 自动清理其全部消息（外键在连接层强制开启）。
+//! - 列表支持标题 `LIKE` 本地搜索（M0 实现，100+ 会话的性能验证项挂 M1），
+//!   返回带 `message_count` 的摘要，按最近活动（updated_at）倒序。
+//! - 首条用户消息自动把默认标题替换为正文截断，免登录态下也能区分会话。
+//!
+//! 设计约束：
+//! - core 层纯 Rust，不依赖 tauri / specta；与 IPC DTO 的互转在传输层做。
+//! - 角色用 core 自有枚举，`as_str` 线值与 `messages.role` 的 CHECK 约束一致。
+//! - 持有 `Arc<Db>` 而非借用，使仓储是 `'static + Send + Sync`，可放进 Tauri managed state
+//!   并被对话运行时（`ipc::ChatRuntime`）共享。
+
+use std::fmt;
+use std::str::FromStr;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+use super::error::{SessionError, SessionResult};
+use crate::core::storage::Db;
+
+/// 新建会话的默认标题；首条用户消息落库时自动替换为正文截断。
+pub const DEFAULT_SESSION_TITLE: &str = "New chat";
+
+/// 自动标题截断长度（按字符数，避免超长标题撑爆侧栏）。
+const AUTO_TITLE_MAX_CHARS: usize = 30;
+
+/// 消息角色，线值与 `messages.role` 的 CHECK 约束完全一致。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    User,
+    Assistant,
+    System,
+    Tool,
+}
+
+impl Role {
+    /// 落库/事件用的稳定字符串。
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Role::User => "user",
+            Role::Assistant => "assistant",
+            Role::System => "system",
+            Role::Tool => "tool",
+        }
+    }
+}
+
+/// 数据库线值回解析；未知值归 `Invalid` 而非静默兜底（role 受 CHECK 约束，不应出现）。
+/// 实现标准 [`FromStr`] 以便 `str::parse` 与泛型约束复用，错误类型用本模块的 [`SessionError`]。
+impl FromStr for Role {
+    type Err = SessionError;
+
+    fn from_str(raw: &str) -> SessionResult<Self> {
+        match raw {
+            "user" => Ok(Role::User),
+            "assistant" => Ok(Role::Assistant),
+            "system" => Ok(Role::System),
+            "tool" => Ok(Role::Tool),
+            other => Err(SessionError::Invalid(format!(
+                "unknown message role: {other}"
+            ))),
+        }
+    }
+}
+
+/// 一条消息的领域形态（与 `messages` 表列一一对应）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MessageRecord {
+    pub id: String,
+    pub session_id: String,
+    pub role: Role,
+    pub content: String,
+    /// Unix epoch 毫秒（REAL 列，与全仓 f64 时间戳约定一致）。
+    pub created_at: f64,
+}
+
+/// 会话的领域形态（与 `sessions` 表列一一对应）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionRecord {
+    pub id: String,
+    pub title: String,
+    pub created_at: f64,
+    pub updated_at: f64,
+}
+
+/// 列表项：会话列 + 冗余消息计数（一条 SQL 聚合，避免 N+1）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionSummary {
+    pub id: String,
+    pub title: String,
+    pub created_at: f64,
+    pub updated_at: f64,
+    pub message_count: u32,
+}
+
+/// 会话仓储：持有共享 Db，对上层只暴露领域类型。
+pub struct SessionStore {
+    db: Arc<Db>,
+    now: Box<dyn Fn() -> f64 + Send + Sync>,
+    /// 进程内自增序列，与毫秒时间戳组合生成无第三方依赖的唯一 id。
+    id_seq: AtomicU64,
+}
+
+// 手写 Debug：闭包与原子无有意义内部态，不把仓储状态格式化出来。
+impl fmt::Debug for SessionStore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SessionStore").finish_non_exhaustive()
+    }
+}
+
+impl SessionStore {
+    /// 绑定共享数据库；时间源默认 Unix epoch 毫秒，测试可注入固定时钟。
+    #[must_use]
+    pub fn new(db: Arc<Db>) -> Self {
+        Self {
+            db,
+            now: Box::new(now_epoch_ms),
+            id_seq: AtomicU64::new(0),
+        }
+    }
+
+    /// 注入固定时间源（测试用）。
+    #[cfg(test)]
+    #[must_use]
+    pub fn with_clock(mut self, now: fn() -> f64) -> Self {
+        self.now = Box::new(now);
+        self
+    }
+
+    /// 生成应用层唯一 id（不引 uuid crate）：前缀 + 毫秒时间戳 + 进程内自增序列。
+    /// 同毫秒并发插入由序列区分；Db 互斥串行化写，碰撞不可能落库。
+    fn new_id(&self, prefix: &str) -> String {
+        let seq = self.id_seq.fetch_add(1, Ordering::Relaxed);
+        format!("{prefix}-{}-{seq}", (self.now)() as u64)
+    }
+
+    /// 新建会话，返回持久化后的记录（含仓储生成的 id 与时间戳）。
+    pub fn create_session(&self, title: Option<&str>) -> SessionResult<SessionRecord> {
+        let title = normalize_title(title);
+        let id = self.new_id("merak-session");
+        let ts = (self.now)();
+        self.db.with_tx(|tx| {
+            tx.execute(
+                "INSERT INTO sessions (id, title, created_at, updated_at) VALUES (?1,?2,?3,?4)",
+                rusqlite::params![id, title, ts, ts],
+            )?;
+            Ok(())
+        })?;
+        Ok(SessionRecord {
+            id,
+            title,
+            created_at: ts,
+            updated_at: ts,
+        })
+    }
+
+    /// 重命名会话；空标题回退默认标题，不存在返回 NotFound。
+    pub fn rename_session(&self, session_id: &str, title: Option<&str>) -> SessionResult<()> {
+        let title = normalize_title(title);
+        let ts = (self.now)();
+        let affected = self.db.with_tx(|tx| {
+            Ok(tx.execute(
+                "UPDATE sessions SET title=?2, updated_at=?3 WHERE id=?1",
+                rusqlite::params![session_id, title, ts],
+            )?)
+        })?;
+        if affected == 0 {
+            return Err(SessionError::NotFound(session_id.to_string()));
+        }
+        Ok(())
+    }
+
+    /// 删除会话；关联消息经外键级联删除，不存在返回 NotFound。
+    pub fn delete_session(&self, session_id: &str) -> SessionResult<()> {
+        let affected = self.db.with_tx(|tx| {
+            Ok(tx.execute(
+                "DELETE FROM sessions WHERE id=?1",
+                rusqlite::params![session_id],
+            )?)
+        })?;
+        if affected == 0 {
+            return Err(SessionError::NotFound(session_id.to_string()));
+        }
+        Ok(())
+    }
+
+    /// 读取单个会话。
+    pub fn get_session(&self, session_id: &str) -> SessionResult<SessionRecord> {
+        let row = self.db.with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT id, title, created_at, updated_at FROM sessions WHERE id=?1",
+                rusqlite::params![session_id],
+                row_to_session,
+            )?)
+        });
+        match row {
+            Ok(record) => Ok(record),
+            Err(crate::core::storage::StorageError::Sqlite(
+                rusqlite::Error::QueryReturnedNoRows,
+            )) => Err(SessionError::NotFound(session_id.to_string())),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// 列出会话摘要（消息计数 + 最近活动倒序）。
+    ///
+    /// `query` 为 Some 非空串时按标题做大小写不敏感 `LIKE` 本地搜索；None/空串列全部。
+    pub fn list_sessions(&self, query: Option<&str>) -> SessionResult<Vec<SessionSummary>> {
+        let rows = self.db.with_conn(|c| {
+            let mut stmt = c.prepare(
+                "SELECT s.id, s.title, s.created_at, s.updated_at, \
+                 (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count \
+                 FROM sessions s \
+                 WHERE (?1 IS NULL OR instr(lower(s.title), lower(?1)) > 0) \
+                 ORDER BY s.updated_at DESC, s.id DESC",
+            )?;
+            let rows = stmt.query_map(
+                rusqlite::params![query.filter(|q| !q.trim().is_empty())],
+                |row| {
+                    Ok(SessionSummary {
+                        id: row.get(0)?,
+                        title: row.get(1)?,
+                        created_at: row.get(2)?,
+                        updated_at: row.get(3)?,
+                        message_count: row.get::<_, i64>(4)? as u32,
+                    })
+                },
+            )?;
+            let mut out = Vec::new();
+            for r in rows {
+                out.push(r?);
+            }
+            Ok(out)
+        })?;
+        Ok(rows)
+    }
+
+    /// 追加一条消息并刷新会话的 updated_at；会话不存在返回 NotFound。
+    ///
+    /// 首条用户消息且会话标题仍是默认值时，自动用正文截断替换标题（同事务，重启可恢复）。
+    pub fn append_message(
+        &self,
+        session_id: &str,
+        role: Role,
+        content: &str,
+    ) -> SessionResult<MessageRecord> {
+        if content.is_empty() {
+            return Err(SessionError::Invalid(
+                "message content must not be empty".into(),
+            ));
+        }
+        // 先确认会话存在：缺失直接 NotFound，避免在事务里把缺会话误判成存储故障。
+        self.get_session(session_id)?;
+        let message_id = self.new_id("merak-msg");
+        let now = (self.now)();
+        let record = self.db.with_tx(|tx| {
+            // 取当前标题/消息数决定是否自动定标题（会话存在性已在事务外校验，
+            // 此处极小概率的并发删除会落到消息 INSERT 的外键约束，按存储故障上抛）。
+            let (title, existing_count): (String, i64) = tx.query_row(
+                "SELECT title, (SELECT COUNT(*) FROM messages WHERE session_id=?1) \
+                 FROM sessions WHERE id=?1",
+                rusqlite::params![session_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+
+            tx.execute(
+                "INSERT INTO messages (id, session_id, role, content, created_at) \
+                 VALUES (?1,?2,?3,?4,?5)",
+                rusqlite::params![message_id, session_id, role.as_str(), content, now],
+            )?;
+
+            // 首条用户消息自动定标题；其余情况只刷新 updated_at。
+            if role == Role::User && existing_count == 0 && title == DEFAULT_SESSION_TITLE {
+                let auto = auto_title(content);
+                tx.execute(
+                    "UPDATE sessions SET title=?2, updated_at=?3 WHERE id=?1",
+                    rusqlite::params![session_id, auto, now],
+                )?;
+            } else {
+                tx.execute(
+                    "UPDATE sessions SET updated_at=?2 WHERE id=?1",
+                    rusqlite::params![session_id, now],
+                )?;
+            }
+            Ok(MessageRecord {
+                id: message_id,
+                session_id: session_id.to_string(),
+                role,
+                content: content.to_string(),
+                created_at: now,
+            })
+        })?;
+        Ok(record)
+    }
+
+    /// 读取某会话的全部消息，按时间正序（与渲染顺序一致）；会话不存在返回 NotFound。
+    pub fn list_messages(&self, session_id: &str) -> SessionResult<Vec<MessageRecord>> {
+        // 先确认会话存在，空会话与"会话不存在"据此区分。
+        self.get_session(session_id)?;
+        let rows = self.db.with_conn(|c| {
+            let mut stmt = c.prepare(
+                "SELECT id, session_id, role, content, created_at FROM messages \
+                 WHERE session_id=?1 ORDER BY created_at ASC, rowid ASC",
+            )?;
+            let rows = stmt.query_map(rusqlite::params![session_id], |row| {
+                let role_str: String = row.get(2)?;
+                Ok(MessageRecord {
+                    id: row.get(0)?,
+                    session_id: row.get(1)?,
+                    role: Role::from_str(&role_str).map_err(|_| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            2,
+                            rusqlite::types::Type::Text,
+                            Box::new(std::io::Error::new(
+                                std::io::ErrorKind::InvalidData,
+                                format!("bad role: {role_str}"),
+                            )),
+                        )
+                    })?,
+                    content: row.get(3)?,
+                    created_at: row.get(4)?,
+                })
+            })?;
+            let mut out = Vec::new();
+            for r in rows {
+                out.push(r?);
+            }
+            Ok(out)
+        })?;
+        Ok(rows)
+    }
+}
+
+/// 标题归一化：None/空白回退默认标题，去掉首尾空白。
+fn normalize_title(title: Option<&str>) -> String {
+    match title.map(str::trim) {
+        Some(t) if !t.is_empty() => t.to_string(),
+        _ => DEFAULT_SESSION_TITLE.to_string(),
+    }
+}
+
+/// 首条用户消息 → 自动标题：截断到固定字符数，省略号交给前端按容器处理，库里存纯文本。
+fn auto_title(content: &str) -> String {
+    let trimmed = content.trim();
+    let mut chars = trimmed.chars();
+    let head: String = chars.by_ref().take(AUTO_TITLE_MAX_CHARS).collect();
+    if chars.next().is_some() {
+        format!("{head}…")
+    } else {
+        head
+    }
+}
+
+/// 行映射：会话四列还原为领域记录。
+fn row_to_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRecord> {
+    Ok(SessionRecord {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        created_at: row.get(2)?,
+        updated_at: row.get(3)?,
+    })
+}
+
+/// 当前 Unix epoch 毫秒（f64）。
+fn now_epoch_ms() -> f64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs_f64() * 1000.0)
+        .unwrap_or(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixed_now() -> f64 {
+        1_700_000_000_000.0
+    }
+
+    fn store() -> SessionStore {
+        SessionStore::new(Arc::new(Db::open_in_memory().unwrap())).with_clock(fixed_now)
+    }
+
+    #[test]
+    fn create_session_uses_default_title_and_persists() {
+        let s = store();
+        let rec = s.create_session(None).unwrap();
+        assert_eq!(rec.title, DEFAULT_SESSION_TITLE);
+        assert_eq!(rec.created_at, fixed_now());
+        assert_eq!(s.get_session(&rec.id).unwrap(), rec);
+    }
+
+    #[test]
+    fn create_session_trims_custom_title_and_blank_falls_back() {
+        let s = store();
+        let rec = s.create_session(Some("  设计评审  ")).unwrap();
+        assert_eq!(rec.title, "设计评审");
+        let blank = s.create_session(Some("   ")).unwrap();
+        assert_eq!(blank.title, DEFAULT_SESSION_TITLE);
+    }
+
+    #[test]
+    fn rename_updates_title_and_missing_is_not_found() {
+        let s = store();
+        let rec = s.create_session(None).unwrap();
+        s.rename_session(&rec.id, Some("改名")).unwrap();
+        assert_eq!(s.get_session(&rec.id).unwrap().title, "改名");
+        assert!(matches!(
+            s.rename_session("ghost", Some("x")),
+            Err(SessionError::NotFound(_))
+        ));
+    }
+
+    #[test]
+    fn delete_cascades_messages_and_repeat_delete_is_not_found() {
+        let s = store();
+        let rec = s.create_session(None).unwrap();
+        s.append_message(&rec.id, Role::User, "hi").unwrap();
+        s.delete_session(&rec.id).unwrap();
+        assert!(matches!(
+            s.get_session(&rec.id),
+            Err(SessionError::NotFound(_))
+        ));
+        assert!(matches!(
+            s.delete_session(&rec.id),
+            Err(SessionError::NotFound(_))
+        ));
+    }
+
+    #[test]
+    fn first_user_message_sets_auto_title_later_messages_keep_it() {
+        let s = store();
+        let rec = s.create_session(None).unwrap();
+        s.append_message(&rec.id, Role::User, "第一条消息标题")
+            .unwrap();
+        assert_eq!(s.get_session(&rec.id).unwrap().title, "第一条消息标题");
+
+        // 第二条用户消息不再改标题。
+        s.append_message(&rec.id, Role::User, "第二条").unwrap();
+        assert_eq!(s.get_session(&rec.id).unwrap().title, "第一条消息标题");
+    }
+
+    #[test]
+    fn auto_title_truncates_long_content() {
+        let s = store();
+        let rec = s.create_session(None).unwrap();
+        let long = "abcdefghijklmnopqrstuvwxyz0123456789额外内容";
+        s.append_message(&rec.id, Role::User, long).unwrap();
+        let title = s.get_session(&rec.id).unwrap().title;
+        assert!(title.ends_with('…'));
+        assert_eq!(title.chars().count(), AUTO_TITLE_MAX_CHARS + 1);
+    }
+
+    #[test]
+    fn append_message_requires_existing_session_and_non_empty_content() {
+        let s = store();
+        assert!(matches!(
+            s.append_message("ghost", Role::User, "hi"),
+            Err(SessionError::NotFound(_))
+        ));
+        let rec = s.create_session(None).unwrap();
+        assert!(matches!(
+            s.append_message(&rec.id, Role::User, ""),
+            Err(SessionError::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn list_messages_returns_chronological_order_and_persists_roles() {
+        let s = store();
+        let rec = s.create_session(None).unwrap();
+        s.append_message(&rec.id, Role::User, "q").unwrap();
+        s.append_message(&rec.id, Role::Assistant, "a").unwrap();
+        let msgs = s.list_messages(&rec.id).unwrap();
+        assert_eq!(msgs.len(), 2);
+        assert_eq!(msgs[0].role, Role::User);
+        assert_eq!(msgs[0].content, "q");
+        assert_eq!(msgs[1].role, Role::Assistant);
+        // 重启等价：重新 open 同一内存库不现实，这里以读回应答覆盖持久化路径；
+        // role 线值再经 list_sessions 计数与 Role::from_str 双向验证。
+        assert_eq!(Role::from_str("tool").unwrap(), Role::Tool);
+        assert!(matches!(
+            Role::from_str("nope"),
+            Err(SessionError::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn list_sessions_orders_by_recent_and_counts_messages_with_like_search() {
+        let s = store();
+        let older = s.create_session(Some("older")).unwrap();
+        let newer = s.create_session(Some("newer session")).unwrap();
+        s.append_message(&newer.id, Role::User, "hello").unwrap();
+        s.append_message(&newer.id, Role::Assistant, "world")
+            .unwrap();
+        s.append_message(&older.id, Role::User, "only one").unwrap();
+
+        let all = s.list_sessions(None).unwrap();
+        assert_eq!(all.len(), 2);
+        // newer 有最近活动，排第一。
+        assert_eq!(all[0].id, newer.id);
+        assert_eq!(all[0].message_count, 2);
+        assert_eq!(all[1].message_count, 1);
+
+        // LIKE 搜索大小写不敏感、子串匹配。
+        let found = s.list_sessions(Some("NEWER")).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id, newer.id);
+        assert!(s.list_sessions(Some("不存在的关键词")).unwrap().is_empty());
+        // 空白查询等同全量。
+        assert_eq!(s.list_sessions(Some("   ")).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn generated_ids_are_unique() {
+        let s = store();
+        let a = s.create_session(None).unwrap().id;
+        let b = s.create_session(None).unwrap().id;
+        assert_ne!(a, b);
+        assert!(a.starts_with("merak-session-"));
+    }
+}

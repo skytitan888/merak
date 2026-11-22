@@ -15,16 +15,20 @@ use crate::core::mcp::{McpServerConfig as DomainMcpServerConfig, SecretEnvs};
 use crate::core::provider::{
     ProviderConfig as DomainProviderConfig, ProviderConfigError, ProviderKind as DomainProviderKind,
 };
+use crate::core::session::{
+    MessageRecord as DomainMessage, Role as DomainMessageRole, SessionError, SessionStore,
+    SessionSummary as DomainSessionSummary,
+};
 use crate::ipc::provider_registry::ProviderRegistry;
 use crate::ipc::ChatRuntime;
 use crate::mcp::{McpConnectionStatus, McpHub};
 use crate::providers::error::ProviderError;
 
 use super::types::{
-    AppConfig, AppError, ApprovalMode, AuditEvent, ConnectionTestResult, McpServerConfig,
-    McpServerInput, McpServerStatus, McpServerView, McpStatusItem, McpTool, McpToolCallResult,
-    ProviderInfo, ProviderInput, ProviderKind, ProviderModel, SecretWrite, SessionSummary,
-    ThemePreference,
+    AppConfig, AppError, ApprovalMode, AuditEvent, ChatMessage, ConnectionTestResult,
+    McpServerConfig, McpServerInput, McpServerStatus, McpServerView, McpStatusItem, McpTool,
+    McpToolCallResult, MessageRole, ProviderInfo, ProviderInput, ProviderKind, ProviderModel,
+    SecretWrite, SessionSummary, ThemePreference,
 };
 
 /// E3S1 阶段未实现命令的统一错误码；实现落地后替换为领域错误。
@@ -260,10 +264,110 @@ pub async fn test_provider_connection(
 
 // ───────────────────────── chat 域 ─────────────────────────
 
+/// 会话仓储错误 → IPC 边界错误；稳定码沿用 `session.*`，前端按码映射文案。
+fn session_to_app_error(err: SessionError) -> AppError {
+    AppError {
+        code: err.code().to_string(),
+        message: err.to_string(),
+    }
+}
+
+/// 领域会话摘要 → IPC DTO（字段同名，显式构造避免类型漂移）。
+fn domain_session_summary_to_dto(summary: DomainSessionSummary) -> SessionSummary {
+    SessionSummary {
+        id: summary.id,
+        title: summary.title,
+        created_at: summary.created_at,
+        updated_at: summary.updated_at,
+        message_count: summary.message_count,
+    }
+}
+
+/// 领域消息角色 → IPC 角色枚举（线值一致，match 保证新增变体编译期暴露）。
+fn domain_role_to_dto(role: DomainMessageRole) -> MessageRole {
+    match role {
+        DomainMessageRole::User => MessageRole::User,
+        DomainMessageRole::Assistant => MessageRole::Assistant,
+        DomainMessageRole::System => MessageRole::System,
+        DomainMessageRole::Tool => MessageRole::Tool,
+    }
+}
+
+/// 领域消息 → IPC DTO。
+fn domain_message_to_dto(msg: DomainMessage) -> ChatMessage {
+    ChatMessage {
+        id: msg.id,
+        session_id: msg.session_id,
+        role: domain_role_to_dto(msg.role),
+        content: msg.content,
+        created_at: msg.created_at,
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
-pub fn list_sessions() -> Result<Vec<SessionSummary>, AppError> {
-    Ok(Vec::new())
+pub fn create_session(
+    title: Option<String>,
+    store: State<'_, SessionStore>,
+) -> Result<SessionSummary, AppError> {
+    let record = store
+        .create_session(title.as_deref())
+        .map_err(session_to_app_error)?;
+    // 新建会话消息数恒为 0，摘要在领域记录上补齐。
+    Ok(SessionSummary {
+        id: record.id,
+        title: record.title,
+        created_at: record.created_at,
+        updated_at: record.updated_at,
+        message_count: 0,
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn list_sessions(
+    query: Option<String>,
+    store: State<'_, SessionStore>,
+) -> Result<Vec<SessionSummary>, AppError> {
+    let rows = store
+        .list_sessions(query.as_deref())
+        .map_err(session_to_app_error)?;
+    Ok(rows
+        .into_iter()
+        .map(domain_session_summary_to_dto)
+        .collect())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn rename_session(
+    session_id: String,
+    title: String,
+    store: State<'_, SessionStore>,
+) -> Result<(), AppError> {
+    store
+        .rename_session(&session_id, Some(&title))
+        .map_err(session_to_app_error)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn delete_session(session_id: String, store: State<'_, SessionStore>) -> Result<(), AppError> {
+    store
+        .delete_session(&session_id)
+        .map_err(session_to_app_error)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn get_session_messages(
+    session_id: String,
+    store: State<'_, SessionStore>,
+) -> Result<Vec<ChatMessage>, AppError> {
+    let rows = store
+        .list_messages(&session_id)
+        .map_err(session_to_app_error)?;
+    Ok(rows.into_iter().map(domain_message_to_dto).collect())
 }
 
 #[tauri::command]
@@ -272,6 +376,7 @@ pub async fn send_message(
     session_id: String,
     content: String,
     runtime: State<'_, ChatRuntime>,
+    store: State<'_, SessionStore>,
 ) -> Result<(), AppError> {
     // 入参先做面向前端的稳定错误（保留 E3S1 契约的 chat.invalid_input 线值）。
     if session_id.trim().is_empty() || content.trim().is_empty() {
@@ -280,6 +385,10 @@ pub async fn send_message(
             message: "session_id and content are required".to_string(),
         });
     }
+    // 用户消息先落库（会话不存在/内容为空经 session.* 稳定码上抛），再启动流式回复。
+    store
+        .append_message(&session_id, DomainMessageRole::User, &content)
+        .map_err(session_to_app_error)?;
     // 流式结果只走事件总线（stream:chunk/done/error），命令本身立即返回。
     runtime
         .send_message(&session_id, &content)
@@ -612,7 +721,11 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             delete_provider,
             list_provider_models,
             test_provider_connection,
+            create_session,
             list_sessions,
+            rename_session,
+            delete_session,
+            get_session_messages,
             send_message,
             cancel_stream,
             list_mcp_servers,

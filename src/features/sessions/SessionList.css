@@ -1,0 +1,175 @@
+/* E4S5 会话侧栏：固定宽度侧栏（窄屏退化为顶栏），所有取值只引用 design token。 */
+
+.mk-sessions {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--color-bg-surface);
+  border-right: 1px solid var(--color-border-subtle);
+}
+
+.mk-sessions__toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.mk-sessions__create {
+  width: 100%;
+  justify-content: center;
+}
+
+.mk-sessions__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mk-sessions__skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+/* ---- 单条会话 ---- */
+
+.mk-sessions__item {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  padding: var(--space-1) var(--space-2);
+}
+
+.mk-sessions__item--active {
+  background: var(--color-bg-elevated);
+  border-color: var(--color-border-focus);
+}
+
+.mk-sessions__select {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  border: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.mk-sessions__select:hover {
+  background: var(--color-bg-subtle);
+}
+
+.mk-sessions__title {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mk-sessions__meta {
+  display: flex;
+  align-items: center;
+}
+
+.mk-sessions__item-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.mk-sessions__item:hover .mk-sessions__item-actions,
+.mk-sessions__item--active .mk-sessions__item-actions {
+  opacity: 1;
+}
+
+.mk-sessions__icon-btn {
+  background: none;
+  border: none;
+  padding: var(--space-1) var(--space-2);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  color: var(--color-accent-fg);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.mk-sessions__icon-btn:hover {
+  background: var(--color-bg-subtle);
+  text-decoration: underline;
+}
+
+.mk-sessions__icon-btn--danger {
+  color: var(--color-danger-fg);
+}
+
+/* ---- 行内重命名 ---- */
+
+.mk-sessions__rename {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-1);
+}
+
+.mk-sessions__rename-actions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+/* ---- 删除确认 ---- */
+
+.mk-sessions__delete-text {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
+
+.mk-sessions__delete-text code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+/* ---- 响应式：窄屏侧栏横向收窄 ---- */
+
+@media (max-width: 720px) {
+  .mk-sessions {
+    border-right: none;
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+
+  .mk-sessions__list {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .mk-sessions__item {
+    flex: 0 0 auto;
+    min-width: 12rem;
+  }
+}
