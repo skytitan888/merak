@@ -10,6 +10,10 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri_specta::{collect_commands, collect_events, Builder, Event};
 
+use crate::core::audit::{
+    AuditFilter as DomainAuditFilter, AuditRecord as DomainAuditRecord, AuditStore,
+    PolicyDecision as DomainDecision,
+};
 use crate::core::eventbus::DomainEvent;
 use crate::core::mcp::{McpServerConfig as DomainMcpServerConfig, SecretEnvs};
 use crate::core::provider::{
@@ -25,10 +29,11 @@ use crate::mcp::{McpConnectionStatus, McpHub};
 use crate::providers::error::ProviderError;
 
 use super::types::{
-    AppConfig, AppError, ApprovalMode, AuditEvent, ChatMessage, ConnectionTestResult,
-    McpServerConfig, McpServerInput, McpServerStatus, McpServerView, McpStatusItem, McpTool,
-    McpToolCallResult, MessageRole, ProviderInfo, ProviderInput, ProviderKind, ProviderModel,
-    SecretWrite, SessionSummary, ThemePreference,
+    AppConfig, AppError, ApprovalMode, AuditAction, AuditEvent, AuditExportResult,
+    AuditQueryFilter, ChatMessage, ConnectionTestResult, McpServerConfig, McpServerInput,
+    McpServerStatus, McpServerView, McpStatusItem, McpTool, McpToolCallResult, MessageRole,
+    PolicyDecision, ProviderInfo, ProviderInput, ProviderKind, ProviderModel, SecretWrite,
+    SessionSummary, ThemePreference,
 };
 
 /// E3S1 阶段未实现命令的统一错误码；实现落地后替换为领域错误。
@@ -616,17 +621,131 @@ pub async fn call_mcp_tool(
 
 // ───────────────────────── audit 域 ─────────────────────────
 
+/// 审计域错误 → IPC 边界错误。审计错误无细分稳定码方法，按变体归并为 `audit.*` 码。
+fn audit_to_app_error(err: crate::core::audit::AuditError) -> AppError {
+    let code = match &err {
+        crate::core::audit::AuditError::Storage(_) => "audit.storage_error",
+        crate::core::audit::AuditError::Serde(_) => "audit.serde_error",
+        crate::core::audit::AuditError::Io(_) => "audit.export_io_error",
+    };
+    AppError {
+        code: code.to_string(),
+        message: err.to_string(),
+    }
+}
+
+/// core 策略决策 → IPC 决策枚举（线值一致，match 保证新增变体编译期暴露）。
+fn domain_decision_to_dto(decision: DomainDecision) -> PolicyDecision {
+    match decision {
+        DomainDecision::Allow => PolicyDecision::Allow,
+        DomainDecision::Ask => PolicyDecision::Ask,
+        DomainDecision::Deny => PolicyDecision::Deny,
+    }
+}
+
+/// core 自由字符串 action → IPC 动作枚举。
+///
+/// core 的 `action` 是自由字符串，存在 `tool_call.approval` / `tool_call.result` 这类带后缀的
+/// 同族线值，而 IPC 枚举只有 8 个分类。规则：先按 `tool_call` 前缀归并到 `ToolCall`，
+/// 其余精确匹配枚举线值；无法识别的保守归 `MessageSend`（不丢事件，且 `target`/`result` 保留细节）。
+fn domain_action_to_dto(action: &str) -> AuditAction {
+    if action.starts_with("tool_call") {
+        return AuditAction::ToolCall;
+    }
+    match action {
+        "config_update" => AuditAction::ConfigUpdate,
+        "provider_connect" => AuditAction::ProviderConnect,
+        "message_send" | "send_message" => AuditAction::MessageSend,
+        "tool_call" => AuditAction::ToolCall,
+        "payment" => AuditAction::Payment,
+        "delete" => AuditAction::Delete,
+        "commit" => AuditAction::Commit,
+        _ => AuditAction::MessageSend,
+    }
+}
+
+/// core 审计记录 → IPC DTO（snake_case 字段经 DTO 的 camelCase 重命名出 JSON）。
+fn domain_audit_record_to_dto(record: DomainAuditRecord) -> AuditEvent {
+    AuditEvent {
+        id: record.id,
+        ts: record.ts,
+        action: domain_action_to_dto(&record.action),
+        target: record.target,
+        decision: domain_decision_to_dto(record.decision),
+        result: record.result,
+        session_id: record.session_id,
+        checkpoint_id: record.checkpoint_id,
+    }
+}
+
+/// IPC 过滤 DTO → core 过滤领域结构（空白字符串归一为 None）。
+fn audit_filter_to_domain(filter: Option<AuditQueryFilter>) -> DomainAuditFilter {
+    let Some(filter) = filter else {
+        return DomainAuditFilter::default();
+    };
+    let normalize = |value: Option<String>| value.filter(|v| !v.trim().is_empty());
+    DomainAuditFilter {
+        since_ms: filter.since_ms,
+        until_ms: filter.until_ms,
+        action: normalize(filter.action),
+        session_id: normalize(filter.session_id),
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
-pub fn query_audit_events(limit: u32) -> Result<Vec<AuditEvent>, AppError> {
-    // 基础类型入参（u32）验证；filter 结构体在 E3S5 定型。
+pub fn query_audit_events(
+    audit: State<'_, AuditStore>,
+    filter: Option<AuditQueryFilter>,
+    limit: u32,
+) -> Result<Vec<AuditEvent>, AppError> {
+    // 基础类型入参（u32）验证；上限保护防止一次性拉全表。
     if limit > 1000 {
         return Err(AppError {
             code: "audit.limit_too_large".to_string(),
             message: "limit must not exceed 1000".to_string(),
         });
     }
-    Ok(Vec::new())
+    let records = audit
+        .query(&audit_filter_to_domain(filter), limit)
+        .map_err(audit_to_app_error)?;
+    Ok(records
+        .into_iter()
+        .map(domain_audit_record_to_dto)
+        .collect())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn export_audit_jsonl(
+    audit: State<'_, AuditStore>,
+    filter: Option<AuditQueryFilter>,
+    limit: u32,
+    path: String,
+) -> Result<AuditExportResult, AppError> {
+    if limit > 1000 {
+        return Err(AppError {
+            code: "audit.limit_too_large".to_string(),
+            message: "limit must not exceed 1000".to_string(),
+        });
+    }
+    if path.trim().is_empty() {
+        return Err(AppError {
+            code: "audit.invalid_export_path".to_string(),
+            message: "export path must not be empty".to_string(),
+        });
+    }
+    let count = audit
+        .export_jsonl(
+            &audit_filter_to_domain(filter),
+            limit,
+            std::path::Path::new(&path),
+        )
+        .map_err(audit_to_app_error)?;
+    Ok(AuditExportResult {
+        path,
+        count: count as u32,
+    })
 }
 
 // ───────────────────────── vault 域 ─────────────────────────
@@ -739,6 +858,7 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             list_mcp_tools,
             call_mcp_tool,
             query_audit_events,
+            export_audit_jsonl,
             store_secret,
         ])
         .events(collect_events![
@@ -802,10 +922,14 @@ pub fn emit_domain_event(app: &tauri::AppHandle, event: &DomainEvent) {
         }
         .emit(app),
         DomainEvent::Audit { event_json } => {
-            // audit 事件在 core 侧已是 AuditEvent JSON；解析回强类型再走强类型频道，
-            // 失败不 panic（一条坏审计投影不应打断主流程），降级为日志。
-            match serde_json::from_str::<AuditEvent>(event_json) {
-                Ok(audit) => AuditEventEvent { event: audit }.emit(app),
+            // core 投影的是 snake_case 的领域 AuditRecord（action 为自由字符串），与 IPC 的
+            // camelCase + AuditAction 枚举形态不同：先反序列化为领域类型，再走唯一转换函数进
+            // 强类型频道。失败不 panic（一条坏审计投影不应打断主流程），降级为日志。
+            match serde_json::from_str::<DomainAuditRecord>(event_json) {
+                Ok(record) => AuditEventEvent {
+                    event: domain_audit_record_to_dto(record),
+                }
+                .emit(app),
                 Err(err) => {
                     tracing::warn!(error = %err, "eventbus bridge: skip malformed audit event");
                     return;

@@ -273,6 +273,27 @@ pub struct AuditEvent {
     pub checkpoint_id: Option<String>,
 }
 
+/// 审计查询过滤（E3S5）。所有字段可选；`None` 不参与约束，全 `None` 退化为全量（受 limit 约束）。
+///
+/// `action` 走 core 前缀匹配：传 `"tool_call"` 可一次覆盖 `tool_call` /
+/// `tool_call.approval` / `tool_call.result` 整个工具调用族。时间为 Unix epoch ms（含边界）。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditQueryFilter {
+    pub since_ms: Option<f64>,
+    pub until_ms: Option<f64>,
+    pub action: Option<String>,
+    pub session_id: Option<String>,
+}
+
+/// JSONL 导出结果（E3S5 F10 底座）：返回落盘路径与实际写入行数，供前端展示与复核。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditExportResult {
+    pub path: String,
+    pub count: u32,
+}
+
 // ───────────────────────── vault 域 ─────────────────────────
 
 /// 保险库写入入参（值只进不出现在日志；get_secret 仅在受控命令内调用）。

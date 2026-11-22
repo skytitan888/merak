@@ -37,6 +37,8 @@ export type {
   PolicyDecision,
   AuditEvent,
   AuditEventEvent,
+  AuditQueryFilter,
+  AuditExportResult,
   SecretWrite,
   StreamChunkEvent,
   StreamDoneEvent,

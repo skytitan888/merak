@@ -9,6 +9,9 @@ pub enum AuditError {
     /// 审计记录序列化失败。
     #[error("audit serialization error: {0}")]
     Serde(#[from] serde_json::Error),
+    /// JSONL 导出文件读写失败（E3S5 F10 底座）。
+    #[error("audit export io error: {0}")]
+    Io(#[from] std::io::Error),
 }
 
 /// 审计模块统一 Result 别名。

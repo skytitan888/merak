@@ -74,6 +74,31 @@ pub struct AuditEntry {
     pub checkpoint_id: Option<String>,
 }
 
+/// 审计查询过滤（E3S5）。`None` 字段不参与约束；全部为 `None` 时退化为全量（受 limit 约束）。
+///
+/// 动作匹配按前缀：库里 `action` 是自由字符串（如 `tool_call` / `tool_call.approval`），
+/// 传 `Some("tool_call")` 可一次覆盖整个工具调用族，避免把传输层枚举漏进 core。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AuditFilter {
+    /// 仅返回 ts ≥ since（Unix epoch 毫秒，含边界）。
+    pub since_ms: Option<f64>,
+    /// 仅返回 ts ≤ until（含边界）。
+    pub until_ms: Option<f64>,
+    /// action 前缀匹配（大小写敏感，与落库线值一致）。
+    pub action: Option<String>,
+    /// 精确匹配 session_id。
+    pub session_id: Option<String>,
+}
+
+impl AuditFilter {
+    fn is_empty(&self) -> bool {
+        self.since_ms.is_none()
+            && self.until_ms.is_none()
+            && self.action.is_none()
+            && self.session_id.is_none()
+    }
+}
+
 /// 审计仓储：持有共享 Db，可选挂事件总线做实时投影。
 ///
 /// 持有 `Arc<Db>` 而非借用，使仓储本身是 `'static + Send + Sync`，可放进 Tauri managed state
@@ -164,33 +189,126 @@ impl AuditStore {
 
     /// 最近 N 条审计记录（按时间倒序），供设置页/调试视图读取。
     pub fn list_recent(&self, limit: u32) -> AuditResult<Vec<AuditRecord>> {
-        let rows = self.db.with_conn(|c| {
+        let records = self.db.with_conn(|c| {
             let mut stmt = c.prepare(
                 "SELECT id, ts, action, target, decision, result, session_id, checkpoint_id \
                  FROM audit_events ORDER BY ts DESC, id DESC LIMIT ?1",
             )?;
-            let rows = stmt.query_map(rusqlite::params![limit], |row| {
-                let decision_str: String = row.get(4)?;
-                let decision = parse_decision(&decision_str);
-                Ok(AuditRecord {
-                    id: row.get(0)?,
-                    ts: row.get(1)?,
-                    action: row.get(2)?,
-                    target: row.get(3)?,
-                    decision,
-                    result: row.get(5)?,
-                    session_id: row.get(6)?,
-                    checkpoint_id: row.get(7)?,
-                })
-            })?;
-            let mut out = Vec::new();
-            for r in rows {
-                out.push(r?);
-            }
-            Ok(out)
+            let rows = stmt.query_map(rusqlite::params![limit], row_to_record)?;
+            let collected = collect_rows(rows)?;
+            Ok(collected)
         })?;
-        Ok(rows)
+        Ok(records)
     }
+
+    /// 按过滤条件查询审计记录（时间倒序、id 次序兜底），最多 `limit` 条。
+    ///
+    /// 动态拼 WHERE，参数经 `params_from_iter` 绑定（不做字符串插值，防注入）；
+    /// action 用前缀匹配覆盖 `tool_call` / `tool_call.approval` 同族线值。
+    pub fn query(&self, filter: &AuditFilter, limit: u32) -> AuditResult<Vec<AuditRecord>> {
+        const BASE_COLS: &str =
+            "id, ts, action, target, decision, result, session_id, checkpoint_id";
+        let records = if filter.is_empty() {
+            self.db.with_conn(|c| {
+                let mut stmt = c.prepare(&format!(
+                    "SELECT {BASE_COLS} FROM audit_events ORDER BY ts DESC, id DESC LIMIT ?1"
+                ))?;
+                let rows = stmt.query_map(rusqlite::params![limit], row_to_record)?;
+                let collected = collect_rows(rows)?;
+                Ok(collected)
+            })?
+        } else {
+            let mut sql = format!("SELECT {BASE_COLS} FROM audit_events WHERE 1=1");
+            if filter.since_ms.is_some() {
+                sql.push_str(" AND ts >= ?");
+            }
+            if filter.until_ms.is_some() {
+                sql.push_str(" AND ts <= ?");
+            }
+            if filter.action.is_some() {
+                // 前缀匹配：'tool_call' 同时命中 'tool_call'、'tool_call.approval' 等。
+                sql.push_str(" AND substr(action,1,?) = ?");
+            }
+            if filter.session_id.is_some() {
+                sql.push_str(" AND session_id = ?");
+            }
+            sql.push_str(" ORDER BY ts DESC, id DESC LIMIT ?");
+
+            let mut params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+            if let Some(ts) = filter.since_ms {
+                params.push(Box::new(ts));
+            }
+            if let Some(ts) = filter.until_ms {
+                params.push(Box::new(ts));
+            }
+            if let Some(action) = &filter.action {
+                params.push(Box::new(action.len() as i64));
+                params.push(Box::new(action.clone()));
+            }
+            if let Some(session) = &filter.session_id {
+                params.push(Box::new(session.clone()));
+            }
+            params.push(Box::new(limit));
+
+            self.db.with_conn(|c| {
+                let mut stmt = c.prepare(&sql)?;
+                let rows =
+                    stmt.query_map(rusqlite::params_from_iter(params.iter()), row_to_record)?;
+                let collected = collect_rows(rows)?;
+                Ok(collected)
+            })?
+        };
+        Ok(records)
+    }
+
+    /// 把过滤后的审计记录导出为 JSONL（每行一条 [`AuditRecord`] 的 serde JSON），返回写入行数。
+    ///
+    /// 写文件由调用方（IPC 命令）决定路径；core 只保证格式与查询一致。创建/截断目标文件，
+    /// 失败经 [`AuditError::Io`] 显式上抛，不静默吞掉（审计是安全底座）。
+    pub fn export_jsonl(
+        &self,
+        filter: &AuditFilter,
+        limit: u32,
+        path: &std::path::Path,
+    ) -> AuditResult<usize> {
+        use std::io::BufWriter;
+        use std::io::Write;
+
+        let records = self.query(filter, limit)?;
+        let file = std::fs::File::create(path)?;
+        let mut writer = BufWriter::new(file);
+        for record in &records {
+            serde_json::to_writer(&mut writer, record)?;
+            writer.write_all(b"\n")?;
+        }
+        writer.flush()?;
+        Ok(records.len())
+    }
+}
+
+/// 行映射：决策三态字符串回解析，列序与 `BASE_COLS` 对齐。
+fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<AuditRecord> {
+    let decision_str: String = row.get(4)?;
+    Ok(AuditRecord {
+        id: row.get(0)?,
+        ts: row.get(1)?,
+        action: row.get(2)?,
+        target: row.get(3)?,
+        decision: parse_decision(&decision_str),
+        result: row.get(5)?,
+        session_id: row.get(6)?,
+        checkpoint_id: row.get(7)?,
+    })
+}
+
+fn collect_rows(
+    rows: rusqlite::MappedRows<'_, impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<AuditRecord>>,
+) -> rusqlite::Result<Vec<AuditRecord>> {
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r?);
+    }
+    Ok(out)
 }
 
 /// 数据库三态字符串回解析；未知值保守归 `ask`（更安全的默认，需人工确认）。
@@ -297,5 +415,171 @@ mod tests {
         assert_eq!(parse_decision("allow"), PolicyDecision::Allow);
         assert_eq!(parse_decision("deny"), PolicyDecision::Deny);
         assert_eq!(parse_decision("garbage"), PolicyDecision::Ask);
+    }
+
+    /// 直接插表造数据，绕过统一时钟以便控制 ts 排序与时间窗过滤。
+    fn seed_record(db: &Arc<Db>, id: &str, ts: f64, action: &str, session_id: Option<&str>) {
+        db.with_conn(|c| {
+            c.execute(
+                "INSERT INTO audit_events \
+                 (id, ts, action, target, decision, result, session_id, checkpoint_id) \
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+                rusqlite::params![
+                    id,
+                    ts,
+                    action,
+                    format!("mcp.{id}.echo"),
+                    "ask",
+                    "ok",
+                    session_id,
+                    Option::<String>::None,
+                ],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn seeded_store() -> (Arc<Db>, AuditStore) {
+        let db = in_memory_db();
+        // 三条同族工具调用（不同后缀/时间/会话）+ 一条配置更新，时间故意乱序插入。
+        seed_record(&db, "a3", 300.0, "tool_call.result", Some("s2"));
+        seed_record(&db, "a1", 100.0, "tool_call", Some("s1"));
+        seed_record(&db, "a4", 400.0, "config_update", None);
+        seed_record(&db, "a2", 200.0, "tool_call.approval", Some("s1"));
+        let store = AuditStore::new(Arc::clone(&db));
+        (db, store)
+    }
+
+    #[test]
+    fn query_without_filter_returns_all_descending_and_respects_limit() {
+        let (_db, store) = seeded_store();
+        let all = store.query(&AuditFilter::default(), 100).unwrap();
+        assert_eq!(all.len(), 4);
+        // 时间倒序：a4(400) a3(300) a2(200) a1(100)。
+        assert_eq!(
+            all.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            vec!["a4", "a3", "a2", "a1"]
+        );
+
+        let limited = store.query(&AuditFilter::default(), 2).unwrap();
+        assert_eq!(limited.len(), 2);
+        assert_eq!(limited[0].id, "a4");
+    }
+
+    #[test]
+    fn query_filters_by_time_window() {
+        let (_db, store) = seeded_store();
+        let window = AuditFilter {
+            since_ms: Some(150.0),
+            until_ms: Some(300.0),
+            ..AuditFilter::default()
+        };
+        let rows = store.query(&window, 100).unwrap();
+        assert_eq!(
+            rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            vec!["a3", "a2"]
+        );
+    }
+
+    #[test]
+    fn query_action_prefix_matches_whole_family() {
+        let (_db, store) = seeded_store();
+        // 'tool_call' 前缀命中 tool_call / tool_call.approval / tool_call.result 三条，
+        // 不命中 config_update。
+        let rows = store
+            .query(
+                &AuditFilter {
+                    action: Some("tool_call".into()),
+                    ..AuditFilter::default()
+                },
+                100,
+            )
+            .unwrap();
+        assert_eq!(rows.len(), 3);
+        assert!(rows.iter().all(|r| r.action.starts_with("tool_call")));
+    }
+
+    #[test]
+    fn query_filters_by_session() {
+        let (_db, store) = seeded_store();
+        let rows = store
+            .query(
+                &AuditFilter {
+                    session_id: Some("s1".into()),
+                    ..AuditFilter::default()
+                },
+                100,
+            )
+            .unwrap();
+        assert_eq!(
+            rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            vec!["a2", "a1"]
+        );
+    }
+
+    #[test]
+    fn export_jsonl_writes_one_json_object_per_line_and_round_trips() {
+        let (_db, store) = seeded_store();
+        let dir = std::env::temp_dir().join(format!(
+            "merak-audit-jsonl-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("audit.jsonl");
+
+        let count = store
+            .export_jsonl(&AuditFilter::default(), 100, &path)
+            .unwrap();
+        assert_eq!(count, 4);
+
+        let text = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 4);
+        // 每行都是合法 AuditRecord JSON，且首行是时间倒序的最新记录。
+        let first: AuditRecord = serde_json::from_str(lines[0]).unwrap();
+        assert_eq!(first.id, "a4");
+        for line in lines {
+            let _record: AuditRecord = serde_json::from_str(line).unwrap();
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn export_jsonl_respects_filter_and_limit() {
+        let (_db, store) = seeded_store();
+        let dir = std::env::temp_dir().join(format!(
+            "merak-audit-jsonl-filter-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("audit-filtered.jsonl");
+
+        let count = store
+            .export_jsonl(
+                &AuditFilter {
+                    session_id: Some("s1".into()),
+                    ..AuditFilter::default()
+                },
+                100,
+                &path,
+            )
+            .unwrap();
+        assert_eq!(count, 2);
+        let lines: Vec<String> = std::fs::read_to_string(&path)
+            .unwrap()
+            .lines()
+            .map(str::to_string)
+            .collect();
+        assert_eq!(lines.len(), 2);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

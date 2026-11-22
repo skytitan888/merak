@@ -55,7 +55,8 @@ export const commands = {
 	 *  （内含 i64，BigInt 精度风险），故边界用字符串承载、在此解析为 object。
 	 */
 	callMcpTool: (serverId: string, tool: string, argumentsJson: string, sessionId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<McpToolCallResult>("call_mcp_tool", { serverId, tool, argumentsJson, sessionId }, options),
-	queryAuditEvents: (limit: number, options?: InvokeOptions) => __TAURI_INVOKE<AuditEvent_Serialize[]>("query_audit_events", { limit }, options),
+	queryAuditEvents: (filter: AuditQueryFilter_Deserialize | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<AuditEvent_Serialize[]>("query_audit_events", { filter, limit }, options),
+	exportAuditJsonl: (filter: AuditQueryFilter_Deserialize | null, limit: number, path: string, options?: InvokeOptions) => __TAURI_INVOKE<AuditExportResult>("export_audit_jsonl", { filter, limit, path }, options),
 	storeSecret: (secret: SecretWrite, options?: InvokeOptions) => __TAURI_INVOKE<null>("store_secret", { secret }, options),
 };
 
@@ -170,6 +171,46 @@ export type AuditEvent_Serialize = {
 	result: string,
 	sessionId: string | null,
 	checkpointId: string | null,
+};
+
+/**  JSONL 导出结果（E3S5 F10 底座）：返回落盘路径与实际写入行数，供前端展示与复核。 */
+export type AuditExportResult = {
+	path: string,
+	count: number,
+};
+
+/**
+ *  审计查询过滤（E3S5）。所有字段可选；`None` 不参与约束，全 `None` 退化为全量（受 limit 约束）。
+ * 
+ *  `action` 走 core 前缀匹配：传 `"tool_call"` 可一次覆盖 `tool_call` /
+ *  `tool_call.approval` / `tool_call.result` 整个工具调用族。时间为 Unix epoch ms（含边界）。
+ */
+export type AuditQueryFilter = AuditQueryFilter_Serialize | AuditQueryFilter_Deserialize;
+
+/**
+ *  审计查询过滤（E3S5）。所有字段可选；`None` 不参与约束，全 `None` 退化为全量（受 limit 约束）。
+ * 
+ *  `action` 走 core 前缀匹配：传 `"tool_call"` 可一次覆盖 `tool_call` /
+ *  `tool_call.approval` / `tool_call.result` 整个工具调用族。时间为 Unix epoch ms（含边界）。
+ */
+export type AuditQueryFilter_Deserialize = {
+	sinceMs?: number | null,
+	untilMs?: number | null,
+	action?: string | null,
+	sessionId?: string | null,
+};
+
+/**
+ *  审计查询过滤（E3S5）。所有字段可选；`None` 不参与约束，全 `None` 退化为全量（受 limit 约束）。
+ * 
+ *  `action` 走 core 前缀匹配：传 `"tool_call"` 可一次覆盖 `tool_call` /
+ *  `tool_call.approval` / `tool_call.result` 整个工具调用族。时间为 Unix epoch ms（含边界）。
+ */
+export type AuditQueryFilter_Serialize = {
+	sinceMs: number | null,
+	untilMs: number | null,
+	action: string | null,
+	sessionId: string | null,
 };
 
 export type ChatMessage = {

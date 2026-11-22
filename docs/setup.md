@@ -334,3 +334,21 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - react-hooks 7 实战门禁（eslint-plugin-react-hooks，set-state-in-effect/refs/immutability 极严）：①渲染期禁读 ref.current——宽度 token 用 useState 持有、resize 事件回调刷新，不用 ref；②effect 体禁同步 setState——跨档关抽屉收进 useShellTier 的 onTierChange 回调（resize→rAF 事件链），首载选中态用 Promise.resolve().then 微任务；③hook 声明顺序——回调里引用的 setState 必须在 useShellTier 之前声明，否则 immutability 报「accessed before declared」；④effect 内写 ref 允许（onTierChangeRef 在 useEffect 内赋值）。
 - 复验：`pnpm lint:web`（tsc --noEmit + eslint . + prettier . --check）exit 0（prettier 告警用 `pnpm exec prettier --write` 修）。Rust 零改动不跑 cargo；workspace-write 下 vite build 撞 spawn EPERM 的沙箱边界不变，类型门禁以 tsc 为准。
 - 已知边界（留后续）：右栏「上下文/工具区」M0 无真实内容，本 Story 只交付三区结构不设空占位栏；断点三处镜像靠注释约束、无构建期校验；前端无单测目录（Vitest/RTL 属 E1S5），连续缩放走查靠人工/浏览器；宽度持久化是本机 localStorage 非跨设备同步。
+
+## 26. 审计查询过滤、JSONL 导出与桥接修复（E3S5，2026-11-22 落地，详见 ADR-0018）
+
+- 范围（research/merak-m0-breakdown.md:86、:131-132）：在 E5S3 已落地的审计写路径（AuditStore 落 audit_events + 事件总线投影）之上，补读路径 `query_audit_events`（时间/动作/session 过滤）与 JSONL 导出 `export_audit_jsonl`（F10 数据底座）。
+- 勘察发现的潜伏 bug（本 Story 一并修复）：core 投影到总线的是 snake_case 领域 `AuditRecord`（action 为自由字符串），但 `emit_domain_event` 直接反序列化成 camelCase + `AuditAction` 枚举的 IPC `AuditEvent`，字段名与 action 类型双重不匹配——每条实时审计事件都静默落 warn 分支被丢弃，前端 audit:event 频道从未收到数据。修法：桥接处先反序列化 core 型再走唯一转换函数 `domain_audit_record_to_dto`，core 保持不认识传输格式。
+- core 层（src-tauri/src/core/audit/）：
+  - 新增 `AuditFilter{since_ms,until_ms,action,session_id}`（全 Option，全 None 退化全量；f64 字段只能 derive PartialEq 不能 Eq）。action 走 SQL `substr(action,1,?)=?` 前缀匹配，传 "tool_call" 一次覆盖 tool_call/.approval/.result 同族，参数化绑定不拼字符串。
+  - `AuditStore::query(filter,limit)` 动态拼 WHERE（ts>= / ts<= / action 前缀 / session_id=），ORDER BY ts DESC,id DESC LIMIT；空 filter 走简单查询。`export_jsonl(filter,limit,path)` 复用 query，BufWriter 逐行 serde_json + 换行写标准 JSONL，返回行数；IO 失败经新增 `AuditError::Io` 显式上抛。
+  - 抽 `row_to_record`/`collect_rows` 单一映射点，list_recent/query 复用。with_conn 闭包必须返 StorageResult：闭包内 `let collected=collect_rows(rows)?; Ok(collected)`，外层单 `?` 转 AuditError（误用 `??` 会报 E0277，见 ADR-0018 与本节踩坑）。
+  - 新增 6 测试（audit 模块 3→13）：无 filter 全量倒序+limit、since/until 时间窗、action 前缀、session 过滤、JSONL 写 4 行内容合法、带 filter+limit 导出 2 行；seed_record 直接插表绕过时钟控 ts。
+- IPC 层（src-tauri/src/ipc/）：
+  - types.rs 新增 `AuditQueryFilter`（camelCase 镜像 DTO）与 `AuditExportResult{path,count}`；query 命令签名从 `(limit)` 改为 `(filter: Option<AuditQueryFilter>, limit)`，空白字符串归一 None。
+  - 转换函数：`audit_filter_to_domain`、`domain_decision_to_dto`（三态 match）、`domain_action_to_dto`（tool_call* 前缀归 ToolCall，send/message_send 同归 MessageSend，未知保守归 MessageSend 不丢事件）、`domain_audit_record_to_dto`（查询与实时事件共用唯一映射）。
+  - `audit_to_app_error` 按变体归并稳定码 audit.storage_error/serde_error/export_io_error；命令内保留 audit.limit_too_large（>1000）并新增 audit.invalid_export_path。新 export 命令登记进 collect_commands!。
+  - debug 构建自动重导出 bindings.ts：`queryAuditEvents(filter,limit)`、`exportAuditJsonl(filter,limit,path)` 与两 DTO 入绑定；index.ts 补 AuditQueryFilter/AuditExportResult 再导出。
+- 复验：`cargo test --no-fail-fast` = lib **125**（新增 6，audit 模块共 13）+ mcp E2E 4 + rmcp 1 + provider 冒烟 2 = **132 passed / 0 failed**；`clippy --all-targets -D warnings` 净；`cargo fmt --check` 净（先 cargo fmt 修换行）；`pnpm lint:web`（tsc+eslint+prettier）exit 0。
+- 工程坑：with_conn 闭包错误类型推断——`Ok(collect_rows(rows))` 会让闭包被推断成返 rusqlite::Error 而非 StorageError，外层 `?` 报 AuditError 未实现 From<rusqlite::Error>；正确写法是闭包内先 `?` 归一（collect_rows(rows)? 绑定到变量）再包 Ok，外层用单 `?`。双重 `??` 仅适用于闭包自身返嵌套 Result 的场景。
+- 已知边界（留后续）：action 未知值兜底 message_send 是「不丢事件」取舍，严格分类需扩枚举；JSONL 是 limit≤1000 的受控快照非增量流式；审计查看 UI 与 Tauri 路径选择 dialog 不在本 Story，前端目前只拿到强类型命令与 DTO。
