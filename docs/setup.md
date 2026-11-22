@@ -375,3 +375,16 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 响应式：宽屏左右分栏；`max-width:859px`（镜像 --breakpoint-narrow:860px，@media 不能消费自定义属性）分区导航退化为顶部横向可换行条+下方内容，不新增抽屉机制；reduced-motion 下导航 transition 归零。全几何/色值只引 design token。
 - 复验：纯前端门禁仅 `pnpm lint:web`（tsc --noEmit + eslint + prettier）exit 0；首轮仅 router.ts prettier 告警，`pnpm exec prettier --write` 后全绿（pwsh NativeCommandError 是 stderr 噪音）。
 - 已知边界（留后续）：后三层后续 Story 只需把 SettingsPlaceholder 换真实视图，路由与外壳不动；冷启动只恢复一级入口（ADR-0019），子页深度恢复靠 hash；窄屏分区是横向条非抽屉；前端无单测（Vitest 属 E1S5），正确性靠 tsc+静态走查+人工/浏览器验证。
+
+## 29. 权限策略引擎骨架与四动作硬规则（E3S7，2026-11-22 落地，详见 ADR-0021）
+
+- 范围（research/merak-m0-breakdown.md:88）：PolicyDecision(allow/ask/deny) + 四动作硬规则枚举（付款/发信/删除/提交，任何档位不可关）；M0 只建模型与单测、不接执行面。依赖 E3S5。纯 Rust 后端，前端与 bindings 零改动。
+- 复用既有类型避免同义漂移：新模块 `core/policy` 直接引用 `core::audit::PolicyDecision{Allow,Ask,Deny}`（线值与 audit_events.decision CHECK 同源）与 `core::config::ApprovalMode{Strict,Balanced}`，不另造三态/档位枚举；core/mod.rs 去掉「policy 后续 Story 挂载」预留注释并 `pub mod policy`（字母序在 mcp 后 provider 前）。
+- 新类型（src-tauri/src/core/policy/mod.rs，单文件含 6 单测）：
+  - `SensitiveAction{Payment,SendMessage,Delete,Commit}` serde snake_case，线值 payment/send_message/delete/commit 与 ipc::types::AuditAction 四硬暂停变体同形（core 不依赖 IPC）；`ALL` 常量固定四元顺序；`as_str()` 稳定线值；`is_hard_gated()` 编译期穷举 match 恒 true，新增变体强制显式处理。
+  - `PolicyRequest{action,target}`（target 对齐 F3 拦截器入参，M0 求值不使用但保留）、`PolicyVerdict{decision,reason}`、`VerdictReason{HardGateStrictAsk,HardGateBalancedAsk}` 稳定理由码（非终端文案，本地化留 UI 层）。
+  - `PolicyEngine` 无状态单元结构体（Copy/Default），`evaluate(mode,&PolicyRequest)->PolicyVerdict` 纯函数：`(mode,action)` 穷举 match，四动作在 Strict 与 Balanced 下都返 Ask——Balanced 低风险自动放行对硬暂停不生效，体现「任何档位不可关」。
+- 边界纪律：M0 不产出 Deny（拒绝是人工审批 UI 的裁决，引擎只把硬暂停抬到人工确认，Deny 留 M1 拦截器）；不改 mcp::runtime::ApprovalGate/AskAndAllowGate 执行链、不暴露 IPC/specta（breakdown:216 接线属 M1）。
+- 工程坑：clippy `-D warnings` 拦 `default_constructed_unit_structs`——单元结构体测试里写 `PolicyEngine` 而非 `PolicyEngine::default()`；初版 is_hard_gated 的 match 漏写一个 `|`（编译错误），修后过。cargo fmt 自动规范多行换行。
+- 复验：`cargo test --no-fail-fast` = lib **131**（新增 6 policy，前值 125+6 自洽）+ mcp E2E 4（MODULE_NOT_FOUND merak-definitely-missing-entry.cjs 是 missing_binary 负向测试预期输出）+ rmcp 1 + provider 冒烟 2 = **138 passed / 0 failed**；clippy --all-targets -D warnings 净；cargo fmt --check 净。前端零改动不跑 pnpm。
+- 已知边界（留 M1）：未接 ApprovalGate 真实拦截、无 IPC 命令/UI、Balanced 对非硬暂停动作的自动放行规则未建模（M0 仅硬暂停一类）、策略不持久化（求值实时基于传入档位）。

@@ -7,7 +7,7 @@
 //! - `vault`：密钥保险库（SecretStore trait + keyring 原生后端 + 内存后端，E3S4）。
 //! - `mcp`：MCP server 配置仓储与密钥注入（SQLite + vault 组合，E5S2）。
 //! - `audit`：审计记录落库与事件总线投影（E5S3 最小切片，E3S5 扩展策略面）。
-//! - `policy`：后续 Story 挂载（E3S7）。
+//! - `policy`：权限策略引擎骨架——四动作硬规则与三态决策纯函数求值（E3S7）。
 //!
 //! core 不依赖 tauri，便于在普通 `cargo test` 里无窗口单测；传输层（`crate::ipc`）
 //! 负责把 core 的领域类型与 IPC DTO 互转。
@@ -17,6 +17,7 @@ pub mod config;
 pub mod eventbus;
 pub mod logging;
 pub mod mcp;
+pub mod policy;
 pub mod provider;
 pub mod session;
 pub mod storage;
