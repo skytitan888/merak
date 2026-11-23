@@ -21,6 +21,13 @@ pub enum McpRuntimeError {
     /// 调用被取消令牌主动取消。
     #[error("tool {tool} on {server_id} was cancelled")]
     Cancelled { server_id: String, tool: String },
+    /// 硬暂停动作被人工拒绝（M1S14/F3）：工具未执行。
+    #[error("tool {tool} on {server_id} denied by approval policy: {reason}")]
+    Denied {
+        server_id: String,
+        tool: String,
+        reason: String,
+    },
     /// 工具返回了 MCP `isError` 语义的错误结果。
     #[error("tool {tool} on {server_id} returned an error: {message}")]
     ToolError {
@@ -49,6 +56,7 @@ impl McpRuntimeError {
             McpRuntimeError::Protocol(_) => "mcp.runtime.protocol_error",
             McpRuntimeError::Timeout { .. } => "mcp.runtime.timeout",
             McpRuntimeError::Cancelled { .. } => "mcp.runtime.cancelled",
+            McpRuntimeError::Denied { .. } => "mcp.runtime.approval_denied",
             McpRuntimeError::ToolError { .. } => "mcp.runtime.tool_error",
             McpRuntimeError::NoTextContent { .. } => "mcp.runtime.no_text_content",
             McpRuntimeError::Config(_) => "mcp.runtime.config_error",
@@ -88,6 +96,14 @@ mod tests {
                     tool: "t".into(),
                 },
                 "mcp.runtime.cancelled",
+            ),
+            (
+                McpRuntimeError::Denied {
+                    server_id: "s".into(),
+                    tool: "t".into(),
+                    reason: "rejected".into(),
+                },
+                "mcp.runtime.approval_denied",
             ),
         ];
         for (err, code) in cases {

@@ -488,3 +488,14 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 类型踩坑（windows 0.62.2）：BOOL 是 windows::core newtype（.as_bool()/BOOL(n)，非 Foundation）；BSTR 在 windows::core，SetValue 收 &BSTR；GetModuleHandleW 返 HMODULE 需 .into() 转 HINSTANCE，CreateWindowExW 的实例参是 Option<HINSTANCE>；HRESULT 在 windows::core 不在 Foundation，from_win32 需传 u32（GetLastError().0）；RegisterClassW 失败用 GetLastError 转 HRESULT；ShowWindow 返 BOOL 是 must_use。
 - 门禁：cargo clippy --all-targets -D warnings 净、cargo fmt --check 净、cargo test --no-fail-fast 全绿（lib 143 + mcp_e2e 4 + rmcp 1 + paths_guard 1 + provider_live_smoke 2）。cargo run 在沙箱撞 os error 5（360 瞬时锁），直接跑 target/debug/examples 下 exe + 重试解决。example 非 Windows 平台 cfg 置空，三平台 cargo check --all-targets 保持绿。
 - 结论：UIA 核心机制 GO，E5 留 M1；VLM 截图兜底（M1S26）不取消仍作第二路径。浏览器/WebView2 与 Store XAML 在非沙箱环境的可达性留 M1S25 各自 spike。
+
+## 37. 真实审批拦截器：四动作硬暂停与 Deny 裁决接入 MCP 运行时（M1S14，2026-11-24 落地，详见 ADR-0029）
+
+- 范围（卡 9c9044a9，关键路径 A 起点）：把 M0/E3S7 的纯函数 `core::policy::PolicyEngine` 接成 `mcp::runtime::ApprovalGate` 真实拦截器，补齐 M0 刻意缺失的 `Deny` 裁决；四动作（付款/发信/删除/提交）在 Strict/Balanced 任一档强制经人工通道，拒绝后工具零执行。边界：不含 IPC/弹窗（M1S16）、不含档位持久化与 Balanced 自动放行（M1S15）、不改生产 `McpHub` 门面（随 M1S16 装配）。
+- 新模块 `src-tauri/src/mcp/approval.rs`：①纯函数 `classify_sensitive_action(tool_name)->Option<SensitiveAction>`，关键词子串匹配，优先级 付款>删除>提交>发信（爆炸半径序，确定性），非敏感返 None；这是 M1 占位，未来由工具级声明取代。②`ApprovalPrompter` trait（人工裁决接缝，M1S16 接 IPC）+ `DenyAllPrompter`（失败关闭默认）/`ScriptedPrompter`（脚本队列，耗尽回退 Deny）。③`PolicyApprovalGate{engine,mode,prompter}` 实现既有 `ApprovalGate`：非敏感保守 Ask 不进 prompter，敏感走 PolicyEngine→prompter 三态。复用 `core::audit::PolicyDecision` 不造同义枚举，`AskAndAllowGate` 保留兼容。
+- 运行时拦截 `mcp/runtime.rs::invoke_tool`：审批态审计后、取消检查与后端调用前插入 Deny 块——先写结果审计（`deny/denied` 与 `ask/pending` 配对），再返 `McpRuntimeError::Denied`，稳定码 `mcp.runtime.approval_denied`；Ask/Allow 路径零改动（M0 带审计放行零回归）。
+- 错误变体：`mcp/error.rs` 加 `Denied{server_id,tool,reason}`，`code()` 映射 `mcp.runtime.approval_denied`，thiserror 派生，错误码稳定串测试同步加断言。
+- 测试（新增 9 个，lib 143→152）：approval.rs 6 个（分类器四动作+大小写+非敏感、关键词冲突优先级、非敏感不进通道、四动作×两档全矩阵、三裁决透传、DenyAll 失败关闭、Scripted 耗尽 Deny）；runtime 2 个（`FixedDecisionGate`+`CountingMemoryBackend` 断言 Deny 后后端调用数=0 且审计两条 deny 记录、Allow 正常放行且后端恰好 1 次）；error 码 1 个。
+- 编译踩坑：测试门 `FixedDecisionGate` 初版 derive 了 `Default`，但 `PolicyDecision` 无 `Default` 实现报 E0277——去掉该 derive，测试门一律经 `new` 显式构造。
+- 门禁：cargo test --no-fail-fast 全绿（lib 152 + mcp_e2e 4 + rmcp 1 + paths_guard 1 + provider_live_smoke 2）；clippy --all-targets -D warnings 净；cargo fmt 首次有多行换行 diff，自动 fmt 后 --check 净。前端零改动（无 IPC/契约变更，不产 bindings）。
+- 已知边界：关键词分类器有误判/漏判面（ADR 登记为占位）；生产 IPC 路径仍走旧 Hub，端到端审批弹窗待 M1S16+M1S11；新错误变体的前端本地化在 M1S16 接线时处理。

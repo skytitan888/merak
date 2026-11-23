@@ -13,6 +13,7 @@
 //! 分层：本模块是应用服务层，组合 `core` 的存储/审计/事件能力与 rmcp 传输；
 //! `core::mcp` 保持纯 Rust 无 tauri 依赖，本模块允许 async 与 rmcp 类型。
 
+pub mod approval;
 pub mod backend;
 pub mod error;
 pub mod hub;
@@ -21,6 +22,10 @@ pub mod runtime;
 pub mod stdio;
 pub mod types;
 
+pub use approval::{
+    classify_sensitive_action, ApprovalPrompter, DenyAllPrompter, PolicyApprovalGate,
+    ScriptedPrompter,
+};
 pub use backend::{RawToolOutput, ToolBackend};
 pub use error::{McpRuntimeError, McpRuntimeResult};
 pub use hub::McpHub;

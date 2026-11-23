@@ -167,7 +167,7 @@ impl McpRuntime {
             target: target.clone(),
         });
 
-        // 2. 审批态审计（ask 记录，证明工具调用进入了人工确认语义）。
+        // 2. 审批态审计（ask/deny 记录，证明工具调用进入了人工确认语义）。
         self.audit_tool_call(
             format!("{request_id}-approval"),
             &target,
@@ -175,6 +175,23 @@ impl McpRuntime {
             "pending",
             request.session_id.clone(),
         )?;
+
+        // 2b. 人工拒绝（M1S14/F3）：硬暂停动作被 Deny 后工具绝不执行，落 denied 结果审计并上抛
+        // 可解释错误。Ask/Allow 维持 M0「带审计放行」语义，不改动既有调用链（零回归）。
+        if decision == PolicyDecision::Deny {
+            self.audit_tool_call(
+                format!("{request_id}-result"),
+                &target,
+                PolicyDecision::Deny,
+                "denied",
+                request.session_id.clone(),
+            )?;
+            return Err(McpRuntimeError::Denied {
+                server_id: request.server_id.clone(),
+                tool: request.tool.clone(),
+                reason: "hard-gated action rejected by human approval".to_string(),
+            });
+        }
 
         // 调用前若已取消，直接收敛为取消结局。
         if cancel.is_cancelled() {
@@ -382,6 +399,56 @@ mod tests {
         }
     }
 
+    /// 可配置裁决的测试审批门：固定返回一个决策，记录被询问次数。
+    // 不 derive Default：PolicyDecision 无 Default 实现，测试门一律经 new 显式构造。
+    #[derive(Debug)]
+    struct FixedDecisionGate {
+        decision: PolicyDecision,
+        calls: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl FixedDecisionGate {
+        fn new(decision: PolicyDecision) -> Self {
+            Self {
+                decision,
+                calls: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl ApprovalGate for FixedDecisionGate {
+        async fn decide(&self, _request: &ToolCallRequest) -> PolicyDecision {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.decision
+        }
+    }
+
+    /// 带调用计数的内存后端，用于断言 Deny 时后端零调用。
+    #[derive(Debug, Default)]
+    struct CountingMemoryBackend {
+        inner: MemoryToolBackend,
+        call_count: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    #[async_trait::async_trait]
+    impl ToolBackend for CountingMemoryBackend {
+        async fn list_tools(&self, server_id: &str) -> McpRuntimeResult<Vec<McpToolInfo>> {
+            self.inner.list_tools(server_id).await
+        }
+
+        async fn call_tool(
+            &self,
+            server_id: &str,
+            tool: &str,
+            arguments: &serde_json::Map<String, serde_json::Value>,
+        ) -> McpRuntimeResult<RawToolOutput> {
+            self.call_count
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.inner.call_tool(server_id, tool, arguments).await
+        }
+    }
+
     #[tokio::test]
     async fn happy_path_writes_ask_then_ok_audit_and_returns_text() {
         let h = harness_with_tools(|b| {
@@ -512,5 +579,92 @@ mod tests {
             .expect("protocol ok");
         assert!(result.is_tool_error);
         assert_eq!(result.text, "bad input");
+    }
+
+    // ── M1S14 真实审批拦截（Deny/Allow 三态）──
+
+    /// 装配带可裁决门与调用计数后端的运行时。
+    fn runtime_with_gate(
+        gate: FixedDecisionGate,
+        backend: CountingMemoryBackend,
+    ) -> (Arc<Db>, McpRuntime, Arc<std::sync::atomic::AtomicUsize>) {
+        let db = Arc::new(Db::open_in_memory().expect("in-memory db"));
+        let bus = Arc::new(EventBus::new());
+        let audit = Arc::new(AuditStore::with_bus(Arc::clone(&db), Arc::clone(&bus)));
+        let call_count = Arc::clone(&backend.call_count);
+        let runtime = McpRuntime::new(Arc::new(backend), audit, bus, Arc::new(gate));
+        (db, runtime, call_count)
+    }
+
+    #[tokio::test]
+    async fn denied_call_aborts_before_backend_and_audits_deny() {
+        let backend = CountingMemoryBackend {
+            inner: MemoryToolBackend::new().with_tool(
+                "echo",
+                "delete_file",
+                None,
+                "must-not-run",
+                false,
+            ),
+            call_count: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        };
+        let gate = FixedDecisionGate::new(PolicyDecision::Deny);
+        let (db, runtime, call_count) = runtime_with_gate(gate, backend);
+
+        let err = runtime
+            .invoke_tool(&sample_request(None), &CancelToken::new())
+            .await
+            .expect_err("deny must abort the call");
+        assert_eq!(err.code(), "mcp.runtime.approval_denied");
+        // 关键安全断言：拒绝后后端零调用，工具副作用不发生。
+        assert_eq!(
+            call_count.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "backend must never be invoked after Deny"
+        );
+
+        // 两条审计：审批态(deny/pending) + 结果态(deny/denied)，均为 Deny 决策。
+        let records = db
+            .with_conn(|c| {
+                let mut stmt = c
+                    .prepare("SELECT decision, result FROM audit_events ORDER BY id")
+                    .unwrap();
+                let rows: Vec<(String, String)> = stmt
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                    .unwrap()
+                    .map(Result::unwrap)
+                    .collect();
+                Ok(rows)
+            })
+            .unwrap();
+        assert_eq!(
+            records,
+            vec![
+                ("deny".to_string(), "pending".to_string()),
+                ("deny".to_string(), "denied".to_string()),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn allowed_gate_runs_backend_and_writes_allow_result() {
+        // 零回归：除 Ask 外，显式 Allow 也必须正常放行（新增 Deny 不改变放行路径）。
+        let backend = CountingMemoryBackend {
+            inner: MemoryToolBackend::new().with_tool("echo", "echo", None, "merak-ok", false),
+            call_count: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        };
+        let gate = FixedDecisionGate::new(PolicyDecision::Allow);
+        let (_db, runtime, call_count) = runtime_with_gate(gate, backend);
+
+        let result = runtime
+            .invoke_tool(&sample_request(None), &CancelToken::new())
+            .await
+            .expect("allow must proceed");
+        assert_eq!(result.text, "merak-ok");
+        assert_eq!(
+            call_count.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "Allow must reach the backend exactly once"
+        );
     }
 }
