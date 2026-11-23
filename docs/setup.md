@@ -451,7 +451,7 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 复验：pnpm test = 4 files 18 passed（需提权环境，workspace-write 下 esbuild spawn EPERM）；pnpm lint:web exit 0；cargo test --no-fail-fast = lib 140（含 paths 4）+ mcp_e2e 4 + rmcp 1 + paths_guard 1（默认 bat 走 skip、junction 下完整断言）+ provider_live_smoke 2 全 ok；clippy --all-targets -D warnings Finished 净；cargo fmt --check 净（重写 paths_guard 后先 fmt 再验）。
 - 已知边界（留后续）：mockTauri 是对 Tauri 2.12.5 内部 API 的手工建模，升级 @tauri-apps/api 大版本需按源码复核；集成测试本机受限环境走 skip，完整断言依赖 E1S4 的 CI；M0 不追求前端覆盖率指标，WebView 级端到端（Playwright 类）留 M1。
 
-## 34. CI 流水线本地落地与远端待办（E1S4，2026-11-22，详见 ADR-0026）
+## 34. CI 流水线落地与远端闭环（E1S4，2026-11-22 本地落地 / 2026-11-23 远端闭环，详见 ADR-0026）
 
 - 范围（卡 c29242f7 五步）：GitHub Actions 单一 workflow + OS 矩阵；Windows 跑 fmt/clippy/cargo test/tsc/eslint/Vitest 并打 Windows 安装包 artifact，macOS/Ubuntu 仅 cargo check 防平台 API 泄漏；pnpm/Rust 缓存与 frozen lockfile；签名/release 注释占位；PR 与 main push 触发。
 - 交付物：.github/workflows/ci.yml（15 步）。矩阵 windows-latest(full-gate=true)/macos-latest/ubuntu-latest(full-gate=false)，重步骤 if: matrix.full-gate；三 OS 都跑 cargo check --all-targets。
@@ -461,8 +461,10 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 打包：直接 pnpm tauri:build（beforeBuildCommand 先 pnpm build），不引 tauri-apps/tauri-action 的 release 模式；upload-artifact 通配 target/release/bundle/**/*.{msi,exe}，if-no-files-found: error，保留 14 天；permissions: contents: read 保证零发布副作用。concurrency 按 ref 取消旧 run，fail-fast:false 三平台独立报结果。
 - 本地验证（无远端能做到的上限）：yaml@2.9.1 解析校验结构（15 步/三矩阵/if 门控）、prettier --check 净、每条命令与 package.json scripts/Cargo.toml/tauri.conf.json 逐项对齐、action 版本联网核对。workspace-write 无法跑 GHA runner，真实绿勾留待远端。
 - 分支保护（远端仓库 Settings → Branches，非 YAML）：建规则要求 ci workflow 三矩阵全绿、勾选 Require branches to be up to date before merging、必要时要求线性历史/评审人数。
-- 【硬验收未满足，卡保持 backlog】当前仓库无 git 远端（git remote -v 为空）、无真实 PR，卡面"全矩阵通过+artifact 可下载"无法闭环。远端就绪收尾：①建 GitHub 仓库 git remote add origin 并推 main+验证分支开 PR；②观察三矩阵全绿、下载 merak-windows-installer 确认含 msi/exe；③首跑按 runner 实际报错修 YAML（如 webkit 包名）；④配分支保护；⑤以真实 run 链接为证据 record-external-outcome 标 done。
-- 已知边界：workflow 未经真实 runner 执行；签名/release 仅注释占位（待发布 Story 配 TAURI_SIGNING_PRIVATE_KEY）；MCP/真实 provider E2E 在 CI 仍 skip，需要时另建带 secrets 的专用 workflow。
+- 【硬验收已闭环，2026-11-23】私有仓 https://github.com/skytitan888/merak 经 gh OAuth（scopes repo/workflow，不接触 PAT 明文）建仓推 main。首跑 run 45155710968（sha a3e4c8a）ubuntu/macos 全绿、windows 仅 Upload artifact 一步失败：根 workspace 的 target 在仓库根，glob 误带 src-tauri/ 前缀零匹配；同跑还暴露 builder.rs 的 Typescript import 在 release 下 unused。commit d2f941d 修 glob 为 target/release/bundle/** 并给 import 加 #[cfg(debug_assertions)] 门控。
+- 复跑 run [45187453552](https://github.com/skytitan888/merak/actions/runs/45187453552)（sha d2f941d，conclusion=success）三矩阵全绿（ubuntu 3m25s/macos 55s/windows 29m48s）；gh run download 实测 merak-windows-installer 可下载且含 msi/Merak_0.1.0_x64_en-US.msi（7,725,056 字节）与 nsis/Merak_0.1.0_x64-setup.exe（5,459,894 字节）两个非空包。联网纪律：所有 gh/git 命令先清 127.0.0.1:7890 死代理 env，否则 gh 误判 keyring token invalid；首次 push 撞 curl 55 用 http.version HTTP/1.1 + postBuffer 重试解决。
+- 剩余人工项（非代码）：分支保护需在 GitHub Settings → Branches 配规则（要求 ci 三矩阵全绿 + Require branches to be up to date before merging）；看板卡 c29242f7 以真实 run 链接 record-external-outcome 标 done。
+- 已知边界：签名/release 仅注释占位（待发布 Story 配 TAURI_SIGNING_PRIVATE_KEY）；MCP/真实 provider E2E 在 CI 仍 skip（缺 MERAK_E2E__/MERAK_PROVIDER__ 按设计优雅跳过），需要时另建带 secrets 的专用 workflow。
 
 ## 35. 对话接通真实 provider：ChatBackend 解析接缝与激活配置（计划外集成，2026-11-23，详见 ADR-0027）
 
