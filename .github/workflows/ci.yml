@@ -137,9 +137,11 @@ jobs:
         with:
           name: merak-windows-installer
           # 通配覆盖 msi/nsis/exe，bundle 目标调整时不必改 workflow。
+          # 注意路径无 src-tauri/ 前缀：根 Cargo.toml 是 workspace，cargo/tauri 的
+          # target 目录落在仓库根 target/（runner 实测 D:\a\merak\merak\target\...）。
           path: |
-            src-tauri/target/release/bundle/**/*.msi
-            src-tauri/target/release/bundle/**/*.exe
+            target/release/bundle/**/*.msi
+            target/release/bundle/**/*.exe
           if-no-files-found: error
           retention-days: 14
 

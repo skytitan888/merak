@@ -5,6 +5,8 @@
 //! 并向应用入口提供装配好的构建器。新增 IPC 时在 commands.rs 加命令并登记到
 //! `register`，绑定路径与导出策略集中在这里维护。
 
+// Typescript 仅用于 debug 块的绑定导出；release 下不导入，避免 unused import 警告。
+#[cfg(debug_assertions)]
 use specta_typescript::Typescript;
 use tauri_specta::Builder;
 
