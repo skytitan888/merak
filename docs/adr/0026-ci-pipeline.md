@@ -35,3 +35,12 @@ E1S4 要求 GitHub Actions：Windows 跑 fmt/clippy/cargo test/tsc/eslint 并出
 3. 首次运行若有 runner 环境报错，按日志修 workflow 并复跑至全绿。
 4. 仓库 Settings → Branches 建保护规则：要求 `ci` 三矩阵全绿、Require branches to be up to date before merging。
 5. 全绿后把看板卡 c29242f7 以真实 run 链接为证据 record-external-outcome 标 done。
+
+## 远端闭环记录（2026-11-23 更新，收尾清单 1-3、5 已满足）
+
+- 建仓与认证：私有仓 `https://github.com/skytitan888/merak`，经 `gh auth login` 浏览器 OAuth 授权（token scopes 含 repo/workflow），全程不接触 PAT 明文。首次 push 撞 `curl 55 Send failure / Connection was reset`，本地 git config 调 `http.version=HTTP/1.1`、`http.postBuffer=524288000`、放宽 lowSpeed 后重试成功；所有 gh/git 联网命令须先清空 127.0.0.1:7890 死代理 env，否则 gh 误判 keyring token invalid。
+- 首跑（run [45155710968](https://github.com/skytitan888/merak/actions/runs/45155710968)，sha a3e4c8a）：ubuntu/macos 两矩阵 cargo check 全绿；windows 的 cargo check/fmt/clippy/cargo test/web lint/Vitest/Tauri 打包全部通过，**唯一失败步骤是 Upload Windows installer artifacts**。`--log-failed` 定位根因：根 Cargo.toml 是 workspace，cargo/tauri 的 target 落在仓库根 `target/`（runner 实测 `D:\a\merak\merak\target\release\bundle\...`），而 upload glob 误带 `src-tauri/` 前缀致零匹配（if-no-files-found: error）。同跑还暴露一个 release-only 警告：`builder.rs` 的 `specta_typescript::Typescript` import 唯一使用点在 `#[cfg(debug_assertions)]` 块，release 下变 unused。
+- 修复（commit d2f941d）：upload path 改 `target/release/bundle/**/*.{msi,exe}`（去前缀）；`Typescript` import 加 `#[cfg(debug_assertions)]` 门控。本地复验 prettier 净、grep 确认无其他错误路径、debug cargo check Finished。
+- 复跑（run [45187453552](https://github.com/skytitan888/merak/actions/runs/45187453552)，sha d2f941d，conclusion=success）：三矩阵全绿——ubuntu 3m25s、macos 55s、windows 29m48s（含完整门禁+打包+artifact 上传）。`gh run download` 实测 `merak-windows-installer` 可下载且含两个非空安装包：`msi/Merak_0.1.0_x64_en-US.msi`（7,725,056 字节 ≈7.37 MiB）、`nsis/Merak_0.1.0_x64-setup.exe`（5,459,894 字节 ≈5.21 MiB），与 runner 日志体积吻合。
+- 状态修订：原"无远端无法闭环、卡保持 backlog"的边界随上述真实 run 解除；本 ADR 的本地静态验证结论全部被 runner 实测确认，未出现预判外的 webkit 包名/tauri 前置问题。
+- 仍未做（非本 Story 代码范围）：分支保护规则是 GitHub 仓库 Settings 的人工策略（收尾清单第 4 项），需在 Settings → Branches 配置要求 ci 三矩阵全绿 + Require branches to be up to date before merging；代码签名/自动 release 仍按决策 5 保持注释占位。
