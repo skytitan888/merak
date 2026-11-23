@@ -476,3 +476,15 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 测试：Rust 新增 3 个 ChatBackend 单测（StubBackend 替身验证 None 回落/Some 注入/Err 透传，spawn 流用 StreamDone oneshot 确定性等待而非 yield_now 轮询），全套 lib 143+集成 8 全绿；前端新增 useProviders.test.ts 4 用例（首载合并/ config 失败降级/setActive 下推与收敛/失败 actionError），pnpm test 5 文件 22 用例全过。
 - 门禁：cargo test --no-fail-fast 全绿、clippy -D warnings 净、fmt --check 净、pnpm lint:web exit 0。bindings 自动重导出 setActiveProvider(string|null)。
 - 已知边界：真实端到端对话仍需用户配有效 key（provider_live_smoke 缺 MERAK_PROVIDER_* 仍 skip）；M0 单激活 provider，不做按会话选 provider；激活切换不发审计事件；config.json 是运行期数据不进版本库；本集成无看板卡，在 ADR-0027 与本节登记。
+
+## 36. UIA 驱动可行性 spike：技术路径 GO 与沙箱/焦点约束（M1S24，2026-11-24 落地，详见 ADR-0028）
+
+- 范围（卡 0983e370）：限时前置门，验证 UI Automation 能否读元素树、后台写控件值、不抢焦点，决定 F8 computer-use 留 M1 还是顺延 M2。产出两个 `#![cfg(target_os="windows")]` example（不进生产、不进默认 cargo test，手动 `cargo run --example`），复用已缓存 windows 0.62.2，零新依赖。
+- 载体：`src-tauri/examples/uia_spike.rs`（跨进程/沙箱调查，含 broker 定位、Shell 激活、attach 模式、分级清理）与 `src-tauri/examples/uia_selftest.rs`（in-process 自托管经典 Win32 EDIT，分离 UIA 机制与沙箱隔离两个变量）。Cargo.toml 的 windows features 追加 Win32_UI_Accessibility/Win32_System_Com/Win32_System_Threading/Win32_UI_Shell。
+- 发现 1（环境，非 UIA 缺陷）：DSH 沙箱 Job Object 隔离。IsProcessInJob 实测 pwsh 与全部子进程 IN-JOB，沙箱内连 explorer 都不可见；pwsh/记事本/spike 同为 Medium IL（S-1-16-8192），跨进程 PostMessage 仍 0x80070005，排除 UIPI/IL 差异，阻塞来自 Job 边界。attach 真实记事本时 ElementFromHandle/FindAll/CurrentName 成功但子树仅 Window(50032)+TitleBar(50037)，客户区 XAML 内容不可见。跨应用最终验收移到 windows-latest runner 或真机。
+- 发现 2（系统模型）：Win11 Store 记事本是 broker 多实例，spawn 的 pid 是无窗口启动器（MainWindowHandle=0），真实窗口归另一常驻宿主；App Execution Alias 必须 ShellExecuteExW 激活，CreateProcess 确定性不起窗。M1S25 启动走 Shell、定位按窗口标题/UIA 元素而非 pid。
+- 发现 3（技术 GO）：uia_selftest 在沙箱内自托管窗口实测退出码 0——CoCreateInstance/ElementFromHandle/FindAll(Subtree) 枚举到 8 元素含 Edit(50004)，ValuePattern::SetValue 后台写入后 CurrentValue 完整回读。关键实现点：父窗必须 WS_VISIBLE（UIA 对祖先不可见的客户区控件按 IsVisible=false 排除），用离屏坐标 -32000 + SW_SHOWNOACTIVATE 使其入树但不闪烁。
+- 发现 4（焦点约束，确定性归因）：SetValue 前连续 3 次 100ms 采样前台恒定且非本窗口，SetValue 一返回前台即变成本窗口——经典 EDIT 的 ValuePattern::SetValue 会激活宿主窗口。M1S25 缓解项：写后 SetForegroundWindow 还原（可能需 AttachThreadInput）/对消息型控件走 WM_SETTEXT/优先 InvokePattern/离屏宿主。
+- 类型踩坑（windows 0.62.2）：BOOL 是 windows::core newtype（.as_bool()/BOOL(n)，非 Foundation）；BSTR 在 windows::core，SetValue 收 &BSTR；GetModuleHandleW 返 HMODULE 需 .into() 转 HINSTANCE，CreateWindowExW 的实例参是 Option<HINSTANCE>；HRESULT 在 windows::core 不在 Foundation，from_win32 需传 u32（GetLastError().0）；RegisterClassW 失败用 GetLastError 转 HRESULT；ShowWindow 返 BOOL 是 must_use。
+- 门禁：cargo clippy --all-targets -D warnings 净、cargo fmt --check 净、cargo test --no-fail-fast 全绿（lib 143 + mcp_e2e 4 + rmcp 1 + paths_guard 1 + provider_live_smoke 2）。cargo run 在沙箱撞 os error 5（360 瞬时锁），直接跑 target/debug/examples 下 exe + 重试解决。example 非 Windows 平台 cfg 置空，三平台 cargo check --all-targets 保持绿。
+- 结论：UIA 核心机制 GO，E5 留 M1；VLM 截图兜底（M1S26）不取消仍作第二路径。浏览器/WebView2 与 Store XAML 在非沙箱环境的可达性留 M1S25 各自 spike。
