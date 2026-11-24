@@ -14,6 +14,7 @@
 //! `core::mcp` 保持纯 Rust 无 tauri 依赖，本模块允许 async 与 rmcp 类型。
 
 pub mod approval;
+pub mod approval_registry;
 pub mod backend;
 pub mod error;
 pub mod hub;
@@ -25,6 +26,9 @@ pub mod types;
 pub use approval::{
     classify_sensitive_action, ApprovalPrompter, DenyAllPrompter, PolicyApprovalGate,
     ScriptedPrompter,
+};
+pub use approval_registry::{
+    ApprovalRegistry, ApprovalResolveOutcome, IpcApprovalPrompter, PendingApproval,
 };
 pub use backend::{RawToolOutput, ToolBackend};
 pub use error::{McpRuntimeError, McpRuntimeResult};

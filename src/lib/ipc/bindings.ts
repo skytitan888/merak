@@ -67,6 +67,10 @@ export const commands = {
 	 *  （内含 i64，BigInt 精度风险），故边界用字符串承载、在此解析为 object。
 	 */
 	callMcpTool: (serverId: string, tool: string, argumentsJson: string, sessionId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<McpToolCallResult>("call_mcp_tool", { serverId, tool, argumentsJson, sessionId }, options),
+	/**  列出当前所有待人工裁决的审批请求（前端弹窗轮询/事件驱动拉取）。 */
+	listPendingApprovals: (options?: InvokeOptions) => __TAURI_INVOKE<PendingApproval_Serialize[]>("list_pending_approvals", undefined, options),
+	/**  提交人工裁决（Allow/Ask/Deny）。请求不存在或已处理时返回稳定错误码，不视为崩溃。 */
+	submitApprovalDecision: (requestId: string, decision: PolicyDecision, options?: InvokeOptions) => __TAURI_INVOKE<null>("submit_approval_decision", { requestId, decision }, options),
 	queryAuditEvents: (filter: AuditQueryFilter_Deserialize | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<AuditEvent_Serialize[]>("query_audit_events", { filter, limit }, options),
 	exportAuditJsonl: (filter: AuditQueryFilter_Deserialize | null, limit: number, path: string, options?: InvokeOptions) => __TAURI_INVOKE<AuditExportResult>("export_audit_jsonl", { filter, limit, path }, options),
 	storeSecret: (secret: SecretWrite, options?: InvokeOptions) => __TAURI_INVOKE<null>("store_secret", { secret }, options),
@@ -382,6 +386,40 @@ export type McpTool_Serialize = {
 };
 
 export type MessageRole = "user" | "assistant" | "system" | "tool";
+
+/**
+ *  待人工裁决的审批请求快照（M1S16，对应 mcp 层 `PendingApproval`）。
+ * 
+ *  由 `list_pending_approvals` 命令返回，前端弹窗（M1S11）据此渲染并经
+ *  `submit_approval_decision` 回传三态裁决。字段 camelCase，action 为硬暂停动作线值。
+ */
+export type PendingApproval = PendingApproval_Serialize | PendingApproval_Deserialize;
+
+/**
+ *  待人工裁决的审批请求快照（M1S16，对应 mcp 层 `PendingApproval`）。
+ * 
+ *  由 `list_pending_approvals` 命令返回，前端弹窗（M1S11）据此渲染并经
+ *  `submit_approval_decision` 回传三态裁决。字段 camelCase，action 为硬暂停动作线值。
+ */
+export type PendingApproval_Deserialize = {
+	requestId: string,
+	action: string,
+	target: string,
+	sessionId?: string | null,
+};
+
+/**
+ *  待人工裁决的审批请求快照（M1S16，对应 mcp 层 `PendingApproval`）。
+ * 
+ *  由 `list_pending_approvals` 命令返回，前端弹窗（M1S11）据此渲染并经
+ *  `submit_approval_decision` 回传三态裁决。字段 camelCase，action 为硬暂停动作线值。
+ */
+export type PendingApproval_Serialize = {
+	requestId: string,
+	action: string,
+	target: string,
+	sessionId: string | null,
+};
 
 export type PolicyDecision = "allow" | "ask" | "deny";
 

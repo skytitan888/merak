@@ -234,6 +234,19 @@ pub struct McpToolCallResult {
     pub is_tool_error: bool,
 }
 
+/// 待人工裁决的审批请求快照（M1S16，对应 mcp 层 `PendingApproval`）。
+///
+/// 由 `list_pending_approvals` 命令返回，前端弹窗（M1S11）据此渲染并经
+/// `submit_approval_decision` 回传三态裁决。字段 camelCase，action 为硬暂停动作线值。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingApproval {
+    pub request_id: String,
+    pub action: String,
+    pub target: String,
+    pub session_id: Option<String>,
+}
+
 // ───────────────────────── audit 域 ─────────────────────────
 
 /// 审计动作分类（四动作硬规则在此枚举里固定，任何档位不可关，E3S7 接策略引擎）。

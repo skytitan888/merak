@@ -33,6 +33,7 @@ export type {
   McpServerView,
   McpStatusItem,
   McpToolCallResult,
+  PendingApproval,
   AuditAction,
   PolicyDecision,
   AuditEvent,

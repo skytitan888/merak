@@ -25,10 +25,11 @@ use crate::core::storage::Db;
 use crate::core::vault::SecretStore;
 
 use super::backend::ToolBackend;
-use super::error::McpRuntimeResult;
+use super::error::{McpRuntimeError, McpRuntimeResult};
 use super::reconnect::ReconnectingToolBackend;
+use super::runtime::ApprovalGate;
 use super::stdio::StdioToolBackend;
-use super::types::{McpConnectionStatus, McpToolInfo, ToolCallResult};
+use super::types::{McpConnectionStatus, McpToolInfo, ToolCallRequest, ToolCallResult};
 
 /// 重连闭包类型：每次调用重新解析配置与 env（含 vault 密钥）并发起连接。
 type ConnectFn =
@@ -43,6 +44,9 @@ pub struct McpHub {
     bus: Arc<EventBus>,
     /// 工具调用审计 id 计数器（审批/结果两条记录共享一个 request id 前缀）。
     next_call: AtomicU64,
+    /// 真实审批门（M1S16）。None 时退回 M0「恒 ask 放行」占位语义，保既有测试零回归；
+    /// 生产装配经 [`McpHub::with_approval_gate`] 注入 `PolicyApprovalGate` + IPC 人工通道。
+    gate: Option<Arc<dyn ApprovalGate>>,
 }
 
 impl std::fmt::Debug for McpHub {
@@ -69,7 +73,16 @@ impl McpHub {
             audit,
             bus,
             next_call: AtomicU64::new(1),
+            gate: None,
         }
+    }
+
+    /// 注入真实审批门（M1S16）。返回 self 便于装配链式调用；不注入时 `call_tool` 维持
+    /// M0「恒 ask 放行」占位语义，保证既有测试与无策略装配零回归。
+    #[must_use]
+    pub fn with_approval_gate(mut self, gate: Arc<dyn ApprovalGate>) -> Self {
+        self.gate = Some(gate);
+        self
     }
 
     /// 临时配置仓储：借用本结构的 Arc，生命周期随本次方法调用，无 unsafe。
@@ -203,7 +216,13 @@ impl McpHub {
             .await
     }
 
-    /// 调用工具并写审计（ask 占位审批 + 结果双记录，对齐 E5S3）。
+    /// 调用工具并写审计（M1S16：真实审批门 + 结果双记录，对齐 E5S3/M1S14）。
+    ///
+    /// 审批语义：
+    /// - 注入了 `gate`（生产装配）：由 [`super::approval::PolicyApprovalGate`] 判定——非敏感动作
+    ///   保守 `Ask` 放行；硬暂停动作经 IPC 人工通道回收 Allow/Ask/Deny。
+    /// - 未注入 `gate`（既有测试/无策略装配）：退回 M0「恒 Ask 放行」占位，零回归。
+    /// - `Deny`：工具绝不执行，落 denied 结果审计并上抛 `mcp.runtime.approval_denied`。
     pub async fn call_tool(
         &self,
         server_id: &str,
@@ -213,16 +232,48 @@ impl McpHub {
     ) -> McpRuntimeResult<ToolCallResult> {
         let target = format!("mcp.{server_id}.{tool}");
         let request_id = format!("mcp-call-{}", self.next_call.fetch_add(1, Ordering::SeqCst));
+        let request = ToolCallRequest {
+            server_id: server_id.to_string(),
+            tool: tool.to_string(),
+            arguments: arguments.clone(),
+            session_id: session_id.clone(),
+            timeout_ms: None,
+        };
 
-        // 审批占位审计（M0：恒 ask 放行，不真拦截；真实 Deny 在 E3S7/F3）。
+        // 1. 审批决策。gate 存在走真实策略门（硬暂停会阻塞等前端裁决），否则 M0 恒 Ask 占位。
+        let decision = match &self.gate {
+            Some(gate) => gate.decide(&request).await,
+            None => PolicyDecision::Ask,
+        };
+
+        // 2. 审批态审计（真实决策，不再写死 Ask）。
         self.record_audit(
             &format!("{request_id}-approval"),
             "tool_call.approval",
             &target,
+            decision,
             "pending",
             session_id.clone(),
             Some(request_id.clone()),
         );
+
+        // 2b. 人工拒绝：零后端调用，落 denied 结果审计并上抛可解释错误（对齐 runtime.rs 拦截点）。
+        if decision == PolicyDecision::Deny {
+            self.record_audit(
+                &format!("{request_id}-result"),
+                "tool_call.result",
+                &target,
+                PolicyDecision::Deny,
+                "denied",
+                session_id,
+                Some(request_id),
+            );
+            return Err(McpRuntimeError::Denied {
+                server_id: server_id.to_string(),
+                tool: tool.to_string(),
+                reason: "hard-gated action rejected by human approval".to_string(),
+            });
+        }
 
         let connect = self.connector(server_id.to_string());
         let owned_id = server_id.to_string();
@@ -248,6 +299,7 @@ impl McpHub {
                     &format!("{request_id}-result"),
                     "tool_call.result",
                     &target,
+                    decision,
                     if raw.is_tool_error {
                         "tool_error"
                     } else {
@@ -268,6 +320,7 @@ impl McpHub {
                     &format!("{request_id}-result"),
                     "tool_call.result",
                     &target,
+                    decision,
                     &format!("error:{}", err.code()),
                     session_id,
                     Some(request_id),
@@ -278,11 +331,16 @@ impl McpHub {
     }
 
     /// 落审计；审计失败不阻断工具调用，但经总线暴露（E1S6 日志底座会落盘）。
+    ///
+    /// 8 个入参与 [`AuditEntry`] 的 schema 字段一一对应、语义彼此独立，
+    /// 不引入仅作包装的临时参数结构体（YAGNI），定向放宽 clippy 参数量限制。
+    #[allow(clippy::too_many_arguments)]
     fn record_audit(
         &self,
         id: &str,
         action: &str,
         target: &str,
+        decision: PolicyDecision,
         result: &str,
         session_id: Option<String>,
         checkpoint_id: Option<String>,
@@ -291,7 +349,7 @@ impl McpHub {
             id: id.to_string(),
             action: action.to_string(),
             target: target.to_string(),
-            decision: PolicyDecision::Ask,
+            decision,
             result: result.to_string(),
             session_id,
             checkpoint_id,

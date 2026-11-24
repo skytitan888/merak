@@ -11,14 +11,14 @@ use std::sync::Arc;
 use tauri::Manager;
 
 use crate::core::audit::AuditStore;
-use crate::core::config::ConfigStore;
+use crate::core::config::{ApprovalMode, ConfigStore};
 use crate::core::eventbus::EventBus;
 use crate::core::session::SessionStore;
 use crate::core::storage::Db;
 use crate::core::vault::{KeyringSecretStore, SecretStore};
 use crate::ipc::provider_registry::{ActiveProviderBackend, ProviderRegistry};
 use crate::ipc::ChatRuntime;
-use crate::mcp::McpHub;
+use crate::mcp::{ApprovalRegistry, IpcApprovalPrompter, McpHub, PolicyApprovalGate};
 
 pub mod core;
 pub mod ipc;
@@ -179,12 +179,26 @@ pub fn run() {
                 Arc::clone(&db),
                 Arc::clone(&event_bus),
             ));
+
+            // M1S16：跨进程审批注册表 + IPC 人工通道（失败关闭），接成真实策略门注入 McpHub。
+            // 审批档位读当前配置快照（M1S15 才做运行期变更订阅）；读盘失败回落默认 Strict。
+            let approval_registry = ApprovalRegistry::new();
+            let approval_mode = config_store
+                .load()
+                .map(|config| config.approval_mode)
+                .unwrap_or(ApprovalMode::Strict);
+            let approval_prompter = Arc::new(IpcApprovalPrompter::new(
+                approval_registry.clone(),
+                Arc::clone(&event_bus),
+            ));
+            let approval_gate = Arc::new(PolicyApprovalGate::new(approval_mode, approval_prompter));
             let mcp_hub = McpHub::new(
                 Arc::clone(&db),
                 Arc::clone(&vault),
                 Arc::clone(&event_bus),
                 Arc::clone(&audit),
-            );
+            )
+            .with_approval_gate(approval_gate);
 
             // E4S2：provider 运行时注册表——读 provider_configs 表 + vault 密钥，
             // 装配 OpenAI/Anthropic/OpenAI 兼容 adapter（单个 provider 装配失败不阻断启动）。
@@ -208,6 +222,8 @@ pub fn run() {
             handle.manage(audit);
             handle.manage(mcp_hub);
             handle.manage(provider_registry);
+            // M1S16：审批注册表作为 managed state，供 list/submit 两个 IPC 命令注入。
+            handle.manage(approval_registry);
 
             // E3S6 桥接缝：core 领域事件 → tauri-specta 强类型前端事件。
             // 订阅句柄绑定应用单例生命周期（setup 只跑一次、无热卸载），用下划线变量

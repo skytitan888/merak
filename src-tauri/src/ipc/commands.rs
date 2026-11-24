@@ -29,15 +29,18 @@ use crate::core::session::{
 };
 use crate::ipc::provider_registry::ProviderRegistry;
 use crate::ipc::ChatRuntime;
-use crate::mcp::{McpConnectionStatus, McpHub};
+use crate::mcp::{
+    ApprovalRegistry, ApprovalResolveOutcome, McpConnectionStatus, McpHub,
+    PendingApproval as DomainPendingApproval,
+};
 use crate::providers::error::ProviderError;
 
 use super::types::{
     AppConfig, AppError, ApprovalMode, AuditAction, AuditEvent, AuditExportResult,
     AuditQueryFilter, ChatMessage, ConnectionTestResult, McpServerConfig, McpServerInput,
     McpServerStatus, McpServerView, McpStatusItem, McpTool, McpToolCallResult, MessageRole,
-    PolicyDecision, ProviderInfo, ProviderInput, ProviderKind, ProviderModel, SecretWrite,
-    SessionSummary, ThemePreference,
+    PendingApproval, PolicyDecision, ProviderInfo, ProviderInput, ProviderKind, ProviderModel,
+    SecretWrite, SessionSummary, ThemePreference,
 };
 
 /// E3S1 阶段未实现命令的统一错误码；实现落地后替换为领域错误。
@@ -733,6 +736,50 @@ pub async fn call_mcp_tool(
     })
 }
 
+// ───────────────────────── 审批域（M1S16：待决列表 + 人工裁决） ─────────────────────────
+
+/// mcp 待决审批快照 → IPC DTO（字段同名，仅类型转换）。
+fn domain_pending_to_dto(pending: DomainPendingApproval) -> PendingApproval {
+    PendingApproval {
+        request_id: pending.request_id,
+        action: pending.action,
+        target: pending.target,
+        session_id: pending.session_id,
+    }
+}
+
+/// 列出当前所有待人工裁决的审批请求（前端弹窗轮询/事件驱动拉取）。
+#[tauri::command]
+#[specta::specta]
+pub async fn list_pending_approvals(
+    registry: State<'_, ApprovalRegistry>,
+) -> Result<Vec<PendingApproval>, AppError> {
+    let pending = registry.list_pending().await;
+    Ok(pending.into_iter().map(domain_pending_to_dto).collect())
+}
+
+/// 提交人工裁决（Allow/Ask/Deny）。请求不存在或已处理时返回稳定错误码，不视为崩溃。
+#[tauri::command]
+#[specta::specta]
+pub async fn submit_approval_decision(
+    request_id: String,
+    decision: PolicyDecision,
+    registry: State<'_, ApprovalRegistry>,
+) -> Result<(), AppError> {
+    let domain_decision = match decision {
+        PolicyDecision::Allow => DomainDecision::Allow,
+        PolicyDecision::Ask => DomainDecision::Ask,
+        PolicyDecision::Deny => DomainDecision::Deny,
+    };
+    match registry.resolve(&request_id, domain_decision).await {
+        ApprovalResolveOutcome::Resolved => Ok(()),
+        ApprovalResolveOutcome::Unknown => Err(AppError {
+            code: "approval.unknown_request".to_string(),
+            message: format!("approval request '{request_id}' is missing or already resolved"),
+        }),
+    }
+}
+
 // ───────────────────────── audit 域 ─────────────────────────
 
 /// 审计域错误 → IPC 边界错误。审计错误无细分稳定码方法，按变体归并为 `audit.*` 码。
@@ -993,6 +1040,8 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             mcp_status_snapshot,
             list_mcp_tools,
             call_mcp_tool,
+            list_pending_approvals,
+            submit_approval_decision,
             query_audit_events,
             export_audit_jsonl,
             store_secret,
