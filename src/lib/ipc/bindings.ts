@@ -15,6 +15,10 @@ export const commands = {
 	 *  注册表解析到已装配 adapter，否则返回 `provider.not_found`，拒绝写入悬空 id。
 	 */
 	setActiveProvider: (providerId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<AppConfig_Serialize>("set_active_provider", { providerId }, options),
+	/**  追加一条「始终允许」工具授权（M1S15）。幂等：重复授权保留原记录与时间。 */
+	grantTrustedTool: (serverId: string, tool: string, options?: InvokeOptions) => __TAURI_INVOKE<AppConfig_Serialize>("grant_trusted_tool", { serverId, tool }, options),
+	/**  移除一条「始终允许」工具授权（M1S15）。幂等：不存在也返回当前配置。 */
+	revokeTrustedTool: (serverId: string, tool: string, options?: InvokeOptions) => __TAURI_INVOKE<AppConfig_Serialize>("revoke_trusted_tool", { serverId, tool }, options),
 	/**  列出全部 provider：配置（不含密钥）+ vault 是否已有 key 的布尔态。 */
 	listProviders: (options?: InvokeOptions) => __TAURI_INVOKE<ProviderInfo_Serialize[]>("list_providers", undefined, options),
 	/**  新建 provider 配置；若带 api_key 则写入保险库，随后重建运行时注册表。 */
@@ -100,10 +104,8 @@ export const events = {
 };
 
 /* Types */
-/**  应用配置根对象（E3S2 落 schema 版本与迁移，此处先定型字段）。 */
 export type AppConfig = AppConfig_Serialize | AppConfig_Deserialize;
 
-/**  应用配置根对象（E3S2 落 schema 版本与迁移，此处先定型字段）。 */
 export type AppConfig_Deserialize = {
 	/**  配置 schema 版本，迁移机制据此判断。 */
 	schemaVersion: number,
@@ -115,9 +117,10 @@ export type AppConfig_Deserialize = {
 	activeProviderId?: string | null,
 	/**  全局主题（外观设置，E2 已支持 dark/light/system）。 */
 	theme: ThemePreference,
+	/**  「始终允许」工具授权列表（M1S15，schema v2 新增）；默认空=最小权限。 */
+	trustedTools?: TrustedToolGrant[],
 };
 
-/**  应用配置根对象（E3S2 落 schema 版本与迁移，此处先定型字段）。 */
 export type AppConfig_Serialize = {
 	/**  配置 schema 版本，迁移机制据此判断。 */
 	schemaVersion: number,
@@ -129,6 +132,8 @@ export type AppConfig_Serialize = {
 	activeProviderId: string | null,
 	/**  全局主题（外观设置，E2 已支持 dark/light/system）。 */
 	theme: ThemePreference,
+	/**  「始终允许」工具授权列表（M1S15，schema v2 新增）；默认空=最小权限。 */
+	trustedTools: TrustedToolGrant[],
 };
 
 /**
@@ -406,6 +411,8 @@ export type PendingApproval_Deserialize = {
 	action: string,
 	target: string,
 	sessionId?: string | null,
+	serverId: string,
+	tool: string,
 };
 
 /**
@@ -419,6 +426,8 @@ export type PendingApproval_Serialize = {
 	action: string,
 	target: string,
 	sessionId: string | null,
+	serverId: string,
+	tool: string,
 };
 
 export type PolicyDecision = "allow" | "ask" | "deny";
@@ -564,6 +573,19 @@ export type TimelineEvent = {
 	sessionId: string,
 	/**  已序列化的步骤节点 JSON（规划/工具/观察/产物），前端按需解析。 */
 	nodeJson: string,
+};
+
+/**
+ *  应用配置根对象（E3S2 落 schema 版本与迁移，此处先定型字段）。
+ *  「始终允许」工具授权（M1S15），与领域 `TrustedToolGrant` 同形、camelCase 线值。
+ */
+export type TrustedToolGrant = {
+	/**  MCP server id。 */
+	serverId: string,
+	/**  工具名（不含 server 前缀）。 */
+	tool: string,
+	/**  授权时间，Unix epoch 毫秒。 */
+	grantedAt: number | null,
 };
 
 /* Tauri Specta runtime */

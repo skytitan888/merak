@@ -18,6 +18,7 @@ export type {
   AppError,
   ApprovalMode,
   ThemePreference,
+  TrustedToolGrant,
   ProviderKind,
   ProviderInfo,
   ProviderInput,

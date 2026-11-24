@@ -25,7 +25,7 @@ function localizeActionError(actionError: string | null): string | null {
 }
 
 export function ApprovalCenter(): React.JSX.Element | null {
-  const { pending, busyId, actionError, resolve } = useApprovals();
+  const { pending, busyId, grantBusy, actionError, resolve, grantTool } = useApprovals();
 
   // 队首即当前唯一可裁决请求；useMemo 避免每次渲染重建对象导致弹窗无谓重挂载。
   const current = pending[0] ?? null;
@@ -38,5 +38,25 @@ export function ApprovalCenter(): React.JSX.Element | null {
     void resolve(current.requestId, decision);
   };
 
-  return <ApprovalDialog approval={current} busy={busy} error={error} onResolve={handleResolve} />;
+  // 「始终允许」：先把该工具写入 trusted_tools，成功后本次仍按 allow 放行；
+  // 授权失败（actionError 已本地化展示）则不提交裁决，弹窗保持打开让用户改选。
+  const handleGrantAlways = (): void => {
+    void (async () => {
+      const granted = await grantTool(current.serverId, current.tool);
+      if (granted) {
+        await resolve(current.requestId, 'allow');
+      }
+    })();
+  };
+
+  return (
+    <ApprovalDialog
+      approval={current}
+      busy={busy}
+      grantBusy={grantBusy}
+      error={error}
+      onResolve={handleResolve}
+      onGrantAlways={handleGrantAlways}
+    />
+  );
 }

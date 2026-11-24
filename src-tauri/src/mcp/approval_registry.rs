@@ -37,6 +37,10 @@ pub struct PendingApproval {
     pub action: String,
     /// 审计对象，形如 `mcp.{server}.{tool}`。
     pub target: String,
+    /// MCP server id（M1S15：供前端「始终允许」精确授权，不从 target 反解）。
+    pub server_id: String,
+    /// 工具名（不含 server 前缀）。
+    pub tool: String,
     pub session_id: Option<String>,
 }
 
@@ -89,6 +93,8 @@ impl ApprovalRegistry {
         &self,
         action: &str,
         target: String,
+        server_id: String,
+        tool: String,
         session_id: Option<String>,
     ) -> (String, oneshot::Receiver<PolicyDecision>) {
         let request_id = self.next_request_id();
@@ -97,6 +103,8 @@ impl ApprovalRegistry {
             request_id: request_id.clone(),
             action: action.to_string(),
             target,
+            server_id,
+            tool,
             session_id,
         };
         let mut guard = self.inner.lock().await;
@@ -176,7 +184,13 @@ impl ApprovalPrompter for IpcApprovalPrompter {
         // 先登记拿接收端，再发布事件，保证前端收到事件时裁决命令一定能命中注册表。
         let (request_id, receiver) = self
             .registry
-            .register(action.as_str(), target.clone(), request.session_id.clone())
+            .register(
+                action.as_str(),
+                target.clone(),
+                request.server_id.clone(),
+                request.tool.clone(),
+                request.session_id.clone(),
+            )
             .await;
         self.bus.publish(&DomainEvent::ApprovalRequest {
             request_id,
@@ -221,7 +235,13 @@ mod tests {
     async fn register_then_resolve_wakes_receiver_with_decision() {
         let registry = ApprovalRegistry::new();
         let (id, receiver) = registry
-            .register("delete", "mcp.echo.delete_file".into(), Some("s1".into()))
+            .register(
+                "delete",
+                "mcp.echo.delete_file".into(),
+                "echo".into(),
+                "delete_file".into(),
+                Some("s1".into()),
+            )
             .await;
         assert_eq!(registry.list_pending().await.len(), 1);
 
@@ -242,8 +262,12 @@ mod tests {
     #[tokio::test]
     async fn concurrent_registrations_get_unique_ids_and_sorted_snapshot() {
         let registry = ApprovalRegistry::new();
-        let (id1, _r1) = registry.register("delete", "t1".into(), None).await;
-        let (id2, _r2) = registry.register("commit", "t2".into(), None).await;
+        let (id1, _r1) = registry
+            .register("delete", "t1".into(), "srv1".into(), "tool1".into(), None)
+            .await;
+        let (id2, _r2) = registry
+            .register("commit", "t2".into(), "srv2".into(), "tool2".into(), None)
+            .await;
         assert_ne!(id1, id2, "request ids must be unique across calls");
 
         let ids: Vec<String> = registry

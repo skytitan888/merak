@@ -523,3 +523,16 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 测试踩坑：①busy 态 Button 的 accessible name 从「允许/拒绝」换成 loadingLabel「提交中…」，旧断言按原名查找失败，改 getAllByRole('提交中…') 断言两个禁用+aria-busy；②vitest 报 act 警告——deny 用例点击后缺 waitFor 收尾，resolve 的 await refresh→setState 在 act 外落地，补 waitFor 等异步链刷完即净；③eslint non-nullable-type-assertion-style 要求 overlay 断言后用 overlay! 而非 as Element；④vi.fn 未用参数触发 no-unused-vars，改无参 vi.fn 并删类型导入。
 - 门禁：pnpm lint:web（tsc --noEmit + eslint + prettier）exit 0；pnpm test 8 文件 38 用例全过（本 Story 新增 11，既有 27 不回归；需 danger-full-access，workspace-write 下 esbuild spawn EPERM）。零新依赖。
 - 已知边界：焦点陷阱未上移通用 Modal（M1S13）；始终允许待 M1S15；端到端人工点击需 Tauri 真机，自动化只到 IPC 替身+事件模拟层；未做批量裁决（M0 一次一个足够）。
+
+## 40. 档位规则持久化：AppConfig JSON schema 1→2 与可信工具授权（M1S15，2026-11-24 落地，详见 ADR-0032）
+
+- 范围（卡 45fbc817，依赖 M1S14，承接 M1S16 启动快照边界与 M1S11 禁用占位的「始终允许」）：审批档位差异化（Balanced 低风险自动放行）+ 可信工具授权持久化重启恢复。
+- 关键澄清：卡面与 M1 拆解写的「migrations user_version 3→4」是文档混淆——审批偏好落 AppConfig 的 JSON 文件 config.json，不进 SQLite；实际是 JSON schema 1→2，数据库 user_version 仍为 3 不动。实现以代码事实为准，ADR-0032 显式纠正。
+- core/config/mod.rs：CURRENT_SCHEMA_VERSION 1→2；新增 TrustedToolGrant{server_id,tool,granted_at:f64}（含 f64 只 PartialEq 无 Eq），内部键 format!("{server_id}\u{1f}{tool}") 用 US 单元分隔符防撞键；AppConfig 加 #[serde(default)] trusted_tools:Vec（旧 v1 缺字段自动补空）。load() 迁移前先 backup_before_migration 复制 config.v1.bak.json（已存在保留最早、失败只 warn 不阻断），migrate while 循环 v1→v2 插 trustedTools:[]。grant_trusted_tool/revoke_trusted_tool 幂等（去重不刷新时间/retain 过滤），经 update 原子 rename 落盘回读。
+- mcp/approval.rs：PolicyApprovalGate 固定 mode 字段替换为 ApprovalConfigSource 枚举——Snapshot{mode}（保留 new()，M1S14 测试零回归）/Live{store:Arc<ConfigStore>}（新 with_config_store，生产走这条）。current_config() 每次裁决读盘，读盘失败失败关闭回落 (Strict,空)+warn。decide 两层：硬暂停四动作（is_hard_gated 穷举恒 true）即使已授权也不消费 grant、恒走 engine→prompter 人工；非敏感工具先 is_trusted 命中则 Allow，否则 Balanced 自动 Allow/Strict 仍 Ask。
+- IPC 与 DTO：PendingApproval 领域结构+IPC DTO（ipc/types.rs）都加 server_id/tool 两字段（落地时发现 IPC 层 DTO 与 domain_pending_to_dto 转换曾漏改，补齐贯通）；新增 grant_trusted_tool/revoke_trusted_tool 两命令（trim+空值校验报 config.invalid_grant，后端 now_epoch_ms 出 f64 时间戳，specta bigint-forbidden）；lib.rs 改 with_config_store 替换启动快照，配置改动即时生效无需重启。
+- 前端：useApprovals 加 grantTool/revokeTool 与独立 grantBusy（与裁决 busyId 分源防互相覆盖）；ApprovalDialog「始终允许」对非硬暂停动作启用（HARD_GATED_ACTIONS=Set(payment/send_message/delete/commit) 命中仍禁用），点击先 grant 成功再 submit allow，grant 失败不提交、弹窗保留 role=alert 报错；ApprovalCenter.handleGrantAlways 编排。
+- 测试：Rust 新增 config 迁移/备份/grant-revoke 幂等/分隔符键 3 例 + approval 分级（Balanced 自动放行/Live grant Strict 也放行/硬暂停忽略 grant/Live 读盘失败回落 Strict）4 例，早前全量 lib 164 passed；前端 useApprovals 加 grant/revoke 2 例，审批弹窗/中心改用例同步，pnpm test 8 文件 44 用例全过（基线 38→44）。
+- 本地构建环境约束：本机 target/ 的 ring rlib 被安全软件破坏（84 个 ring_core_0_17_14__* LNK2019，cargo clean -p ring 重编仍被拦），cargo build/test 无法本地链接，specta debug export 是运行时写文件故跑不了；bindings.ts 的 PendingApproval 两新字段按 Rust DTO 手工补齐（机械一一对应），Rust 正确性由 cargo check --lib（不链接，零错）+早前 164 测试保证，CI 干净 Windows runner 上 cargo test 重导出并由 bindings_export_is_representable 防漂移校验一致性。
+- 门禁：cargo check --lib Finished 零错；pnpm lint:web（tsc+eslint+prettier）exit 0；pnpm test 44 用例全过（需 danger-full-access，esbuild spawn EPERM）。零新 Cargo 依赖。
+- 已知边界：不做授权列表管理 UI（留设置中心安全层）；ApprovalMode 仍 Strict/Balanced 两档无 per-action 自定义；分类器仍是 M1S14 关键词启发式（待工具声明式元数据替换）；端到端人工弹窗需 Tauri 真机，自动化只到 Rust 单测+vitest IPC 替身层。

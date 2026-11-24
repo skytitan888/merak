@@ -20,7 +20,11 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 /// 当前配置 schema 版本。新增破坏性字段时 +1 并在 [`ConfigStore::migrate`] 补分支。
-pub const CURRENT_SCHEMA_VERSION: u32 = 1;
+///
+/// 历史：v1（E3S2 初版五字段）→ v2（M1S15 新增 `trusted_tools` 始终允许授权列表）。
+/// 注意这是 AppConfig **JSON 文件**的 schema 版本，与 SQLite 的 `user_version`（当前 3）
+/// 是两套独立版本号——M1S15 不新增表，不动数据库迁移。
+pub const CURRENT_SCHEMA_VERSION: u32 = 2;
 
 /// 审批档位（与 `ipc::types::ApprovalMode` 同形，值域一致）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +45,37 @@ pub enum ThemePreference {
     System,
 }
 
+/// 一条「始终允许」授权（M1S15）：用户对某个 MCP 工具显式放行，Balanced/Strict 下命中即
+/// 自动 Allow，不再弹审批。硬暂停四动作仍由 [`crate::core::policy`] 在求值层强制 Ask，
+/// 授权只对**非硬暂停**工具实际生效（即使被记入也不会绕过硬规则，见 PolicyApprovalGate）。
+///
+/// 以 `server_id` + `tool` 组合作为稳定键（与审计 target `mcp.{server}.{tool}` 同源），
+/// 不存敏感参数；`granted_at` 是 Unix epoch 毫秒，供 UI 排序与审计追溯。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustedToolGrant {
+    /// MCP server id。
+    pub server_id: String,
+    /// 工具名（不含 server 前缀）。
+    pub tool: String,
+    /// 授权时间，Unix epoch 毫秒。
+    pub granted_at: f64,
+}
+
+impl TrustedToolGrant {
+    /// 授权的稳定键，供集合判重用。
+    #[must_use]
+    pub fn key(server_id: &str, tool: &str) -> String {
+        format!("{server_id}\u{1f}{tool}")
+    }
+
+    /// 本条授权的键。
+    #[must_use]
+    pub fn grant_key(&self) -> String {
+        Self::key(&self.server_id, &self.tool)
+    }
+}
+
 /// 应用配置根对象（领域模型）。字段顺序即 JSON 字段顺序。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,10 +90,13 @@ pub struct AppConfig {
     pub active_provider_id: Option<String>,
     /// 全局主题，默认跟随系统。
     pub theme: ThemePreference,
+    /// 「始终允许」工具授权列表（M1S15，schema v2 新增）；默认空=最小权限。
+    #[serde(default)]
+    pub trusted_tools: Vec<TrustedToolGrant>,
 }
 
 impl Default for AppConfig {
-    /// 默认安全值：遥测关、Strict 审批、最小权限（无激活 provider）、主题跟随系统。
+    /// 默认安全值：遥测关、Strict 审批、最小权限（无激活 provider、无工具授权）、主题跟随系统。
     fn default() -> Self {
         Self {
             schema_version: CURRENT_SCHEMA_VERSION,
@@ -66,6 +104,7 @@ impl Default for AppConfig {
             approval_mode: ApprovalMode::Strict,
             active_provider_id: None,
             theme: ThemePreference::System,
+            trusted_tools: Vec::new(),
         }
     }
 }
@@ -103,27 +142,52 @@ impl ConfigStore {
             )));
         }
 
+        // 迁移前自动备份旧文件（仅当确有版本落差时），备份与配置同目录、带原版本号后缀。
+        // 备份失败不阻断迁移（只读兜底），但用 tracing 留痕，避免半迁移后无法回滚。
+        if version < CURRENT_SCHEMA_VERSION {
+            self.backup_before_migration(version);
+        }
+
         value = Self::migrate(value, version)?;
         let config: AppConfig = serde_json::from_value(value)?;
         Ok(config)
     }
 
-    /// 版本迁移入口。M0 只有 v1，无历史版本可升；保留 match 让后续版本有明确挂载点。
+    /// 迁移前把当前配置文件复制为 `config.v{version}.bak.json`；已存在同名备份则保留最早一份。
+    fn backup_before_migration(&self, version: u32) {
+        let Some(dir) = self.path.parent() else {
+            return;
+        };
+        let backup = dir.join(format!("config.v{version}.bak.json"));
+        if backup.exists() {
+            return;
+        }
+        if let Err(err) = fs::copy(&self.path, &backup) {
+            tracing::warn!(
+                path = %backup.display(),
+                error = %err,
+                "config pre-migration backup failed; continuing with migration"
+            );
+        }
+    }
+
+    /// 版本迁移入口。v1→v2（M1S15）补 `trustedTools: []`；`#[serde(default)]` 已能容忍缺字段，
+    /// 这里仍显式落字段并抬版本号，保证落盘后的 JSON 形态与当前 schema 完全对齐。
     fn migrate(mut value: serde_json::Value, from: u32) -> ConfigResult<serde_json::Value> {
-        // 未来扩展示例：
-        // let mut version = from;
-        // while version < CURRENT_SCHEMA_VERSION {
-        //     match version {
-        //         1 => { /* v1 -> v2 字段变换 */ version = 2; }
-        //         other => return Err(ConfigError::Migration(format!("no migration from v{other}"))),
-        //     }
-        // }
-        match from {
-            CURRENT_SCHEMA_VERSION => {}
-            other => {
-                return Err(ConfigError::Migration(format!(
-                    "unknown config schema version v{other}"
-                )))
+        let mut version = from;
+        while version < CURRENT_SCHEMA_VERSION {
+            match version {
+                1 => {
+                    if let Some(obj) = value.as_object_mut() {
+                        obj.entry("trustedTools").or_insert(serde_json::json!([]));
+                    }
+                    version = 2;
+                }
+                other => {
+                    return Err(ConfigError::Migration(format!(
+                        "no config migration from v{other}"
+                    )))
+                }
             }
         }
         // 确保版本号始终对齐当前 schema（迁移后兜底）。
@@ -157,6 +221,44 @@ impl ConfigStore {
         fs::write(&tmp, json)?;
         fs::rename(&tmp, &self.path)?;
         Ok(())
+    }
+
+    /// 追加一条「始终允许」授权；已存在同键授权时幂等保留原记录（不刷新时间）。
+    /// 返回更新后的完整配置。单写入口保证读-改-原子落盘。
+    pub fn grant_trusted_tool(
+        &self,
+        server_id: &str,
+        tool: &str,
+        granted_at: f64,
+    ) -> ConfigResult<AppConfig> {
+        self.update(|config| {
+            let key = TrustedToolGrant::key(server_id, tool);
+            let already = config
+                .trusted_tools
+                .iter()
+                .any(|grant| grant.grant_key() == key);
+            if !already {
+                config.trusted_tools.push(TrustedToolGrant {
+                    server_id: server_id.to_string(),
+                    tool: tool.to_string(),
+                    granted_at,
+                });
+            }
+            Ok(())
+        })?;
+        self.load()
+    }
+
+    /// 移除一条「始终允许」授权；不存在时静默成功（幂等），返回更新后的完整配置。
+    pub fn revoke_trusted_tool(&self, server_id: &str, tool: &str) -> ConfigResult<AppConfig> {
+        self.update(|config| {
+            let key = TrustedToolGrant::key(server_id, tool);
+            config
+                .trusted_tools
+                .retain(|grant| grant.grant_key() != key);
+            Ok(())
+        })?;
+        self.load()
     }
 
     /// 当前绑定的文件路径（测试/日志用）。
@@ -238,10 +340,11 @@ mod tests {
             })
             .unwrap();
         let raw = fs::read_to_string(dir.path().join("config.json")).unwrap();
-        assert!(raw.contains("\"schemaVersion\": 1"), "raw: {raw}");
+        assert!(raw.contains("\"schemaVersion\": 2"), "raw: {raw}");
         assert!(raw.contains("\"telemetryEnabled\": false"));
         assert!(raw.contains("\"approvalMode\": \"strict\""));
         assert!(raw.contains("\"theme\": \"dark\""));
+        assert!(raw.contains("\"trustedTools\": []"));
     }
 
     #[test]
@@ -257,5 +360,89 @@ mod tests {
         let store = ConfigStore::new(path);
         let err = store.load().unwrap_err();
         assert!(matches!(err, ConfigError::Migration(_)));
+    }
+
+    #[test]
+    fn v1_config_migrates_to_v2_with_empty_trusted_tools_and_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        // 真实的 v1 形态：无 trustedTools 字段、schemaVersion=1。
+        fs::write(
+            &path,
+            r#"{"schemaVersion": 1, "telemetryEnabled": true,
+                "approvalMode": "balanced", "activeProviderId": "p1", "theme": "light"}"#,
+        )
+        .unwrap();
+
+        let store = ConfigStore::new(&path);
+        let config = store.load().unwrap();
+
+        // 迁移后版本抬升、旧字段保留、新字段补空。
+        assert_eq!(config.schema_version, 2);
+        assert!(config.telemetry_enabled);
+        assert_eq!(config.approval_mode, ApprovalMode::Balanced);
+        assert_eq!(config.active_provider_id.as_deref(), Some("p1"));
+        assert_eq!(config.theme, ThemePreference::Light);
+        assert!(config.trusted_tools.is_empty());
+
+        // 迁移前自动备份，备份保留 v1 原文。
+        let backup = dir.path().join("config.v1.bak.json");
+        assert!(backup.exists(), "pre-migration backup must be created");
+        let backup_raw = fs::read_to_string(&backup).unwrap();
+        assert!(backup_raw.contains("\"schemaVersion\": 1"));
+
+        // 第二次 load 不再重复备份（同名已存在则保留最早一份），且稳定读到 v2。
+        let again = store.load().unwrap();
+        assert_eq!(again.schema_version, 2);
+        assert_eq!(again, config);
+    }
+
+    #[test]
+    fn grant_and_revoke_trusted_tool_persist_and_are_idempotent() {
+        let (store, _dir) = temp_store();
+
+        // 首次授权落盘，模拟重启后能读回。
+        let updated = store
+            .grant_trusted_tool("echo", "read_file", 1_700_000_000_000.0)
+            .unwrap();
+        assert_eq!(updated.trusted_tools.len(), 1);
+        assert_eq!(updated.trusted_tools[0].server_id, "echo");
+        assert_eq!(updated.trusted_tools[0].tool, "read_file");
+
+        let reloaded = store.load().unwrap();
+        assert_eq!(reloaded.trusted_tools.len(), 1);
+        assert_eq!(reloaded.schema_version, CURRENT_SCHEMA_VERSION);
+
+        // 重复授权幂等：不新增、不刷新时间。
+        let again = store
+            .grant_trusted_tool("echo", "read_file", 1_800_000_000_000.0)
+            .unwrap();
+        assert_eq!(again.trusted_tools.len(), 1);
+        assert_eq!(again.trusted_tools[0].granted_at, 1_700_000_000_000.0);
+
+        // 第二个工具独立授权。
+        let two = store
+            .grant_trusted_tool("echo", "list_dir", 1_700_000_000_001.0)
+            .unwrap();
+        assert_eq!(two.trusted_tools.len(), 2);
+
+        // 撤销只移除目标，幂等（再撤一次不报错）。
+        let after_revoke = store.revoke_trusted_tool("echo", "read_file").unwrap();
+        assert_eq!(after_revoke.trusted_tools.len(), 1);
+        assert_eq!(after_revoke.trusted_tools[0].tool, "list_dir");
+        let idempotent = store.revoke_trusted_tool("echo", "read_file").unwrap();
+        assert_eq!(idempotent.trusted_tools.len(), 1);
+    }
+
+    #[test]
+    fn trusted_tool_grant_key_uses_unit_separator_to_avoid_collision() {
+        // 键用 \u{1f} 分隔，避免 server/tool 名拼接撞键。
+        assert_eq!(TrustedToolGrant::key("a", "b"), "a\u{1f}b");
+        let grant = TrustedToolGrant {
+            server_id: "s".into(),
+            tool: "t".into(),
+            granted_at: 1.0,
+        };
+        assert_eq!(grant.grant_key(), "s\u{1f}t");
     }
 }

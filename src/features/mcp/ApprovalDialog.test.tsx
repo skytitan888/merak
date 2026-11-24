@@ -10,21 +10,40 @@ function approval(overrides: Partial<PendingApproval> = {}): PendingApproval {
     action: 'delete',
     target: 'mcp.fs.delete_file',
     sessionId: 's1',
+    serverId: 'fs',
+    tool: 'delete_file',
     ...overrides,
   };
 }
 
+// 非硬暂停动作（不在 payment/send_message/delete/commit 四者内）。
+const nonSensitive: PendingApproval = approval({ action: 'tool_call', target: 'mcp.fs.list_dir' });
+
 describe('ApprovalDialog（硬暂停弹窗）', () => {
   it('approval 为 null 时不渲染', () => {
     const { container } = render(
-      <ApprovalDialog approval={null} busy={false} error={null} onResolve={() => undefined} />
+      <ApprovalDialog
+        approval={null}
+        busy={false}
+        grantBusy={false}
+        error={null}
+        onResolve={() => undefined}
+        onGrantAlways={() => undefined}
+      />
     );
     expect(container).toBeEmptyDOMElement();
   });
 
   it('渲染 dialog 语义与动作/目标/编号', () => {
     render(
-      <ApprovalDialog approval={approval()} busy={false} error={null} onResolve={() => undefined} />
+      <ApprovalDialog
+        approval={approval()}
+        busy={false}
+        grantBusy={false}
+        error={null}
+        onResolve={() => undefined}
+        onGrantAlways={() => undefined}
+      />
     );
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveAttribute('aria-modal', 'true');
@@ -37,7 +56,14 @@ describe('ApprovalDialog（硬暂停弹窗）', () => {
   it('允许/拒绝按钮分别下推 allow/deny 裁决', () => {
     const onResolve = vi.fn();
     render(
-      <ApprovalDialog approval={approval()} busy={false} error={null} onResolve={onResolve} />
+      <ApprovalDialog
+        approval={approval()}
+        busy={false}
+        grantBusy={false}
+        error={null}
+        onResolve={onResolve}
+        onGrantAlways={() => undefined}
+      />
     );
 
     fireEvent.click(screen.getByRole('button', { name: '允许' }));
@@ -50,7 +76,14 @@ describe('ApprovalDialog（硬暂停弹窗）', () => {
   it('Esc 与遮罩点击都不能绕过硬暂停，且无可用关闭按钮', () => {
     const onResolve = vi.fn();
     render(
-      <ApprovalDialog approval={approval()} busy={false} error={null} onResolve={onResolve} />
+      <ApprovalDialog
+        approval={approval()}
+        busy={false}
+        grantBusy={false}
+        error={null}
+        onResolve={onResolve}
+        onGrantAlways={() => undefined}
+      />
     );
 
     // Esc：Modal 在 dismissible=false 时不触发 onClose，弹窗仍在。
@@ -69,15 +102,65 @@ describe('ApprovalDialog（硬暂停弹窗）', () => {
     expect(onResolve).not.toHaveBeenCalled();
   });
 
-  it('「始终允许」在 M1S15 前禁用', () => {
+  it('硬暂停动作的「始终允许」禁用（授权不可绕过四动作）', () => {
     render(
-      <ApprovalDialog approval={approval()} busy={false} error={null} onResolve={() => undefined} />
+      <ApprovalDialog
+        approval={approval()}
+        busy={false}
+        grantBusy={false}
+        error={null}
+        onResolve={() => undefined}
+        onGrantAlways={() => undefined}
+      />
     );
     expect(screen.getByRole('button', { name: '始终允许' })).toBeDisabled();
   });
 
+  it('非硬暂停动作的「始终允许」可点击并触发 onGrantAlways', () => {
+    const onGrantAlways = vi.fn();
+    render(
+      <ApprovalDialog
+        approval={nonSensitive}
+        busy={false}
+        grantBusy={false}
+        error={null}
+        onResolve={() => undefined}
+        onGrantAlways={onGrantAlways}
+      />
+    );
+    const always = screen.getByRole('button', { name: '始终允许' });
+    expect(always).toBeEnabled();
+    fireEvent.click(always);
+    expect(onGrantAlways).toHaveBeenCalledTimes(1);
+  });
+
+  it('grantBusy 时「始终允许」进入授权加载态', () => {
+    render(
+      <ApprovalDialog
+        approval={nonSensitive}
+        busy={false}
+        grantBusy
+        error={null}
+        onResolve={() => undefined}
+        onGrantAlways={() => undefined}
+      />
+    );
+    const granting = screen.getByRole('button', { name: '授权中…' });
+    expect(granting).toBeDisabled();
+    expect(granting).toHaveAttribute('aria-busy', 'true');
+  });
+
   it('busy 时裁决按钮进入加载禁用态', () => {
-    render(<ApprovalDialog approval={approval()} busy error={null} onResolve={() => undefined} />);
+    render(
+      <ApprovalDialog
+        approval={approval()}
+        busy
+        grantBusy={false}
+        error={null}
+        onResolve={() => undefined}
+        onGrantAlways={() => undefined}
+      />
+    );
     // 加载态下两个裁决按钮的 accessible name 都换成 loadingLabel「提交中…」并禁用。
     const loadingButtons = screen.getAllByRole('button', { name: '提交中…' });
     expect(loadingButtons).toHaveLength(2);
@@ -92,8 +175,10 @@ describe('ApprovalDialog（硬暂停弹窗）', () => {
       <ApprovalDialog
         approval={approval()}
         busy={false}
+        grantBusy={false}
         error="审批请求不存在或已经处理过"
         onResolve={() => undefined}
+        onGrantAlways={() => undefined}
       />
     );
     expect(screen.getByRole('alert')).toHaveTextContent('审批请求不存在或已经处理过');
@@ -101,7 +186,14 @@ describe('ApprovalDialog（硬暂停弹窗）', () => {
 
   it('焦点陷阱：在最后一个可聚焦元素按 Tab 回到第一个', () => {
     render(
-      <ApprovalDialog approval={approval()} busy={false} error={null} onResolve={() => undefined} />
+      <ApprovalDialog
+        approval={approval()}
+        busy={false}
+        grantBusy={false}
+        error={null}
+        onResolve={() => undefined}
+        onGrantAlways={() => undefined}
+      />
     );
     const deny = screen.getByRole('button', { name: '拒绝' });
     const allow = screen.getByRole('button', { name: '允许' });

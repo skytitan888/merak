@@ -6,7 +6,7 @@ import type { PendingApproval } from '../../lib/ipc';
 import { useApprovals } from './useApprovals';
 
 function pending(requestId: string, action: string, target: string): PendingApproval {
-  return { requestId, action, target, sessionId: 's1' };
+  return { requestId, action, target, sessionId: 's1', serverId: 'fs', tool: 'delete_file' };
 }
 
 describe('useApprovals（审批 IPC 替身驱动）', () => {
@@ -111,5 +111,50 @@ describe('useApprovals（审批 IPC 替身驱动）', () => {
       requestId: 'approval-4',
       decision: 'deny',
     });
+  });
+
+  it('grantTool 下推 grant_trusted_tool 精确坐标并暴露 grantBusy', async () => {
+    mockTauriCommand('list_pending_approvals', (): PendingApproval[] => []);
+    mockTauriCommand('grant_trusted_tool', () => null);
+
+    const { result } = renderHook(() => useApprovals());
+    await waitFor(() => expect(result.current.state).toBe('ready'));
+    expect(result.current.grantBusy).toBe(false);
+
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.grantTool('fs', 'list_dir');
+    });
+
+    expect(ok).toBe(true);
+    expect(getTauriCalls('grant_trusted_tool')[0]?.args).toEqual({
+      serverId: 'fs',
+      tool: 'list_dir',
+    });
+    // 完成后 busy 复位。
+    expect(result.current.grantBusy).toBe(false);
+  });
+
+  it('revokeTool 下推 revoke_trusted_tool，失败返回 false 且暴露错误', async () => {
+    mockTauriCommand('list_pending_approvals', (): PendingApproval[] => []);
+    mockTauriCommand('revoke_trusted_tool', () => {
+      throw new Error('config.io_error: write failed');
+    });
+
+    const { result } = renderHook(() => useApprovals());
+    await waitFor(() => expect(result.current.state).toBe('ready'));
+
+    let ok = true;
+    await act(async () => {
+      ok = await result.current.revokeTool('fs', 'list_dir');
+    });
+
+    expect(ok).toBe(false);
+    expect(getTauriCalls('revoke_trusted_tool')[0]?.args).toEqual({
+      serverId: 'fs',
+      tool: 'list_dir',
+    });
+    expect(result.current.actionError).toContain('config.io_error');
+    expect(result.current.grantBusy).toBe(false);
   });
 });

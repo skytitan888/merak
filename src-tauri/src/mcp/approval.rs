@@ -11,7 +11,8 @@
 //!   任一档位都得到 `Ask`（硬规则不可关）。
 //! - **人工裁决**：[`ApprovalPrompter`] 是审批通道抽象，M1S14 只提供测试脚本替身与失败关闭
 //!   默认实现；真实 IPC 弹窗通道在 M1S16 注入。
-//! - 非敏感动作 M1S14 仍保守返回 `Ask`（与 M0 审计语义一致），Balanced 自动放行由 M1S15 建模。
+//! - 非敏感动作（M1S15 起）：命中「始终允许」授权则自动 Allow（任一档位）；否则 Balanced 档
+//!   自动 Allow、Strict 档保守 Ask。硬暂停四动作不被授权列表覆盖，恒走人工通道。
 //!
 //! 裁决语义（M1S14，与运行时拦截点对齐）：
 //! - `Deny` → 工具不执行，返回 `mcp.runtime.approval_denied` 并落 denied 审计（本 Story 新增能力）。
@@ -22,7 +23,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 
 use crate::core::audit::PolicyDecision;
-use crate::core::config::ApprovalMode;
+use crate::core::config::{ApprovalMode, ConfigStore, TrustedToolGrant};
 use crate::core::policy::{PolicyEngine, PolicyRequest, PolicyVerdict, SensitiveAction};
 
 use super::runtime::ApprovalGate;
@@ -142,27 +143,61 @@ impl ApprovalPrompter for ScriptedPrompter {
     }
 }
 
+/// 审批档位/授权的来源。
+///
+/// - [`ApprovalConfigSource::Snapshot`]：构造期固定档位、无授权列表（M1S14 形态，保留给单元测试
+///   与无配置装配，行为与历史完全一致）。
+/// - [`ApprovalConfigSource::Live`]：每次裁决前从 [`ConfigStore`] 热加载，档位切换与「始终允许」
+///   授权在运行期即时生效（M1S15），无需重建 gate。
+#[derive(Clone)]
+enum ApprovalConfigSource {
+    Snapshot { mode: ApprovalMode },
+    Live { store: Arc<ConfigStore> },
+}
+
+impl std::fmt::Debug for ApprovalConfigSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ApprovalConfigSource::Snapshot { mode } => {
+                f.debug_struct("Snapshot").field("mode", mode).finish()
+            }
+            ApprovalConfigSource::Live { .. } => f.debug_struct("Live").finish_non_exhaustive(),
+        }
+    }
+}
+
 /// 真实策略审批门：组合无状态 [`PolicyEngine`]、审批档位与人工通道，实现 [`ApprovalGate`]。
 pub struct PolicyApprovalGate {
     engine: PolicyEngine,
-    mode: ApprovalMode,
+    source: ApprovalConfigSource,
     prompter: Arc<dyn ApprovalPrompter>,
 }
 
 impl std::fmt::Debug for PolicyApprovalGate {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PolicyApprovalGate")
-            .field("mode", &self.mode)
+            .field("source", &self.source)
             .finish_non_exhaustive()
     }
 }
 
 impl PolicyApprovalGate {
+    /// 快照构造：档位固定、不读授权列表（M1S14 语义，测试与无配置装配用）。
     #[must_use]
     pub fn new(mode: ApprovalMode, prompter: Arc<dyn ApprovalPrompter>) -> Self {
         Self {
             engine: PolicyEngine::new(),
-            mode,
+            source: ApprovalConfigSource::Snapshot { mode },
+            prompter,
+        }
+    }
+
+    /// 热加载构造：每次裁决从配置存储读当前档位与「始终允许」授权（M1S15 生产装配）。
+    #[must_use]
+    pub fn with_config_store(store: Arc<ConfigStore>, prompter: Arc<dyn ApprovalPrompter>) -> Self {
+        Self {
+            engine: PolicyEngine::new(),
+            source: ApprovalConfigSource::Live { store },
             prompter,
         }
     }
@@ -172,17 +207,50 @@ impl PolicyApprovalGate {
     pub fn classify(request: &ToolCallRequest) -> Option<SensitiveAction> {
         classify_sensitive_action(&request.tool)
     }
+
+    /// 读取当前档位与授权列表；读盘失败回落安全默认（Strict + 无授权），不阻断调用。
+    fn current_config(&self) -> (ApprovalMode, Vec<TrustedToolGrant>) {
+        match &self.source {
+            ApprovalConfigSource::Snapshot { mode } => (*mode, Vec::new()),
+            ApprovalConfigSource::Live { store } => match store.load() {
+                Ok(config) => (config.approval_mode, config.trusted_tools),
+                Err(err) => {
+                    tracing::warn!(error = %err, "approval config load failed; failing closed to Strict");
+                    (ApprovalMode::Strict, Vec::new())
+                }
+            },
+        }
+    }
+
+    /// 该工具是否在「始终允许」授权列表内。
+    fn is_trusted(grants: &[TrustedToolGrant], request: &ToolCallRequest) -> bool {
+        let key = TrustedToolGrant::key(&request.server_id, &request.tool);
+        grants.iter().any(|grant| grant.grant_key() == key)
+    }
 }
 
 #[async_trait]
 impl ApprovalGate for PolicyApprovalGate {
     async fn decide(&self, request: &ToolCallRequest) -> PolicyDecision {
+        let (mode, grants) = self.current_config();
         let Some(action) = Self::classify(request) else {
-            // 非硬暂停动作：M1S14 保守 Ask（M0 兼容），Balanced 自动 Allow 留给 M1S15。
-            return PolicyDecision::Ask;
+            // 非硬暂停动作：
+            // - 命中「始终允许」授权 → 自动 Allow（任一档位，授权是显式人工决定）。
+            // - Balanced 档低风险动作 → 自动 Allow（M1S15 建模的宽松档位）。
+            // - Strict 档且未授权 → 保守 Ask（保留 M0 审计语义）。
+            if Self::is_trusted(&grants, request) {
+                return PolicyDecision::Allow;
+            }
+            return match mode {
+                ApprovalMode::Balanced => PolicyDecision::Allow,
+                ApprovalMode::Strict => PolicyDecision::Ask,
+            };
         };
+
+        // 硬暂停四动作：即使被误记入授权列表也不自动放行——硬规则不可被授权关闭。
+        // 授权对硬动作只在未来显式「本次放行」交互里有意义，这里恒走人工通道。
         let policy_request = PolicyRequest::new(action, request.audit_target());
-        let verdict = self.engine.evaluate(self.mode, &policy_request);
+        let verdict: PolicyVerdict = self.engine.evaluate(mode, &policy_request);
         self.prompter.adjudicate(request, action, &verdict).await
     }
 }
@@ -308,5 +376,83 @@ mod tests {
         let req = request_with_tool("send_email");
         assert_eq!(gate.decide(&req).await, PolicyDecision::Allow);
         assert_eq!(gate.decide(&req).await, PolicyDecision::Deny);
+    }
+
+    // ---- M1S15：Balanced 自动放行 / Live 配置热加载 / 授权与硬规则边界 ----
+
+    /// 测试用临时配置存储（tempfile 已是 dev-dependency）。
+    fn temp_config_store() -> (Arc<ConfigStore>, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(ConfigStore::new(dir.path().join("config.json")));
+        (store, dir)
+    }
+
+    #[tokio::test]
+    async fn balanced_mode_allows_non_sensitive_without_prompting() {
+        // prompter 默认 Deny：若 Balanced 错误地进了人工通道，断言会失败。
+        let gate = PolicyApprovalGate::new(
+            ApprovalMode::Balanced,
+            Arc::new(ScriptedPrompter::always(PolicyDecision::Deny)),
+        );
+        assert_eq!(
+            gate.decide(&request_with_tool("read_file")).await,
+            PolicyDecision::Allow
+        );
+    }
+
+    #[tokio::test]
+    async fn live_grant_allows_non_sensitive_even_in_strict_mode() {
+        let (store, _dir) = temp_config_store();
+        store
+            .grant_trusted_tool("echo", "read_file", 1_700_000_000_000.0)
+            .unwrap();
+        // Strict 档默认对非敏感动作 Ask，但命中「始终允许」授权 → 自动 Allow。
+        let gate = PolicyApprovalGate::with_config_store(
+            Arc::clone(&store),
+            Arc::new(ScriptedPrompter::always(PolicyDecision::Deny)),
+        );
+        assert_eq!(
+            gate.decide(&request_with_tool("read_file")).await,
+            PolicyDecision::Allow
+        );
+        // 未授权的另一工具在 Strict 下仍保守 Ask。
+        assert_eq!(
+            gate.decide(&request_with_tool("list_todos")).await,
+            PolicyDecision::Ask
+        );
+    }
+
+    #[tokio::test]
+    async fn hard_gated_action_ignores_grant_and_always_reaches_prompter() {
+        let (store, _dir) = temp_config_store();
+        // 即使把删除动作本身写入授权，硬规则也不允许授权关闭人工裁决。
+        store
+            .grant_trusted_tool("echo", "delete_file", 1_700_000_000_000.0)
+            .unwrap();
+        let gate = PolicyApprovalGate::with_config_store(
+            Arc::clone(&store),
+            Arc::new(ScriptedPrompter::always(PolicyDecision::Allow)),
+        );
+        assert_eq!(
+            gate.decide(&request_with_tool("delete_file")).await,
+            PolicyDecision::Allow,
+            "hard-gated action must be decided by the prompter, not the grant list"
+        );
+    }
+
+    #[tokio::test]
+    async fn live_store_read_failure_fails_closed_to_strict() {
+        let dir = tempfile::tempdir().unwrap();
+        // 把"配置文件"指向一个已存在的目录：load 必然读失败，gate 应回落 Strict 而非放行。
+        let broken = Arc::new(ConfigStore::new(dir.path().to_path_buf()));
+        let gate = PolicyApprovalGate::with_config_store(
+            broken,
+            Arc::new(ScriptedPrompter::always(PolicyDecision::Deny)),
+        );
+        // 非敏感动作在 Strict 回落下降级为保守 Ask，不自动 Allow。
+        assert_eq!(
+            gate.decide(&request_with_tool("read_file")).await,
+            PolicyDecision::Ask
+        );
     }
 }

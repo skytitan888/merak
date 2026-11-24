@@ -27,6 +27,18 @@ pub enum ApprovalMode {
 }
 
 /// 应用配置根对象（E3S2 落 schema 版本与迁移，此处先定型字段）。
+/// 「始终允许」工具授权（M1S15），与领域 `TrustedToolGrant` 同形、camelCase 线值。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustedToolGrant {
+    /// MCP server id。
+    pub server_id: String,
+    /// 工具名（不含 server 前缀）。
+    pub tool: String,
+    /// 授权时间，Unix epoch 毫秒。
+    pub granted_at: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
@@ -40,6 +52,9 @@ pub struct AppConfig {
     pub active_provider_id: Option<String>,
     /// 全局主题（外观设置，E2 已支持 dark/light/system）。
     pub theme: ThemePreference,
+    /// 「始终允许」工具授权列表（M1S15，schema v2 新增）；默认空=最小权限。
+    #[serde(default)]
+    pub trusted_tools: Vec<TrustedToolGrant>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -245,6 +260,10 @@ pub struct PendingApproval {
     pub action: String,
     pub target: String,
     pub session_id: Option<String>,
+    /// 触发审批的 MCP server 标识（M1S15，供"始终允许"精确授权，不从 target 反解）。
+    pub server_id: String,
+    /// 触发审批的工具名（M1S15，与 server_id 共同组成可信工具坐标）。
+    pub tool: String,
 }
 
 // ───────────────────────── audit 域 ─────────────────────────

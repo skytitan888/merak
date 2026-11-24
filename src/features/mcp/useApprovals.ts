@@ -29,6 +29,12 @@ export interface UseApprovalsResult {
   refresh: () => Promise<void>;
   /** 提交人工裁决；返回 true 表示后端已受理，false 表示失败（文案在 actionError）。 */
   resolve: (requestId: string, decision: PolicyDecision) => Promise<boolean>;
+  /** 「始终允许」授权（M1S15）：写入配置后本次调用仍按 allow 放行。 */
+  grantTool: (serverId: string, tool: string) => Promise<boolean>;
+  /** 撤销一条「始终允许」授权。 */
+  revokeTool: (serverId: string, tool: string) => Promise<boolean>;
+  /** 授权写操作进行中（与裁决 busyId 分源，避免互相覆盖按钮态）。 */
+  grantBusy: boolean;
 }
 
 const OUTSIDE_TAURI_HINT =
@@ -45,6 +51,7 @@ export function useApprovals(): UseApprovalsResult {
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [grantBusy, setGrantBusy] = useState(false);
 
   // 并发动作守卫：仅在本 ref 仍是最新动作时回写 busy，避免慢响应覆盖新动作的按钮态。
   const actionSeq = useRef(0);
@@ -119,6 +126,46 @@ export function useApprovals(): UseApprovalsResult {
 
   const clearActionError = useCallback(() => setActionError(null), []);
 
+  // 「始终允许」授权：写配置（M1S15 grant_trusted_tool），与裁决 busy 分源。
+  // 授权后该非硬暂停工具在 Balanced/Strict 下都自动 Allow；硬暂停四动作不受授权影响。
+  const grantTool = useCallback(async (serverId: string, tool: string): Promise<boolean> => {
+    if (!isTauriRuntime()) {
+      setActionError(OUTSIDE_TAURI_HINT);
+      return false;
+    }
+    setGrantBusy(true);
+    setActionError(null);
+    let ok = true;
+    try {
+      await ipc.grantTrustedTool(serverId, tool);
+    } catch (e) {
+      ok = false;
+      setActionError(describeError(e));
+    } finally {
+      setGrantBusy(false);
+    }
+    return ok;
+  }, []);
+
+  const revokeTool = useCallback(async (serverId: string, tool: string): Promise<boolean> => {
+    if (!isTauriRuntime()) {
+      setActionError(OUTSIDE_TAURI_HINT);
+      return false;
+    }
+    setGrantBusy(true);
+    setActionError(null);
+    let ok = true;
+    try {
+      await ipc.revokeTrustedTool(serverId, tool);
+    } catch (e) {
+      ok = false;
+      setActionError(describeError(e));
+    } finally {
+      setGrantBusy(false);
+    }
+    return ok;
+  }, []);
+
   return {
     pending,
     state,
@@ -128,5 +175,8 @@ export function useApprovals(): UseApprovalsResult {
     clearActionError,
     refresh,
     resolve,
+    grantTool,
+    revokeTool,
+    grantBusy,
   };
 }

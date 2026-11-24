@@ -11,7 +11,7 @@ use std::sync::Arc;
 use tauri::Manager;
 
 use crate::core::audit::AuditStore;
-use crate::core::config::{ApprovalMode, ConfigStore};
+use crate::core::config::ConfigStore;
 use crate::core::eventbus::EventBus;
 use crate::core::session::SessionStore;
 use crate::core::storage::Db;
@@ -181,17 +181,17 @@ pub fn run() {
             ));
 
             // M1S16：跨进程审批注册表 + IPC 人工通道（失败关闭），接成真实策略门注入 McpHub。
-            // 审批档位读当前配置快照（M1S15 才做运行期变更订阅）；读盘失败回落默认 Strict。
+            // M1S15：策略门改走 ConfigStore 热加载（Live），档位切换与「始终允许」授权运行期即时生效，
+            // 读盘失败由 gate 内部失败关闭回落 Strict，无需启动期快照。
             let approval_registry = ApprovalRegistry::new();
-            let approval_mode = config_store
-                .load()
-                .map(|config| config.approval_mode)
-                .unwrap_or(ApprovalMode::Strict);
             let approval_prompter = Arc::new(IpcApprovalPrompter::new(
                 approval_registry.clone(),
                 Arc::clone(&event_bus),
             ));
-            let approval_gate = Arc::new(PolicyApprovalGate::new(approval_mode, approval_prompter));
+            let approval_gate = Arc::new(PolicyApprovalGate::with_config_store(
+                Arc::clone(&config_store),
+                approval_prompter,
+            ));
             let mcp_hub = McpHub::new(
                 Arc::clone(&db),
                 Arc::clone(&vault),

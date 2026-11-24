@@ -16,7 +16,8 @@ use crate::core::audit::{
 };
 use crate::core::config::{
     AppConfig as DomainAppConfig, ApprovalMode as DomainApprovalMode, ConfigError, ConfigStore,
-    ThemePreference as DomainTheme, CURRENT_SCHEMA_VERSION,
+    ThemePreference as DomainTheme, TrustedToolGrant as DomainTrustedToolGrant,
+    CURRENT_SCHEMA_VERSION,
 };
 use crate::core::eventbus::DomainEvent;
 use crate::core::mcp::{McpServerConfig as DomainMcpServerConfig, SecretEnvs};
@@ -40,7 +41,7 @@ use super::types::{
     AuditQueryFilter, ChatMessage, ConnectionTestResult, McpServerConfig, McpServerInput,
     McpServerStatus, McpServerView, McpStatusItem, McpTool, McpToolCallResult, MessageRole,
     PendingApproval, PolicyDecision, ProviderInfo, ProviderInput, ProviderKind, ProviderModel,
-    SecretWrite, SessionSummary, ThemePreference,
+    SecretWrite, SessionSummary, ThemePreference, TrustedToolGrant,
 };
 
 /// E3S1 阶段未实现命令的统一错误码；实现落地后替换为领域错误。
@@ -83,6 +84,20 @@ fn domain_config_to_dto(config: DomainAppConfig) -> AppConfig {
             DomainTheme::Light => ThemePreference::Light,
             DomainTheme::System => ThemePreference::System,
         },
+        trusted_tools: config
+            .trusted_tools
+            .into_iter()
+            .map(domain_grant_to_dto)
+            .collect(),
+    }
+}
+
+/// 领域授权记录 → IPC 授权 DTO（字段同名直转）。
+fn domain_grant_to_dto(grant: DomainTrustedToolGrant) -> TrustedToolGrant {
+    TrustedToolGrant {
+        server_id: grant.server_id,
+        tool: grant.tool,
+        granted_at: grant.granted_at,
     }
 }
 
@@ -101,6 +116,20 @@ fn dto_config_to_domain(config: AppConfig) -> DomainAppConfig {
             ThemePreference::Light => DomainTheme::Light,
             ThemePreference::System => DomainTheme::System,
         },
+        trusted_tools: config
+            .trusted_tools
+            .into_iter()
+            .map(dto_grant_to_domain)
+            .collect(),
+    }
+}
+
+/// IPC 授权 DTO → 领域授权记录（字段同名直转）。
+fn dto_grant_to_domain(grant: TrustedToolGrant) -> DomainTrustedToolGrant {
+    DomainTrustedToolGrant {
+        server_id: grant.server_id,
+        tool: grant.tool,
+        granted_at: grant.granted_at,
     }
 }
 
@@ -162,6 +191,61 @@ pub fn set_active_provider(
         .map_err(config_to_app_error)?;
 
     // 回读完整配置返回，保证前端拿到的是落盘后的权威视图（其余字段不被本命令改动）。
+    let config = store.load().map_err(config_to_app_error)?;
+    Ok(domain_config_to_dto(config))
+}
+
+/// 当前 Unix epoch 毫秒（与各 core 仓储私有时钟同构，specta 边界禁用 bigint 故用 f64）。
+fn now_epoch_ms() -> f64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs_f64() * 1000.0)
+        .unwrap_or(0.0)
+}
+
+/// 追加一条「始终允许」工具授权（M1S15）。幂等：重复授权保留原记录与时间。
+#[tauri::command]
+#[specta::specta]
+pub fn grant_trusted_tool(
+    server_id: String,
+    tool: String,
+    store: State<'_, ConfigStore>,
+) -> Result<AppConfig, AppError> {
+    let server_id = server_id.trim();
+    let tool = tool.trim();
+    if server_id.is_empty() || tool.is_empty() {
+        return Err(AppError {
+            code: "config.invalid_grant".to_string(),
+            message: "trusted tool requires non-empty server id and tool name".to_string(),
+        });
+    }
+    store
+        .grant_trusted_tool(server_id, tool, now_epoch_ms())
+        .map_err(config_to_app_error)?;
+    let config = store.load().map_err(config_to_app_error)?;
+    Ok(domain_config_to_dto(config))
+}
+
+/// 移除一条「始终允许」工具授权（M1S15）。幂等：不存在也返回当前配置。
+#[tauri::command]
+#[specta::specta]
+pub fn revoke_trusted_tool(
+    server_id: String,
+    tool: String,
+    store: State<'_, ConfigStore>,
+) -> Result<AppConfig, AppError> {
+    let server_id = server_id.trim();
+    let tool = tool.trim();
+    if server_id.is_empty() || tool.is_empty() {
+        return Err(AppError {
+            code: "config.invalid_grant".to_string(),
+            message: "trusted tool requires non-empty server id and tool name".to_string(),
+        });
+    }
+    store
+        .revoke_trusted_tool(server_id, tool)
+        .map_err(config_to_app_error)?;
     let config = store.load().map_err(config_to_app_error)?;
     Ok(domain_config_to_dto(config))
 }
@@ -745,6 +829,8 @@ fn domain_pending_to_dto(pending: DomainPendingApproval) -> PendingApproval {
         action: pending.action,
         target: pending.target,
         session_id: pending.session_id,
+        server_id: pending.server_id,
+        tool: pending.tool,
     }
 }
 
@@ -1017,6 +1103,8 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             get_config,
             update_config,
             set_active_provider,
+            grant_trusted_tool,
+            revoke_trusted_tool,
             list_providers,
             create_provider,
             update_provider,
