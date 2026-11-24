@@ -511,3 +511,15 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 编译踩坑：①approval_registry.rs 顶层误导入只在 `#[cfg(test)]` 用的 ApprovalMode/PolicyEngine/PolicyRequest，clippy 报 unused——顶层只留非测试签名用到的 PolicyVerdict/SensitiveAction，测试导入移进 tests mod；②hub.rs record_audit 8 参数撞 clippy::too_many_arguments，因字段与 AuditEntry schema 一一对应、引参数结构体属无行为包装（YAGNI），私有 helper 加 `#[allow]` 并注释；③前端测试 throw 裸对象撞 @typescript-eslint/only-throw-error，改 `throw new Error(...)` 对齐既有 useSessions 测试范式。
 - 门禁：cargo test --no-fail-fast 全绿（lib 157 含新增 approval_registry 5 测；加 mcp_e2e 4 + rmcp 1 + paths_guard 1 + provider_live_smoke 2 共 165 passed/0 failed）；clippy --all-targets -D warnings 与 cargo fmt --check 净；pnpm lint:web exit 0；pnpm test 6 文件 27 用例全过（含 useApprovals 5）；specta bindings_export_is_representable 通过。零新 Cargo 依赖（tokio oneshot/Mutex 已在依赖树）。
 - 已知边界：弹窗视觉在 M1S11（本卡只交付数据 hook 与命令）；档位是启动快照、运行期改配置不热生效（M1S15）；启发式动作分类器误判面继承 ADR-0029；端到端人工点击需 Tauri 真机，自动化只到 IPC 替身 + 事件模拟层。
+
+## 39. 审批硬暂停弹窗：不可绕过的三选项 UI 与焦点陷阱（M1S11，2026-11-24 落地，详见 ADR-0031）
+
+- 范围（卡 1dd6526e，关键路径 A：M1S14→M1S16→M1S11→M1S28）：把 M1S16 接通的后端硬暂停做成可见弹窗，敏感工具调用阻塞时用户在允许/拒绝间显式裁决，满足 F3「四动作人工确认不可绕过」。纯前端 Story，无 Rust/bindings 改动。
+- 新文件 src/features/mcp/：①approvalLabels.ts 把后端稳定线值 payment/send_message/delete/commit 映射中文标签与 Badge tone（付款/删除=danger、发信/提交=warning），未知线值原样返回；颜色+文字双表义不依赖单一颜色（WCAG 1.4.1）。②ApprovalDialog.tsx 受控硬暂停弹窗 + approval.css。③ApprovalCenter.tsx 全局编排。④ApprovalDialog.test.tsx(8)+ApprovalCenter.test.tsx(3) 共 11 个 RTL 用例。
+- 硬暂停不绕过：复用基础 Modal 的 dismissible=false——Esc 不关闭、遮罩 mousedown 不关闭、右上角 × 渲染 disabled，onClose 传 no-op；用户只能点允许(allow)/拒绝(deny)，无第三条退出路径。拒绝后果在弹窗明文说明（后端记 mcp.runtime.approval_denied 且零后端调用），错误文案 role=alert。
+- 焦点陷阱（自实现 useFocusTrap，Modal 本身无 Tab 循环、留 M1S13 上移）：document 捕获阶段拦 Tab/Shift+Tab 在弹窗可聚焦元素首尾循环。两个关键修正：①容器查整个 [role="dialog"] 而非 body ref——裁决按钮在 Modal footer 插槽、不属 body 容器，按 body querySelectorAll 会漏按钮致陷阱失效；②可见性用 hidden/aria-hidden 判断而非 offsetParent（jsdom 不做布局 offsetParent 恒 null 会误删全部元素）。
+- 「始终允许」禁用占位：后端 PolicyDecision 仅 allow/ask/deny 三态，规则持久化属 M1S15；该按钮 disabled + title + aria-describedby 注明 M1S15 开放，不做内存假生效。
+- 全局挂载与 FIFO：ApprovalCenter 挂 App.tsx 根部与路由视图并列（横切关注点不属任一 feature 子树；style-guide dev 全屏提前 return 不挂审批）；取 useApprovals().pending[0] 队首一次只弹一个，submit 后事件驱动 refresh 自动递补，避免多弹窗争焦点。
+- 测试踩坑：①busy 态 Button 的 accessible name 从「允许/拒绝」换成 loadingLabel「提交中…」，旧断言按原名查找失败，改 getAllByRole('提交中…') 断言两个禁用+aria-busy；②vitest 报 act 警告——deny 用例点击后缺 waitFor 收尾，resolve 的 await refresh→setState 在 act 外落地，补 waitFor 等异步链刷完即净；③eslint non-nullable-type-assertion-style 要求 overlay 断言后用 overlay! 而非 as Element；④vi.fn 未用参数触发 no-unused-vars，改无参 vi.fn 并删类型导入。
+- 门禁：pnpm lint:web（tsc --noEmit + eslint + prettier）exit 0；pnpm test 8 文件 38 用例全过（本 Story 新增 11，既有 27 不回归；需 danger-full-access，workspace-write 下 esbuild spawn EPERM）。零新依赖。
+- 已知边界：焦点陷阱未上移通用 Modal（M1S13）；始终允许待 M1S15；端到端人工点击需 Tauri 真机，自动化只到 IPC 替身+事件模拟层；未做批量裁决（M0 一次一个足够）。

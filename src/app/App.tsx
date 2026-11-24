@@ -2,6 +2,7 @@
 // 生产构建剔除 style-guide：import.meta.env.DEV 保证路由与 chunk 不进 release。
 import type { ReactNode } from 'react';
 
+import { ApprovalCenter } from '../features/mcp/ApprovalCenter';
 import { McpSettingsView } from '../features/mcp/McpSettingsView';
 import { ProviderSettingsView } from '../features/providers/ProviderSettingsView';
 import { useChatSlots } from '../features/sessions/useChatSlots';
@@ -75,19 +76,30 @@ export function App(): React.JSX.Element {
     return <StyleGuide />;
   }
 
+  let routeView: React.JSX.Element;
   switch (route.nav) {
     case 'chat':
-      return <ChatRoute />;
+      routeView = <ChatRoute />;
+      break;
     case 'settings':
-      return <SettingsRoute sub={route.settingsSub ?? 'providers'} />;
+      routeView = <SettingsRoute sub={route.settingsSub ?? 'providers'} />;
+      break;
     default: {
       // 5 个未交付入口：保留可直达 hash，但渲染 ComingSoon 占位（非死链）。
       const label = COMING_SOON_LABELS[route.nav] ?? '该模块';
-      return (
+      routeView = (
         <ShellRoute activeNav={route.nav}>
           <ComingSoon label={label} />
         </ShellRoute>
       );
     }
   }
+
+  // 审批中心全局挂载：任何生产路由下出现硬暂停都弹窗（style-guide 提前返回，不挂）。
+  return (
+    <>
+      {routeView}
+      <ApprovalCenter />
+    </>
+  );
 }
