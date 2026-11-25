@@ -11,6 +11,10 @@
 //! - seq 由 [`TimelineEmitter`] 内原子计数单调分配，前端按 seq/startedAt/id 全序排序。
 //! - 时间用 Unix epoch 毫秒（u64，远低于 JS 安全整数上限），前端按 number 接收。
 
+mod store;
+
+pub use store::TimelineStore;
+
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -121,26 +125,39 @@ pub fn now_epoch_ms() -> u64 {
 /// timeline 发射器：持有事件总线与单调 seq 计数，把节点经 `timeline:event` 频道发出。
 ///
 /// 廉价 Clone（内部 Arc），可作为 managed state 或挂在 McpHub 这类长生命周期对象上。
+/// 可选挂接 [`TimelineStore`]（M1S9）：每个节点在 `emit` 收口处同步落库，使实时事件与
+/// 持久化重放走同一份序列化形态；落库失败只记日志、不阻断工具调用（与审计写失败同策略）。
 #[derive(Clone)]
 pub struct TimelineEmitter {
     bus: Arc<EventBus>,
     next_seq: Arc<AtomicU32>,
+    store: Option<Arc<TimelineStore>>,
 }
 
 impl std::fmt::Debug for TimelineEmitter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("TimelineEmitter")
             .field("next_seq", &self.next_seq.load(Ordering::Relaxed))
+            .field("persistent", &self.store.is_some())
             .finish()
     }
 }
 
 impl TimelineEmitter {
+    /// 仅事件总线、不落库（测试与无持久化装配用，保持 M1S8 签名零回归）。
     pub fn new(bus: Arc<EventBus>) -> Self {
         Self {
             bus,
             next_seq: Arc::new(AtomicU32::new(0)),
+            store: None,
         }
+    }
+
+    /// 挂接持久化仓储：之后每个发射的节点都会 upsert 进 `timeline_nodes` 表。
+    #[must_use]
+    pub fn with_store(mut self, store: Arc<TimelineStore>) -> Self {
+        self.store = Some(store);
+        self
     }
 
     /// 分配下一个单调 seq（从 0 开始，对齐前端 mock 的序号习惯）。
@@ -149,7 +166,15 @@ impl TimelineEmitter {
     }
 
     /// 发射任意已构造节点（调用方自行决定 seq 时用，主要供测试）。
+    ///
+    /// 这是所有发射（emit_tool/start_tool/finish_tool）的唯一收口：先持久化（若挂了
+    /// TimelineStore），再发实时事件；落库失败只记日志、不阻断调用方的工具流程。
     pub fn emit(&self, node: TimelineNode) {
+        if let Some(store) = &self.store {
+            if let Err(err) = store.upsert_node(&node) {
+                tracing::warn!(error = %err, node_id = %node.id, "timeline node persistence failed");
+            }
+        }
         self.bus.publish(&DomainEvent::Timeline {
             session_id: node.session_id.clone(),
             node_json: node.to_node_json(),

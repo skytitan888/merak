@@ -28,6 +28,8 @@ use crate::core::session::{
     MessageRecord as DomainMessage, Role as DomainMessageRole, SessionError, SessionStore,
     SessionSummary as DomainSessionSummary,
 };
+use crate::core::storage::StorageError;
+use crate::core::timeline::TimelineStore;
 use crate::ipc::provider_registry::ProviderRegistry;
 use crate::ipc::ChatRuntime;
 use crate::mcp::{
@@ -477,6 +479,19 @@ fn session_to_app_error(err: SessionError) -> AppError {
     }
 }
 
+/// 存储层错误 → IPC 边界错误；稳定码 `storage.*`，前端据码映射，不依赖 message 文本。
+fn storage_to_app_error(err: StorageError) -> AppError {
+    let code = match &err {
+        StorageError::Sqlite(_) => "storage.sqlite_error",
+        StorageError::Connection(_) => "storage.connection_error",
+        StorageError::Migration(_) => "storage.migration_error",
+    };
+    AppError {
+        code: code.to_string(),
+        message: err.to_string(),
+    }
+}
+
 /// 领域会话摘要 → IPC DTO（字段同名，显式构造避免类型漂移）。
 fn domain_session_summary_to_dto(summary: DomainSessionSummary) -> SessionSummary {
     SessionSummary {
@@ -573,6 +588,19 @@ pub fn get_session_messages(
         .list_messages(&session_id)
         .map_err(session_to_app_error)?;
     Ok(rows.into_iter().map(domain_message_to_dto).collect())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn list_timeline_nodes(
+    session_id: String,
+    store: State<'_, TimelineStore>,
+) -> Result<Vec<String>, AppError> {
+    // 返回原始 node_json 字符串数组，与 timeline-event 频道的 nodeJson 同构；
+    // 前端用同一个零信任 parseTimelineNode 解析，IPC 层不重复定义 DTO。
+    store
+        .list_session_node_json(&session_id)
+        .map_err(storage_to_app_error)
 }
 
 #[tauri::command]
@@ -1116,6 +1144,7 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             rename_session,
             delete_session,
             get_session_messages,
+            list_timeline_nodes,
             send_message,
             cancel_stream,
             list_mcp_servers,

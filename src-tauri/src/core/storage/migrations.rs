@@ -96,10 +96,35 @@ CREATE TABLE provider_configs (
 );
 ";
 
+/// schema v4：timeline 步骤节点持久化（M1S9 / F2）。
+///
+/// - 节点的完整强类型形态以 `node_json`（camelCase JSON，与前端 `TimelineNode` 逐字段对齐）
+///   为唯一真相源落库；`seq`/`session_id` 仅作查询/排序/外键的冗余列，不拆平全部字段，
+///   避免节点类型演进时反复改表。
+/// - 主键是节点 `id`：同一 id 的 running→done/error 走 upsert（ON CONFLICT 覆盖），
+///   与前端按 id upsert 的合并语义一致，重放时只保留终态、不会重复。
+/// - 外键挂 sessions 并 `ON DELETE CASCADE`：删除会话连同其时间线一起清理（同 messages）。
+/// - 时间列沿用全仓 REAL（Unix epoch 毫秒）约定；seq 是应用层单调序号，用 INTEGER。
+const SCHEMA_V4: &str = "
+CREATE TABLE timeline_nodes (
+    id          TEXT PRIMARY KEY,
+    session_id  TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    seq         INTEGER NOT NULL,
+    node_json   TEXT NOT NULL,
+    created_at  REAL NOT NULL
+);
+CREATE INDEX idx_timeline_nodes_session ON timeline_nodes(session_id, seq, id);
+";
+
 /// 构建全量迁移序列。新增 schema 版本时向 Vec 末尾追加 `M::up(...)`，禁止改动既有项。
 #[must_use]
 pub fn migrations() -> Migrations<'static> {
-    Migrations::new(vec![M::up(SCHEMA_V1), M::up(SCHEMA_V2), M::up(SCHEMA_V3)])
+    Migrations::new(vec![
+        M::up(SCHEMA_V1),
+        M::up(SCHEMA_V2),
+        M::up(SCHEMA_V3),
+        M::up(SCHEMA_V4),
+    ])
 }
 
 #[cfg(test)]
@@ -128,6 +153,7 @@ mod tests {
             "messages",
             "provider_configs",
             "sessions",
+            "timeline_nodes",
         ] {
             assert!(
                 tables.contains(&expected.to_string()),
@@ -135,11 +161,11 @@ mod tests {
             );
         }
 
-        // 迁移版本停在 3。
+        // 迁移版本停在 4。
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 3);
+        assert_eq!(user_version, 4);
     }
 
     #[test]
@@ -151,6 +177,6 @@ mod tests {
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 3);
+        assert_eq!(user_version, 4);
     }
 }

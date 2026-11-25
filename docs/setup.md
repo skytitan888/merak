@@ -549,3 +549,15 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 门禁：Rust `cargo test --no-fail-fast` 全量 lib 168 + 集成 8（mcp_e2e 4/rmcp 1/paths_guard 1/live_smoke 2）= 176 passed/0 failed；clippy `-D warnings` 净、fmt --check 净；其中 `bindings_export_is_representable` 本地通过，佐证 M1S15 手工补的 bindings 与重生成结果一致。前端 `pnpm lint:web` exit 0、`pnpm test` 8 文件 44 用例全过。
 - 环境注记：M1S15 期间本地 ring rlib 曾被安全软件破坏致无法链接，本 Story 期间链接恢复，全量 cargo test 可本地跑；若复发仍以 CI 干净 runner 为准。
 - 已知边界：M1S8 只发射 tool 类节点，plan/observation/artifact 的真实生产者在后续 Story（枚举与序列化已就位）；节点未持久化、刷新即失，持久化与重放归 M1S9；`mcp::runtime` 测试应用服务不挂 emitter。
+
+## 42. timeline 节点持久化与按会话重放（M1S9，2026-11-25 落地，详见 ADR-0034）
+
+- 范围：M1S8 的实时 timeline 节点原本刷新即失，本 Story 落 SQLite 并提供挂载重放，满足 F9 会话过程可重放。
+- 迁移：`core/storage/migrations.rs` 新增 SCHEMA_V4 建 `timeline_nodes` 表（id PK、session_id 外键 `REFERENCES sessions(id) ON DELETE CASCADE`、seq、node_json、created_at REAL）+ 索引 `idx_timeline_nodes_session(session_id,seq,id)`；SQLite user_version 3→4（与 M1S15 的 AppConfig JSON schema 1→2 是两套独立版本号，勿混）。迁移测试断言版本与表清单。
+- 存储：新建 `core/timeline/store.rs` 的 `TimelineStore`，`upsert_node` 用 `INSERT ... ON CONFLICT(id) DO UPDATE`（start/finish 同 id 保终态不重复），`list_session_nodes` 反序列化回强类型、`list_session_node_json` 返原始字符串供 IPC 透传，解析失败报 StorageError 不静默丢；外键级联随删会话清理。
+- 发射器接线：`TimelineEmitter` 加 `with_store` builder（`new()` 不挂存储零回归），唯一收口 `emit()` 先 upsert（失败 tracing::warn 不阻断工具调用）再 publish；`McpHub::with_timeline_store` 注入生产存储，lib.rs 构造 `TimelineStore` 并 manage。
+- IPC：新增 `list_timeline_nodes(session_id) -> Vec<String>`（specta 自动导出 `listTimelineNodes`），返 node_json 字符串数组，不重复定义 DTO；`storage_to_app_error` 稳定码 storage.sqlite_error/connection_error/migration_error。
+- 前端：`useTimeline` 挂载时（isTauriRuntime 守卫）调 `ipc.listTimelineNodes` 拉历史，用既有零信任 `parseTimelineNode` 解析+`upsertTimelineNode` 合并，与实时 `timelineEvent` 走同一收口；cancelled 守卫防卸载落地，非 Tauri 静默跳过。新增 `useTimeline.test.ts` 3 例（重放+脏数据/跨会话过滤、历史与实时按 id upsert、clear）。
+- 测试基建修正：timeline store 测试 helper 原先每次新建 SessionStore（各自 AtomicU64 从 0，同毫秒撞 sessions.id 唯一约束，报 UNIQUE constraint failed），改测试内复用单个共享 SessionStore。
+- 门禁：Rust `cargo test --lib` 174 passed/0 failed、clippy -D warnings 净、fmt --check 净、bindings_export_is_representable 通过；前端 pnpm lint:web exit 0、pnpm test 9 文件 47 用例全过。
+- 边界：仅持久化 McpHub 工具调用的 tool 类节点（plan/observation/artifact 真实生产者待后续 Story，表与序列化已可承载）；不做分页/上限裁剪；clear_session 仅供显式清理/测试，生产靠会话级联。

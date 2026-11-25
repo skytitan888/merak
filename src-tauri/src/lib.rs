@@ -15,6 +15,7 @@ use crate::core::config::ConfigStore;
 use crate::core::eventbus::EventBus;
 use crate::core::session::SessionStore;
 use crate::core::storage::Db;
+use crate::core::timeline::TimelineStore;
 use crate::core::vault::{KeyringSecretStore, SecretStore};
 use crate::ipc::provider_registry::{ActiveProviderBackend, ProviderRegistry};
 use crate::ipc::ChatRuntime;
@@ -170,6 +171,9 @@ pub fn run() {
             // E4S5：会话/消息仓储（用户消息在命令层落库、assistant 回复在流收尾落库）。
             let session_store = Arc::new(SessionStore::new(Arc::clone(&db)));
             handle.manage(Arc::clone(&session_store));
+            // M1S9：timeline 节点仓储——发射器收口处随工具调用落库，IPC 按会话重放。
+            let timeline_store = Arc::new(TimelineStore::new(Arc::clone(&db)));
+            handle.manage(Arc::clone(&timeline_store));
             // M0 显式快失败：平台凭据库不可用直接中止启动，避免静默降级让用户误以为密钥已持久化。
             let vault: Arc<dyn SecretStore> = Arc::new(
                 KeyringSecretStore::new()
@@ -198,7 +202,8 @@ pub fn run() {
                 Arc::clone(&event_bus),
                 Arc::clone(&audit),
             )
-            .with_approval_gate(approval_gate);
+            .with_approval_gate(approval_gate)
+            .with_timeline_store(timeline_store);
 
             // E4S2：provider 运行时注册表——读 provider_configs 表 + vault 密钥，
             // 装配 OpenAI/Anthropic/OpenAI 兼容 adapter（单个 provider 装配失败不阻断启动）。

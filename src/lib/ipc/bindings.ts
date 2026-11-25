@@ -44,6 +44,7 @@ export const commands = {
 	renameSession: (sessionId: string, title: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_session", { sessionId, title }, options),
 	deleteSession: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_session", { sessionId }, options),
 	getSessionMessages: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatMessage[]>("get_session_messages", { sessionId }, options),
+	listTimelineNodes: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("list_timeline_nodes", { sessionId }, options),
 	sendMessage: (sessionId: string, content: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_message", { sessionId, content }, options),
 	cancelStream: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_stream", { sessionId }, options),
 	/**  列出 server 卡片：配置（不含密钥）+ 实时连通状态 + 已连接 server 的工具数。 */

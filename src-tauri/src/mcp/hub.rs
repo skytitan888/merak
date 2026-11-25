@@ -22,7 +22,7 @@ use crate::core::audit::{AuditEntry, AuditStore, PolicyDecision};
 use crate::core::eventbus::{DomainEvent, EventBus};
 use crate::core::mcp::{McpConfigStore, McpServerConfig, SecretEnvs};
 use crate::core::storage::Db;
-use crate::core::timeline::{now_epoch_ms, TimelineEmitter, TimelineNodeStatus};
+use crate::core::timeline::{now_epoch_ms, TimelineEmitter, TimelineNodeStatus, TimelineStore};
 use crate::core::vault::SecretStore;
 
 use super::backend::ToolBackend;
@@ -87,6 +87,14 @@ impl McpHub {
     #[must_use]
     pub fn with_approval_gate(mut self, gate: Arc<dyn ApprovalGate>) -> Self {
         self.gate = Some(gate);
+        self
+    }
+
+    /// 注入 timeline 持久化存储（M1S9）。注入后发射器在每个节点收口处先落库再发事件，
+    /// 失败只记录不阻断工具调用；不注入时仅发实时事件（`new()` 测试路径零回归）。
+    #[must_use]
+    pub fn with_timeline_store(mut self, store: Arc<TimelineStore>) -> Self {
+        self.timeline = self.timeline.with_store(store);
         self
     }
 

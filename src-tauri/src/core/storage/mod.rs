@@ -101,9 +101,10 @@ mod tests {
         db.with_conn(|c| {
             let fk: i64 = c.query_row("PRAGMA foreign_keys", [], |r| r.get(0))?;
             assert_eq!(fk, 1, "foreign_keys must be ON");
-            // schema 随迁移演进：v1 四表，v2 增 mcp_servers，v3 增 provider_configs，当前最新为 3。
+            // schema 随迁移演进：v1 四表，v2 增 mcp_servers，v3 增 provider_configs，
+            // v4 增 timeline_nodes，当前最新为 4。
             let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-            assert_eq!(v, 3, "schema must migrate to the latest version");
+            assert_eq!(v, 4, "schema must migrate to the latest version");
             Ok(())
         })
         .expect("pragma checks");
