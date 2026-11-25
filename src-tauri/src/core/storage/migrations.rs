@@ -137,6 +137,23 @@ CREATE TABLE directory_snapshots (
 CREATE INDEX idx_directory_snapshots_session ON directory_snapshots(session_id, created_at);
 ";
 
+/// schema v6：本地 MCP server 能力白名单（M1S20 / F6）。
+///
+/// 安全模型（最小权限默认开）：
+/// - 每个授权是 `(tool, scope)` 二元组：`tool` 是本机能力名（read_directory/read_text_file/
+///   list_applications），`scope` 是该能力允许触及的根目录（词法归一后的绝对路径）；
+///   表为空时一切本机能力调用都被拒绝，不存在隐式放行。
+/// - 复合主键让重复授权幂等（ON CONFLICT 刷新 created_at），不引入自增 id。
+/// - 只存非敏感的路径/能力名，无密钥；时间列沿用全仓 REAL（Unix epoch 毫秒）。
+const SCHEMA_V6: &str = "
+CREATE TABLE local_mcp_grants (
+    tool        TEXT NOT NULL,
+    scope       TEXT NOT NULL,
+    created_at  REAL NOT NULL,
+    PRIMARY KEY (tool, scope)
+);
+";
+
 /// 构建全量迁移序列。新增 schema 版本时向 Vec 末尾追加 `M::up(...)`，禁止改动既有项。
 #[must_use]
 pub fn migrations() -> Migrations<'static> {
@@ -146,6 +163,7 @@ pub fn migrations() -> Migrations<'static> {
         M::up(SCHEMA_V3),
         M::up(SCHEMA_V4),
         M::up(SCHEMA_V5),
+        M::up(SCHEMA_V6),
     ])
 }
 
@@ -172,6 +190,7 @@ mod tests {
             "audit_events",
             "checkpoints",
             "directory_snapshots",
+            "local_mcp_grants",
             "mcp_servers",
             "messages",
             "provider_configs",
@@ -184,11 +203,11 @@ mod tests {
             );
         }
 
-        // 迁移版本停在 5。
+        // 迁移版本停在 6。
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 5);
+        assert_eq!(user_version, 6);
     }
 
     #[test]
@@ -200,6 +219,6 @@ mod tests {
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 5);
+        assert_eq!(user_version, 6);
     }
 }

@@ -632,3 +632,15 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 测试：diffParser 6 例（空输入/分文件统计/dev/null 新文件/原文保留/汇总/注入安全）、useCheckpoints 5 例（双列表首载/选点拉 diff 空选清空/建点重拉+空标签拦截/检查点回滚对拍/快照回滚），WorkspaceTabs 测试随 diff 槽位改（占位文案改回退空态+新增真实 diff 节点用例）；vitest 17 文件 81 例全过、pnpm lint:web 绿。
 - 踩坑：eslint prefer-nullish-coalescing 要求 `if(!current) current=...` 改写为 `current ??= ...`（含去掉外层 if 的 preamble 分支）；exactOptionalPropertyTypes 下 ErrorState diagnostic 用条件展开；prettier 对新文件首轮告警 --write 修复。
 - 边界：目录快照无逐文件 diff 只展示元信息与回滚；重命名/二进制 diff 按普通行渲染不特殊分类；「接受」刷新即失是有意设计。
+
+## 49. 本地 MCP server 白名单能力后端（M1S20，2026-11-25 落地，详见 ADR-0041）
+
+- 范围（F6）：把本机只读文件系统能力以 MCP 工具形式暴露给 agent，白名单驱动最小权限；零新 Cargo 依赖、无 schema 之外的前端改动。
+- 架构裁决：否决 rmcp loopback 子进程（server feature 仅 dev），改 in-process `mcp::local_backend::LocalToolBackend: ToolBackend`，`McpHub` 按保留 server id `merak-local` 分流；本地调用与 stdio 远程调用共用审批门/审计双记录/timeline/IPC，仅执行后端不同，零旁路。
+- 迁移：`SCHEMA_V6` 建 `local_mcp_grants(tool,scope,created_at, PRIMARY KEY(tool,scope))`，`user_version` 5→6；复合主键 + `ON CONFLICT DO UPDATE` 使 grant 幂等；空表默认全拒（`mcp.local.not_granted`）。
+- core 层 `core/mcp/local_capability.rs`：`LocalCapabilityStore`（纯 Rust 短借用 `&Db`）、`LOCAL_TOOL_CATALOG` 三工具（read_directory/read_text_file/list_applications，全只读）、`normalize_absolute`（拒相对/`..`、压 `.`、不 canonicalize）、`is_within` 路径组件包含判定；与 M1S15 trusted_tools（AppConfig JSON）是两套独立授权机制。
+- app 层 `mcp/local_backend.rs`：每次调用现建仓储读最新白名单（热加载）；read_text_file 默认 1 MiB、硬上限 4 MiB、超限 truncated、非 UTF-8 lossy；`McpRuntimeError::Local(#[from])` 透传 `mcp.local.*` 稳定码。
+- IPC：三命令 `list_local_grants`/`grant_local_capability`/`revoke_local_capability`，DTO `LocalGrantView`/`LocalGrantInput`；用已 manage 的 `State<'_, Arc<Db>>` 内部构造短借用仓储，不新增 managed state；specta 自动重导出 bindings（listLocalGrants/grantLocalCapability/revokeLocalCapability）。
+- 编译踩坑：clippy E0716 临时值借用（`with_clock(&db(),..)` 须先 `let db=db();` 绑定长生命周期）；跨平台测试假设错误——Windows 下 `/home/a/b` 非绝对路径，Unix 风格绝对路径断言加 `#[cfg(unix)]` 门控（函数行为本身正确）。
+- 门禁：cargo check/clippy --all-targets -D warnings/fmt 全净；`cargo test --lib` 203 passed/0 failed（基线 190 + local_capability 7 + local_backend 6），`bindings_export_is_representable` 过证明无漂移。
+- 已知边界：符号链接跟随（词法 scope 拦不住 scope 内链接指向 scope 外，只读风险接受，M1S21 评估护栏）；白名单管理 UI 留 M1S21（IPC 已就绪）；仅一层目录列举，递归/glob/写能力不做；`revoke` 复用 `mcp.not_found` 不造新错误类型。

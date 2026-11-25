@@ -20,13 +20,14 @@ use std::sync::Arc;
 
 use crate::core::audit::{AuditEntry, AuditStore, PolicyDecision};
 use crate::core::eventbus::{DomainEvent, EventBus};
-use crate::core::mcp::{McpConfigStore, McpServerConfig, SecretEnvs};
+use crate::core::mcp::{McpConfigStore, McpServerConfig, SecretEnvs, LOCAL_SERVER_ID};
 use crate::core::storage::Db;
 use crate::core::timeline::{now_epoch_ms, TimelineEmitter, TimelineNodeStatus, TimelineStore};
 use crate::core::vault::SecretStore;
 
-use super::backend::ToolBackend;
+use super::backend::{RawToolOutput, ToolBackend};
 use super::error::{McpRuntimeError, McpRuntimeResult};
+use super::local_backend::LocalToolBackend;
 use super::reconnect::ReconnectingToolBackend;
 use super::runtime::ApprovalGate;
 use super::stdio::StdioToolBackend;
@@ -41,6 +42,9 @@ pub struct McpHub {
     db: Arc<Db>,
     vault: Arc<dyn SecretStore>,
     backend: Arc<ReconnectingToolBackend<StdioToolBackend>>,
+    /// 本地 MCP 能力后端（M1S20/F6）：保留 server id [`LOCAL_SERVER_ID`] 分流，
+    /// in-process 执行只读文件系统能力并经白名单闸门，不走 stdio 子进程。
+    local: Arc<LocalToolBackend>,
     audit: Arc<AuditStore>,
     bus: Arc<EventBus>,
     /// 工具调用审计 id 计数器（审批/结果两条记录共享一个 request id 前缀）。
@@ -69,11 +73,13 @@ impl McpHub {
     ) -> Self {
         let stdio = Arc::new(StdioToolBackend::new());
         let backend = ReconnectingToolBackend::new_stdio(stdio, Arc::clone(&bus));
+        let local = Arc::new(LocalToolBackend::new(Arc::clone(&db)));
         let timeline = TimelineEmitter::new(Arc::clone(&bus));
         Self {
             db,
             vault,
             backend,
+            local,
             audit,
             bus,
             next_call: AtomicU64::new(1),
@@ -214,6 +220,10 @@ impl McpHub {
 
     /// 列出某 server 的工具；连接失效时重连层自动恢复（最多 MAX_RECONNECT_ATTEMPTS 次）。
     pub async fn list_tools(&self, server_id: &str) -> McpRuntimeResult<Vec<McpToolInfo>> {
+        // 本地 MCP server（M1S20）：in-process 后端，不拉起 stdio 子进程、不重连。
+        if server_id == LOCAL_SERVER_ID {
+            return self.local.list_tools(server_id).await;
+        }
         let connect = self.connector(server_id.to_string());
         let owned_id = server_id.to_string();
         self.backend
@@ -310,23 +320,28 @@ impl McpHub {
             )
         });
 
-        let connect = self.connector(server_id.to_string());
-        let owned_id = server_id.to_string();
-        let owned_tool = tool.to_string();
-        let outcome = self
-            .backend
-            .invoke_with_reconnect(
-                server_id,
-                move || connect(),
-                move |backend| {
-                    let backend = Arc::clone(&backend);
-                    let sid = owned_id.clone();
-                    let tool = owned_tool.clone();
-                    let arguments = arguments.clone();
-                    Box::pin(async move { backend.call_tool(&sid, &tool, &arguments).await })
-                },
-            )
-            .await;
+        // 后端调用分流：本地 server（M1S20）走 in-process 白名单后端，其余走 stdio 重连层。
+        // 审批/审计/timeline 对两类调用完全一致，仅这一步的执行后端不同（零旁路）。
+        let outcome: McpRuntimeResult<RawToolOutput> = if server_id == LOCAL_SERVER_ID {
+            self.local.call_tool(server_id, tool, &arguments).await
+        } else {
+            let connect = self.connector(server_id.to_string());
+            let owned_id = server_id.to_string();
+            let owned_tool = tool.to_string();
+            self.backend
+                .invoke_with_reconnect(
+                    server_id,
+                    move || connect(),
+                    move |backend| {
+                        let backend = Arc::clone(&backend);
+                        let sid = owned_id.clone();
+                        let tool = owned_tool.clone();
+                        let arguments = arguments.clone();
+                        Box::pin(async move { backend.call_tool(&sid, &tool, &arguments).await })
+                    },
+                )
+                .await
+        };
 
         let duration_ms = now_epoch_ms().saturating_sub(started_at);
         match outcome {

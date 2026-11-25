@@ -24,7 +24,10 @@ use crate::core::config::{
     CURRENT_SCHEMA_VERSION,
 };
 use crate::core::eventbus::DomainEvent;
-use crate::core::mcp::{McpServerConfig as DomainMcpServerConfig, SecretEnvs};
+use crate::core::mcp::{
+    LocalCapabilityError, LocalCapabilityStore, LocalGrant as DomainLocalGrant,
+    McpServerConfig as DomainMcpServerConfig, SecretEnvs,
+};
 use crate::core::provider::{
     ProviderConfig as DomainProviderConfig, ProviderConfigError, ProviderKind as DomainProviderKind,
 };
@@ -32,7 +35,9 @@ use crate::core::session::{
     MessageRecord as DomainMessage, Role as DomainMessageRole, SessionError, SessionStore,
     SessionSummary as DomainSessionSummary,
 };
-use crate::core::storage::StorageError;
+use std::sync::Arc;
+
+use crate::core::storage::{Db, StorageError};
 use crate::core::timeline::TimelineStore;
 use crate::ipc::provider_registry::ProviderRegistry;
 use crate::ipc::ChatRuntime;
@@ -45,10 +50,11 @@ use crate::providers::error::ProviderError;
 use super::types::{
     AppConfig, AppError, ApprovalMode, AuditAction, AuditEvent, AuditExportResult,
     AuditQueryFilter, ChatMessage, CheckpointDetail, CheckpointSummary, ConnectionTestResult,
-    DirectoryRollbackResult, DirectorySnapshotSummary, McpServerConfig, McpServerInput,
-    McpServerStatus, McpServerView, McpStatusItem, McpTool, McpToolCallResult, MessageRole,
-    PendingApproval, PolicyDecision, ProviderInfo, ProviderInput, ProviderKind, ProviderModel,
-    RollbackResult, SecretWrite, SessionSummary, ThemePreference, TrustedToolGrant,
+    DirectoryRollbackResult, DirectorySnapshotSummary, LocalGrantInput, LocalGrantView,
+    McpServerConfig, McpServerInput, McpServerStatus, McpServerView, McpStatusItem, McpTool,
+    McpToolCallResult, MessageRole, PendingApproval, PolicyDecision, ProviderInfo, ProviderInput,
+    ProviderKind, ProviderModel, RollbackResult, SecretWrite, SessionSummary, ThemePreference,
+    TrustedToolGrant,
 };
 
 /// E3S1 阶段未实现命令的统一错误码；实现落地后替换为领域错误。
@@ -1007,6 +1013,74 @@ pub async fn call_mcp_tool(
     })
 }
 
+// ───────────────────────── 本地 MCP 白名单域（M1S20/F6） ─────────────────────────
+
+/// 本地能力域错误 → IPC 边界错误；稳定码沿用 `mcp.local.*`，前端按码映射文案。
+fn local_capability_to_app_error(err: LocalCapabilityError) -> AppError {
+    AppError {
+        code: err.code().to_string(),
+        message: err.to_string(),
+    }
+}
+
+/// 本地授权记录 → IPC 读模型（字段同名，仅类型转换）。
+fn domain_local_grant_to_view(grant: DomainLocalGrant) -> LocalGrantView {
+    LocalGrantView {
+        tool: grant.tool,
+        scope: grant.scope,
+        created_at: grant.created_at,
+    }
+}
+
+/// 列出本地 MCP 白名单全部授权（按工具、scope 排序）。
+#[tauri::command]
+#[specta::specta]
+pub fn list_local_grants(db: State<'_, Arc<Db>>) -> Result<Vec<LocalGrantView>, AppError> {
+    let store = LocalCapabilityStore::new(db.as_ref());
+    let grants = store.list_grants().map_err(local_capability_to_app_error)?;
+    Ok(grants.into_iter().map(domain_local_grant_to_view).collect())
+}
+
+/// 授权一个 `(tool, scope)`：未知工具/非法路径被拒，重复授权幂等刷新时间戳。
+#[tauri::command]
+#[specta::specta]
+pub fn grant_local_capability(
+    input: LocalGrantInput,
+    db: State<'_, Arc<Db>>,
+) -> Result<LocalGrantView, AppError> {
+    let store = LocalCapabilityStore::new(db.as_ref());
+    store
+        .grant(&input.tool, &input.scope)
+        .map_err(local_capability_to_app_error)?;
+    // 回读归一后的 scope（前端拿到的是词法归一形态，不回显未处理入参）。
+    let grants = store.list_grants().map_err(local_capability_to_app_error)?;
+    grants
+        .into_iter()
+        .find(|g| g.tool == input.tool.trim())
+        .map(domain_local_grant_to_view)
+        .ok_or_else(|| AppError {
+            code: "mcp.local.storage_error".to_string(),
+            message: "grant not visible after insert".to_string(),
+        })
+}
+
+/// 撤销一个 `(tool, scope)` 授权；不存在返回 `mcp.not_found`（复用配置域 NotFound 码）。
+#[tauri::command]
+#[specta::specta]
+pub fn revoke_local_capability(
+    input: LocalGrantInput,
+    db: State<'_, Arc<Db>>,
+) -> Result<(), AppError> {
+    let store = LocalCapabilityStore::new(db.as_ref());
+    store
+        .revoke(&input.tool, &input.scope)
+        .map_err(|err| AppError {
+            code: err.code().to_string(),
+            message: err.to_string(),
+        })?;
+    Ok(())
+}
+
 // ───────────────────────── 审批域（M1S16：待决列表 + 人工裁决） ─────────────────────────
 
 /// mcp 待决审批快照 → IPC DTO（字段同名，仅类型转换）。
@@ -1401,6 +1475,9 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             mcp_status_snapshot,
             list_mcp_tools,
             call_mcp_tool,
+            list_local_grants,
+            grant_local_capability,
+            revoke_local_capability,
             list_pending_approvals,
             submit_approval_decision,
             query_audit_events,

@@ -86,6 +86,12 @@ export const commands = {
 	 *  （内含 i64，BigInt 精度风险），故边界用字符串承载、在此解析为 object。
 	 */
 	callMcpTool: (serverId: string, tool: string, argumentsJson: string, sessionId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<McpToolCallResult>("call_mcp_tool", { serverId, tool, argumentsJson, sessionId }, options),
+	/**  列出本地 MCP 白名单全部授权（按工具、scope 排序）。 */
+	listLocalGrants: (options?: InvokeOptions) => __TAURI_INVOKE<LocalGrantView[]>("list_local_grants", undefined, options),
+	/**  授权一个 `(tool, scope)`：未知工具/非法路径被拒，重复授权幂等刷新时间戳。 */
+	grantLocalCapability: (input: LocalGrantInput, options?: InvokeOptions) => __TAURI_INVOKE<LocalGrantView>("grant_local_capability", { input }, options),
+	/**  撤销一个 `(tool, scope)` 授权；不存在返回 `mcp.not_found`（复用配置域 NotFound 码）。 */
+	revokeLocalCapability: (input: LocalGrantInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("revoke_local_capability", { input }, options),
 	/**  列出当前所有待人工裁决的审批请求（前端弹窗轮询/事件驱动拉取）。 */
 	listPendingApprovals: (options?: InvokeOptions) => __TAURI_INVOKE<PendingApproval_Serialize[]>("list_pending_approvals", undefined, options),
 	/**  提交人工裁决（Allow/Ask/Deny）。请求不存在或已处理时返回稳定错误码，不视为崩溃。 */
@@ -334,6 +340,20 @@ export type DirectorySnapshotSummary = {
 	/**  快照内常规文件数。 */
 	fileCount: number,
 	/**  Unix epoch ms（f64，全仓时间戳约定）。 */
+	createdAt: number | null,
+};
+
+/**  本地 MCP 白名单写路径入参（授权/撤销共用）。 */
+export type LocalGrantInput = {
+	tool: string,
+	scope: string,
+};
+
+/**  本地 MCP 白名单授权的读模型（M1S20，对应 core `LocalGrant` 一行）。 */
+export type LocalGrantView = {
+	tool: string,
+	/**  词法归一后的绝对目录 scope。 */
+	scope: string,
 	createdAt: number | null,
 };
 

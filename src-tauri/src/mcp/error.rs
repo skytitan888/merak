@@ -41,6 +41,9 @@ pub enum McpRuntimeError {
     /// 配置/仓储层错误透传。
     #[error("MCP config error: {0}")]
     Config(#[from] crate::core::mcp::McpConfigError),
+    /// 本地能力（M1S20/F6 in-process server）错误：白名单未授权/参数非法/IO 失败。
+    #[error("local MCP capability error: {0}")]
+    Local(#[from] crate::core::mcp::LocalCapabilityError),
     /// 审计写入失败（安全底座不可静默）。
     #[error("audit write failed: {0}")]
     Audit(#[from] crate::core::audit::AuditError),
@@ -60,6 +63,7 @@ impl McpRuntimeError {
             McpRuntimeError::ToolError { .. } => "mcp.runtime.tool_error",
             McpRuntimeError::NoTextContent { .. } => "mcp.runtime.no_text_content",
             McpRuntimeError::Config(_) => "mcp.runtime.config_error",
+            McpRuntimeError::Local(err) => err.code(),
             McpRuntimeError::Audit(_) => "mcp.runtime.audit_error",
         }
     }

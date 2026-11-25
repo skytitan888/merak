@@ -249,6 +249,24 @@ pub struct McpToolCallResult {
     pub is_tool_error: bool,
 }
 
+/// 本地 MCP 白名单授权的读模型（M1S20，对应 core `LocalGrant` 一行）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalGrantView {
+    pub tool: String,
+    /// 词法归一后的绝对目录 scope。
+    pub scope: String,
+    pub created_at: f64,
+}
+
+/// 本地 MCP 白名单写路径入参（授权/撤销共用）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalGrantInput {
+    pub tool: String,
+    pub scope: String,
+}
+
 /// 待人工裁决的审批请求快照（M1S16，对应 mcp 层 `PendingApproval`）。
 ///
 /// 由 `list_pending_approvals` 命令返回，前端弹窗（M1S11）据此渲染并经

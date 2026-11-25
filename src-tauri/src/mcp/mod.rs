@@ -18,6 +18,7 @@ pub mod approval_registry;
 pub mod backend;
 pub mod error;
 pub mod hub;
+pub mod local_backend;
 pub mod reconnect;
 pub mod runtime;
 pub mod stdio;
@@ -33,6 +34,7 @@ pub use approval_registry::{
 pub use backend::{RawToolOutput, ToolBackend};
 pub use error::{McpRuntimeError, McpRuntimeResult};
 pub use hub::McpHub;
+pub use local_backend::LocalToolBackend;
 pub use reconnect::{
     ReconnectableBackend, ReconnectingToolBackend, BACKOFF_BASE, MAX_RECONNECT_ATTEMPTS,
 };

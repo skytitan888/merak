@@ -34,6 +34,8 @@ export type {
   McpServerView,
   McpStatusItem,
   McpToolCallResult,
+  LocalGrantView,
+  LocalGrantInput,
   PendingApproval,
   AuditAction,
   PolicyDecision,
