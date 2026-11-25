@@ -411,7 +411,9 @@ export type PendingApproval_Deserialize = {
 	action: string,
 	target: string,
 	sessionId?: string | null,
+	/**  触发审批的 MCP server 标识（M1S15，供"始终允许"精确授权，不从 target 反解）。 */
 	serverId: string,
+	/**  触发审批的工具名（M1S15，与 server_id 共同组成可信工具坐标）。 */
 	tool: string,
 };
 
@@ -426,7 +428,9 @@ export type PendingApproval_Serialize = {
 	action: string,
 	target: string,
 	sessionId: string | null,
+	/**  触发审批的 MCP server 标识（M1S15，供"始终允许"精确授权，不从 target 反解）。 */
 	serverId: string,
+	/**  触发审批的工具名（M1S15，与 server_id 共同组成可信工具坐标）。 */
 	tool: string,
 };
 

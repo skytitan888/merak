@@ -22,6 +22,7 @@ use crate::core::audit::{AuditEntry, AuditStore, PolicyDecision};
 use crate::core::eventbus::{DomainEvent, EventBus};
 use crate::core::mcp::{McpConfigStore, McpServerConfig, SecretEnvs};
 use crate::core::storage::Db;
+use crate::core::timeline::{now_epoch_ms, TimelineEmitter, TimelineNodeStatus};
 use crate::core::vault::SecretStore;
 
 use super::backend::ToolBackend;
@@ -47,6 +48,8 @@ pub struct McpHub {
     /// 真实审批门（M1S16）。None 时退回 M0「恒 ask 放行」占位语义，保既有测试零回归；
     /// 生产装配经 [`McpHub::with_approval_gate`] 注入 `PolicyApprovalGate` + IPC 人工通道。
     gate: Option<Arc<dyn ApprovalGate>>,
+    /// timeline 步骤发射器（M1S8）：工具调用经 `timeline-event` 频道发 running→终态节点。
+    timeline: TimelineEmitter,
 }
 
 impl std::fmt::Debug for McpHub {
@@ -66,6 +69,7 @@ impl McpHub {
     ) -> Self {
         let stdio = Arc::new(StdioToolBackend::new());
         let backend = ReconnectingToolBackend::new_stdio(stdio, Arc::clone(&bus));
+        let timeline = TimelineEmitter::new(Arc::clone(&bus));
         Self {
             db,
             vault,
@@ -74,6 +78,7 @@ impl McpHub {
             bus,
             next_call: AtomicU64::new(1),
             gate: None,
+            timeline,
         }
     }
 
@@ -275,6 +280,28 @@ impl McpHub {
             });
         }
 
+        // M1S8：工具调用真实 timeline 节点。仅在带会话上下文时发射（无 session 的内部调用
+        // 没有可归属的时间线）；running 与终态复用同一 id/seq（start_tool 返回的节点持有
+        // 发射器分配的真实 seq），前端按 id upsert，排序位置不漂移。
+        let started_at = now_epoch_ms();
+        let timeline_id = format!("{request_id}-tool");
+        let timeline_title = format!("调用 {server_id} 工具 {tool}");
+        let timeline_detail = if arguments.is_empty() {
+            None
+        } else {
+            Some(serde_json::Value::Object(arguments.clone()).to_string())
+        };
+        let timeline_node = session_id.as_ref().map(|sid| {
+            self.timeline.start_tool(
+                timeline_id.clone(),
+                sid.clone(),
+                timeline_title.clone(),
+                started_at,
+                server_id.to_string(),
+                timeline_detail.clone(),
+            )
+        });
+
         let connect = self.connector(server_id.to_string());
         let owned_id = server_id.to_string();
         let owned_tool = tool.to_string();
@@ -293,8 +320,19 @@ impl McpHub {
             )
             .await;
 
+        let duration_ms = now_epoch_ms().saturating_sub(started_at);
         match outcome {
             Ok(raw) => {
+                if let Some(node) = timeline_node {
+                    // 工具协议层标记的 tool_error 也归为失败终态，否则时间线会与审计结果不一致。
+                    let status = if raw.is_tool_error {
+                        TimelineNodeStatus::Error
+                    } else {
+                        TimelineNodeStatus::Done
+                    };
+                    self.timeline
+                        .finish_tool(node, status, duration_ms, Some(raw.text.clone()));
+                }
                 self.record_audit(
                     &format!("{request_id}-result"),
                     "tool_call.result",
@@ -316,6 +354,14 @@ impl McpHub {
                 })
             }
             Err(err) => {
+                if let Some(node) = timeline_node {
+                    self.timeline.finish_tool(
+                        node,
+                        TimelineNodeStatus::Error,
+                        duration_ms,
+                        Some(format!("error:{}", err.code())),
+                    );
+                }
                 self.record_audit(
                     &format!("{request_id}-result"),
                     "tool_call.result",

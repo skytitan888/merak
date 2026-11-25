@@ -1,9 +1,10 @@
 /**
- * timeline 折叠面板（E4S6）。
+ * timeline 折叠面板（E4S6 建 / M1S8 接真实发射点）。
  *
  * 主工作区内的过程可视化：默认折叠，展开后按 seq 列出步骤节点（规划/工具/观察/产物），
  * 每个节点可再展开看明细。状态用 Badge 文案+颜色双重表义（不只靠颜色），列表是带
- * aria-live 的 region，新节点到达时读屏会播报。M0 用内置 mock 驱动，真实事件 M1 接。
+ * aria-live 的 region，新节点到达时读屏会播报。M1S8 起节点由 Rust 侧 TimelineEmitter 在
+ * 真实工具调用时经 timeline-event 发射，不再有 mock 演示入口。
  */
 import { useState } from 'react';
 
@@ -71,7 +72,7 @@ function TimelineNodeRow({ node }: { node: TimelineNode }): React.JSX.Element {
 
 export function TimelinePanel({ sessionId }: TimelinePanelProps): React.JSX.Element {
   const [collapsed, setCollapsed] = useState(false);
-  const { nodes, mockRunning, runMock, clear } = useTimeline(sessionId);
+  const { nodes, clear } = useTimeline(sessionId);
   const runningCount = nodes.filter((node) => node.status === 'running').length;
 
   return (
@@ -97,22 +98,11 @@ export function TimelinePanel({ sessionId }: TimelinePanelProps): React.JSX.Elem
             </span>
           ) : null}
         </button>
-        {!collapsed ? (
+        {!collapsed && nodes.length > 0 ? (
           <div className="mk-timeline__actions">
-            <Button
-              size="sm"
-              variant="secondary"
-              loading={mockRunning}
-              loadingLabel="演示中…"
-              onClick={runMock}
-            >
-              播放 mock 步骤
+            <Button size="sm" variant="ghost" onClick={clear}>
+              清空
             </Button>
-            {nodes.length > 0 ? (
-              <Button size="sm" variant="ghost" onClick={clear}>
-                清空
-              </Button>
-            ) : null}
           </div>
         ) : null}
       </div>
@@ -123,18 +113,7 @@ export function TimelinePanel({ sessionId }: TimelinePanelProps): React.JSX.Elem
             <EmptyState
               className="mk-timeline__empty"
               title="暂无步骤"
-              description="M0 阶段后端尚无真实 timeline 发射点，可播放 mock 验证节点结构与折叠交互；真实事件将在 M1 接入。"
-              action={
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  loading={mockRunning}
-                  loadingLabel="演示中…"
-                  onClick={runMock}
-                >
-                  播放 mock 步骤
-                </Button>
-              }
+              description="工具调用等过程节点会在执行时实时出现在这里。"
             />
           ) : (
             <ol

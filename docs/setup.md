@@ -536,3 +536,16 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 本地构建环境约束：本机 target/ 的 ring rlib 被安全软件破坏（84 个 ring_core_0_17_14__* LNK2019，cargo clean -p ring 重编仍被拦），cargo build/test 无法本地链接，specta debug export 是运行时写文件故跑不了；bindings.ts 的 PendingApproval 两新字段按 Rust DTO 手工补齐（机械一一对应），Rust 正确性由 cargo check --lib（不链接，零错）+早前 164 测试保证，CI 干净 Windows runner 上 cargo test 重导出并由 bindings_export_is_representable 防漂移校验一致性。
 - 门禁：cargo check --lib Finished 零错；pnpm lint:web（tsc+eslint+prettier）exit 0；pnpm test 44 用例全过（需 danger-full-access，esbuild spawn EPERM）。零新 Cargo 依赖。
 - 已知边界：不做授权列表管理 UI（留设置中心安全层）；ApprovalMode 仍 Strict/Balanced 两档无 per-action 自定义；分类器仍是 M1S14 关键词启发式（待工具声明式元数据替换）；端到端人工弹窗需 Tauri 真机，自动化只到 Rust 单测+vitest IPC 替身层。
+
+## 41. Rust 侧 timeline 强类型节点与真实发射点（M1S8，2026-11-25 落地，详见 ADR-0033）
+
+- 范围：把 E4S6 的纯前端 mock 时间线升级为 Rust 强类型、真实工具调用驱动的可观测链路（F2，关键路径 B 起点）。
+- 新模块 `src-tauri/src/core/timeline/mod.rs`：`TimelineNodeKind{Plan,Tool,Observation,Artifact}` 与 `TimelineNodeStatus{Running,Done,Error}` 均 serde snake_case，线值与前端 `features/timeline/types.ts` 逐字对齐；`TimelineNode` serde camelCase（`sessionId/startedAt/durationMs`），`detail` 用 `skip_serializing_if="Option::is_none"` 缺省省略。
+- `TimelineEmitter` 持 `AtomicU32` 单调分配 seq；`start_tool(...)` 建 Running 节点并返回，`finish_tool(node,status,duration_ms,detail)` 复用同节点改终态再发——两条事件 id/seq 一致，前端 upsert 按 id 覆盖不产生重复行（实现期踩过手搓终态节点 seq 错位，已重构为配对模型）。
+- 接线 `mcp/hub.rs`：`McpHub` 加 `timeline` 字段（`new()` 4 参签名不变，零回归）；`call_tool` 在审批 Deny 早返回之后、backend 调用前 start，Ok/Err 两分支 finish；仅 `session_id=Some` 才发射；`is_tool_error` 与 Err 都归一 `Error` 态，Err detail 带稳定码 `error:{code}` 不放原始 message。
+- 复用既有接缝不改桥接：`DomainEvent::Timeline{session_id,node_json}`、IPC `TimelineEvent` DTO、`emit_domain_event` 原样透传 node_json；前端 `parseTimelineNode` 零信任解析与 `key={sessionId}` 双保险保留。
+- 时钟自包含：`now_epoch_ms()` 用标准库 SystemTime（u64 毫秒，`unwrap_or(0)` 兜底），不引 chrono/time，延续零联网纪律。
+- 前端删 mock：删除 `features/timeline/mockTimeline.ts`，`useTimeline` 收敛为只订阅 `timelineEvent`+清空（去掉 runMock/mockRunning），`TimelinePanel` 删「播放 mock 步骤」按钮、空态改真实语义；TimelineNodeRow 折叠与 role=log/aria-live 及 11 个 timeline 前端测试零改动保留。
+- 门禁：Rust `cargo test --no-fail-fast` 全量 lib 168 + 集成 8（mcp_e2e 4/rmcp 1/paths_guard 1/live_smoke 2）= 176 passed/0 failed；clippy `-D warnings` 净、fmt --check 净；其中 `bindings_export_is_representable` 本地通过，佐证 M1S15 手工补的 bindings 与重生成结果一致。前端 `pnpm lint:web` exit 0、`pnpm test` 8 文件 44 用例全过。
+- 环境注记：M1S15 期间本地 ring rlib 曾被安全软件破坏致无法链接，本 Story 期间链接恢复，全量 cargo test 可本地跑；若复发仍以 CI 干净 runner 为准。
+- 已知边界：M1S8 只发射 tool 类节点，plan/observation/artifact 的真实生产者在后续 Story（枚举与序列化已就位）；节点未持久化、刷新即失，持久化与重放归 M1S9；`mcp::runtime` 测试应用服务不挂 emitter。
