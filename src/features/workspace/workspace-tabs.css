@@ -1,0 +1,88 @@
+/* 主工作区标签容器（M1S10）：全 design token，三档断点不溢出，键盘焦点环可见。 */
+
+.mk-workspace-tabs {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  min-height: 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-base);
+}
+
+.mk-workspace-tabs__tablist {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-1);
+  padding: 0 var(--space-6);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-border-subtle);
+  scrollbar-width: none;
+}
+
+.mk-workspace-tabs__tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.mk-workspace-tabs__tab {
+  flex: 0 0 auto;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-family: inherit;
+  line-height: 1.5;
+  cursor: pointer;
+  white-space: nowrap;
+  border-top-left-radius: var(--radius-sm);
+  border-top-right-radius: var(--radius-sm);
+}
+
+.mk-workspace-tabs__tab:hover {
+  color: var(--color-text-primary);
+  background: var(--color-bg-hover);
+}
+
+.mk-workspace-tabs__tab:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+.mk-workspace-tabs__tab--active {
+  color: var(--color-accent-fg);
+  border-bottom-color: var(--color-accent-fg);
+  font-weight: 600;
+}
+
+.mk-workspace-tabs__panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  outline: none;
+}
+
+.mk-workspace-tabs__panel:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.mk-workspace-tabs__placeholder {
+  padding: var(--space-6);
+}
+
+/* 窄档（镜像 --breakpoint-narrow:860px，@media 无法消费 var）：收紧横向内边距，标签横向滚动不溢出。 */
+@media (max-width: 859px) {
+  .mk-workspace-tabs__tablist {
+    padding: 0 var(--space-3);
+  }
+
+  .mk-workspace-tabs__placeholder {
+    padding: var(--space-4) var(--space-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-workspace-tabs__tab {
+    transition: none;
+  }
+}

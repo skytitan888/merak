@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Toast, ToastViewport } from '../../components/ui';
 import { TimelinePanel } from '../timeline/TimelinePanel';
+import { WorkspaceTabs } from '../workspace/WorkspaceTabs';
 import { ChatComposer } from './ChatComposer';
 import { MessageList } from './MessageList';
 import { SessionList } from './SessionList';
@@ -176,8 +177,10 @@ export function useChatSlots(): ChatSlots {
           </p>
         </header>
 
-        {/* E4S6 timeline 数据骨架：M0 由面板内 mock 驱动，key 绑定会话，切换即重置节点。 */}
-        {activeId ? <TimelinePanel key={activeId} sessionId={activeId} /> : null}
+        {/* M1S10 主工作区标签：timeline 收编为标签之一，非活跃标签不挂载（key 绑定会话，切换即重置）。 */}
+        {activeId ? (
+          <WorkspaceTabs key={activeId} timeline={<TimelinePanel sessionId={activeId} />} />
+        ) : null}
 
         {chat.error ? (
           <div className="mk-chat__error" role="alert">

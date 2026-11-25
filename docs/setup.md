@@ -561,3 +561,14 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 测试基建修正：timeline store 测试 helper 原先每次新建 SessionStore（各自 AtomicU64 从 0，同毫秒撞 sessions.id 唯一约束，报 UNIQUE constraint failed），改测试内复用单个共享 SessionStore。
 - 门禁：Rust `cargo test --lib` 174 passed/0 failed、clippy -D warnings 净、fmt --check 净、bindings_export_is_representable 通过；前端 pnpm lint:web exit 0、pnpm test 9 文件 47 用例全过。
 - 边界：仅持久化 McpHub 工具调用的 tool 类节点（plan/observation/artifact 真实生产者待后续 Story，表与序列化已可承载）；不做分页/上限裁剪；clear_session 仅供显式清理/测试，生产靠会话级联。
+
+## 43. 主工作区标签容器与 ARIA Tabs（M1S10，2026-11-25 落地，详见 ADR-0035）
+
+- 范围：纯前端零 Rust/bindings 改动，在 AppShell 主工作区建立 timeline/屏幕直播/diff/产物 四标签容器，收编 E4S6/M1S8 的内嵌 TimelinePanel，后三能力静态占位。
+- 新文件 src/features/workspace/WorkspaceTabs.tsx：WAI-ARIA Tabs（tablist/tab/tabpanel + aria-selected/aria-controls/aria-labelledby），roving tabindex（仅活跃 tab 在 Tab 序，其余 -1），方向键 Left/Right 循环 + Home/End；useId 生成稳定关联 id。
+- 新文件 workspace-tabs.css：全 design token，860px 断点镜像（@media 无法消费 var 沿用 859px）窄档横向滚动不溢出，focus-visible 用 --focus-ring，reduced-motion 过渡归零，标签横向滚动条隐藏。
+- 非活跃标签条件卸载（非仅视觉隐藏）：timeline 的 IPC 订阅/历史重放副作用只在可见时运行，切回重新挂载经 M1S9 持久化重放恢复；TAB_DEFINITIONS 单一数据源，占位用 EmptyState 不预埋交互（diff→M1S12，屏幕直播/产物→F8/F12）。
+- 装配：src/features/sessions/useChatSlots.tsx 用 `<WorkspaceTabs key={activeId} timeline={<TimelinePanel .../>} />` 替换原内嵌 TimelinePanel，key 绑定会话切换即重置。
+- 测试：新 WorkspaceTabs.test.tsx 4 RTL 例（默认 tab 语义/切换卸载重挂/方向键循环/defaultActive），可计数探测组件验证非活跃不挂载；vitest 9→10 文件、47→51 例全过，pnpm lint:web（tsc+eslint+prettier）exit 0。
+- 踩坑：tsc 三处——测试未用的 vi 导入（TS6133）删除；handleKeyDown 事件泛型要 HTMLButtonElement 非 HTMLDivElement（TS2345）；exactOptionalPropertyTypes 下 EmptyState 的 description?:string 不接受显式 undefined，改条件展开 `{...(desc?{description:desc}:{})}`；prettier 首跑 3 文件告警，--write 后净。
+- 已知边界：激活态是组件内 useState 不跨会话持久化（刷新回默认 timeline）；条件卸载中断视图层实时呈现但 Rust 侧数据已持久化不丢节点。

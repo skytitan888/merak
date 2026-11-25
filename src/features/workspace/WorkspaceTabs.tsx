@@ -1,0 +1,162 @@
+/**
+ * 主工作区标签容器（M1S10）。
+ *
+ * 对齐 DESIGN.md:37 的「主工作区（标签切换 timeline / 屏幕直播 / diff / 产物）」：
+ * 把 E4S6 内嵌折叠的 TimelinePanel 收编为 timeline 标签，屏幕直播/diff/产物先做占位
+ * （对应能力在后续 Story 填充：diff=M1S12，屏幕直播/产物见 F12 等）。
+ *
+ * 无障碍（E2S6 基线）：WAI-ARIA Tabs 模式——tablist 容器带 aria-label，每个 tab 带
+ * role=tab/aria-selected/aria-controls，面板 role=tabpanel/aria-labelledby；roving
+ * tabindex（仅活跃 tab 在 Tab 序，其余 -1），方向键左右/Home/End 切换，符合 WCAG 2.1。
+ * 非活跃标签内容不挂载（条件渲染），避免占位/重型面板占渲染与副作用。
+ */
+import { useCallback, useId, useRef, useState } from 'react';
+
+import { EmptyState } from '../../components/ui';
+import './workspace-tabs.css';
+
+export type WorkspaceTabId = 'timeline' | 'screen' | 'diff' | 'artifact';
+
+interface TabDefinition {
+  id: WorkspaceTabId;
+  label: string;
+  placeholder?: { title: string; description: string };
+}
+
+/** 标签顺序即产品 IA 顺序（DESIGN:37），单一数据源，键盘导航与渲染都遍历它。 */
+const TAB_DEFINITIONS: readonly TabDefinition[] = [
+  { id: 'timeline', label: '时间线' },
+  {
+    id: 'screen',
+    label: '屏幕直播',
+    placeholder: {
+      title: '屏幕直播 · Coming soon',
+      description: '受控电脑操作的实时画面将在后续版本接入（F8/F12 能力）。',
+    },
+  },
+  {
+    id: 'diff',
+    label: 'Diff',
+    placeholder: {
+      title: '变更 Diff · Coming soon',
+      description: '检查点之间的文件级差异审查将在 M1S12 落地。',
+    },
+  },
+  {
+    id: 'artifact',
+    label: '产物',
+    placeholder: {
+      title: '任务产物 · Coming soon',
+      description: '代理生成的文件与交付物会汇总在这里。',
+    },
+  },
+] as const;
+
+export interface WorkspaceTabsProps {
+  /** 时间线标签的真实内容；仅在该标签活跃时挂载。 */
+  timeline: React.ReactNode;
+  /** 初始激活标签，默认时间线。 */
+  defaultActive?: WorkspaceTabId;
+}
+
+export function WorkspaceTabs({
+  timeline,
+  defaultActive = 'timeline',
+}: WorkspaceTabsProps): React.JSX.Element {
+  const [active, setActive] = useState<WorkspaceTabId>(defaultActive);
+  const baseId = useId();
+  const tabRefs = useRef<Record<WorkspaceTabId, HTMLButtonElement | null>>({
+    timeline: null,
+    screen: null,
+    diff: null,
+    artifact: null,
+  });
+
+  const focusTab = useCallback((id: WorkspaceTabId): void => {
+    setActive(id);
+    tabRefs.current[id]?.focus();
+  }, []);
+
+  // roving tabindex + 方向键：Left/Right 循环，Home/End 跳首尾。
+  const handleKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLButtonElement>, id: WorkspaceTabId): void => {
+      const index = TAB_DEFINITIONS.findIndex((tab) => tab.id === id);
+      const last = TAB_DEFINITIONS.length - 1;
+      let next: number | null = null;
+      switch (event.key) {
+        case 'ArrowRight':
+          next = index === last ? 0 : index + 1;
+          break;
+        case 'ArrowLeft':
+          next = index === 0 ? last : index - 1;
+          break;
+        case 'Home':
+          next = 0;
+          break;
+        case 'End':
+          next = last;
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+      const target = TAB_DEFINITIONS[next];
+      if (target) focusTab(target.id);
+    },
+    [focusTab]
+  );
+
+  const activeDefinition = TAB_DEFINITIONS.find((tab) => tab.id === active) ?? TAB_DEFINITIONS[0]!;
+
+  return (
+    <div className="mk-workspace-tabs">
+      <div className="mk-workspace-tabs__tablist" role="tablist" aria-label="主工作区视图切换">
+        {TAB_DEFINITIONS.map((tab) => {
+          const selected = tab.id === active;
+          const tabId = `${baseId}-tab-${tab.id}`;
+          const panelId = `${baseId}-panel-${tab.id}`;
+          return (
+            <button
+              key={tab.id}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
+              type="button"
+              role="tab"
+              id={tabId}
+              aria-selected={selected}
+              aria-controls={panelId}
+              tabIndex={selected ? 0 : -1}
+              className={`mk-workspace-tabs__tab${selected ? ' mk-workspace-tabs__tab--active' : ''}`}
+              onClick={() => setActive(tab.id)}
+              onKeyDown={(event) => handleKeyDown(event, tab.id)}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        role="tabpanel"
+        id={`${baseId}-panel-${activeDefinition.id}`}
+        aria-labelledby={`${baseId}-tab-${activeDefinition.id}`}
+        className="mk-workspace-tabs__panel"
+        tabIndex={0}
+      >
+        {/* 非活跃标签不挂载：时间线副作用（IPC 订阅/历史重放）只在其可见时运行。 */}
+        {active === 'timeline' ? (
+          timeline
+        ) : (
+          <EmptyState
+            className="mk-workspace-tabs__placeholder"
+            title={activeDefinition.placeholder?.title ?? activeDefinition.label}
+            {...(activeDefinition.placeholder?.description
+              ? { description: activeDefinition.placeholder.description }
+              : {})}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

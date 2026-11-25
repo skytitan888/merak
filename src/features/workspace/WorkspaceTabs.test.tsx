@@ -1,0 +1,120 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import { WorkspaceTabs } from './WorkspaceTabs';
+
+/** 可计数的时间线替身：挂载次数反映「非活跃 tab 不渲染」。 */
+function makeTimelineProbe(mountCount: { value: number }): React.ReactNode {
+  function Probe(): React.JSX.Element {
+    // 渲染期自增：每次挂载/重渲染都会体现，卸载后再切回应重新挂载。
+    mountCount.value += 1;
+    return <div data-testid="timeline-probe">时间线内容</div>;
+  }
+  return <Probe />;
+}
+
+function getTab(name: string): HTMLElement {
+  return screen.getByRole('tab', { name });
+}
+
+describe('WorkspaceTabs（WAI-ARIA Tabs + 非活跃不挂载）', () => {
+  it('渲染四个标签，默认激活时间线并暴露完整 tab 语义', () => {
+    const mountCount = { value: 0 };
+    render(<WorkspaceTabs timeline={makeTimelineProbe(mountCount)} />);
+
+    const tablist = screen.getByRole('tablist', { name: '主工作区视图切换' });
+    expect(tablist).toBeInTheDocument();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['时间线', '屏幕直播', 'Diff', '产物']);
+
+    const timelineTab = getTab('时间线');
+    expect(timelineTab).toHaveAttribute('aria-selected', 'true');
+    expect(timelineTab).toHaveAttribute('tabindex', '0');
+    // 其余 tab roving tabindex 为 -1，只有活跃 tab 在 Tab 序。
+    expect(getTab('屏幕直播')).toHaveAttribute('tabindex', '-1');
+
+    // 默认挂载时间线内容，存在对应 tabpanel。
+    expect(screen.getByRole('tabpanel')).toBeInTheDocument();
+    expect(screen.getByTestId('timeline-probe')).toBeInTheDocument();
+    expect(mountCount.value).toBeGreaterThan(0);
+  });
+
+  it('切换到占位标签后时间线卸载，切回重新挂载，占位用 EmptyState', () => {
+    const mountCount = { value: 0 };
+    render(<WorkspaceTabs timeline={makeTimelineProbe(mountCount)} />);
+    const beforeUnmount = mountCount.value;
+
+    act(() => {
+      getTab('Diff').click();
+    });
+
+    // 时间线内容不挂载（非活跃 tab 不占渲染/副作用）。
+    expect(screen.queryByTestId('timeline-probe')).not.toBeInTheDocument();
+    const diffTab = getTab('Diff');
+    expect(diffTab).toHaveAttribute('aria-selected', 'true');
+    expect(diffTab).toHaveAttribute('tabindex', '0');
+    expect(getTab('时间线')).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByText('变更 Diff · Coming soon')).toBeInTheDocument();
+    // tabpanel 的 aria-labelledby 指向活跃 tab。
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', diffTab.id);
+
+    act(() => {
+      getTab('时间线').click();
+    });
+    expect(screen.getByTestId('timeline-probe')).toBeInTheDocument();
+    // 重新挂载后计数应继续增长。
+    expect(mountCount.value).toBeGreaterThan(beforeUnmount);
+  });
+
+  it('方向键与 Home/End 在标签间循环移动焦点并切换激活态', () => {
+    render(<WorkspaceTabs timeline={<div />} />);
+    const timeline = getTab('时间线');
+    const screenTab = getTab('屏幕直播');
+    const diff = getTab('Diff');
+    const artifact = getTab('产物');
+
+    act(() => {
+      timeline.focus();
+    });
+    // Right 前进。
+    act(() => {
+      fireEvent.keyDown(timeline, { key: 'ArrowRight' });
+    });
+    expect(document.activeElement).toBe(screenTab);
+    expect(screenTab).toHaveAttribute('aria-selected', 'true');
+
+    // End 跳末位。
+    act(() => {
+      fireEvent.keyDown(screenTab, { key: 'End' });
+    });
+    expect(document.activeElement).toBe(artifact);
+
+    // 末位 Right 循环回首。
+    act(() => {
+      fireEvent.keyDown(artifact, { key: 'ArrowRight' });
+    });
+    expect(document.activeElement).toBe(timeline);
+
+    // Home 回首，Left 从首循环到末。
+    act(() => {
+      fireEvent.keyDown(timeline, { key: 'Home' });
+    });
+    act(() => {
+      fireEvent.keyDown(timeline, { key: 'ArrowLeft' });
+    });
+    expect(document.activeElement).toBe(artifact);
+    // 无关键不处理。
+    act(() => {
+      fireEvent.keyDown(artifact, { key: 'Enter' });
+    });
+    expect(document.activeElement).toBe(artifact);
+    expect(diff).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('defaultActive 可指定初始标签', () => {
+    render(<WorkspaceTabs timeline={<div />} defaultActive="artifact" />);
+    expect(getTab('产物')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('任务产物 · Coming soon')).toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).toBeInTheDocument();
+  });
+});
