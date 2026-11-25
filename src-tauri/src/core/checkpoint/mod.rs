@@ -13,8 +13,10 @@
 //! 非 git 目录的通用快照/卷影回滚由 M1S18 承担。
 
 mod error;
+mod fs_snapshot;
 
 pub use error::{CheckpointError, CheckpointResult};
+pub use fs_snapshot::{DirectorySnapshotRecord, DirectorySnapshotStore};
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -113,15 +115,7 @@ impl CheckpointStore {
 
     /// 校验 session id 仅含安全字符，杜绝 `../` 等路径穿越，并返回其 worktree 目录。
     fn session_workdir(&self, session_id: &str) -> CheckpointResult<PathBuf> {
-        if session_id.is_empty()
-            || !session_id
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-        {
-            return Err(CheckpointError::Invalid(format!(
-                "session id must be non-empty [A-Za-z0-9_-], got: {session_id}"
-            )));
-        }
+        validate_session_id(session_id)?;
         Ok(self.workspace_root.join(session_id))
     }
 
@@ -365,12 +359,26 @@ fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<CheckpointRecord> 
 }
 
 /// 系统时钟 → Unix epoch 毫秒（与 timeline/audit 同一实现口径）。
-fn now_epoch_ms() -> f64 {
+pub(crate) fn now_epoch_ms() -> f64 {
     use std::time::{SystemTime, UNIX_EPOCH};
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| f64::from(d.as_millis() as u32))
         .unwrap_or(0.0)
+}
+
+/// 校验 session id 仅含安全字符（ASCII 字母数字/`_`/`-`，非空），git 与目录快照两条链共用。
+pub(crate) fn validate_session_id(session_id: &str) -> CheckpointResult<()> {
+    if session_id.is_empty()
+        || !session_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return Err(CheckpointError::Invalid(format!(
+            "session id must be non-empty [A-Za-z0-9_-], got: {session_id}"
+        )));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

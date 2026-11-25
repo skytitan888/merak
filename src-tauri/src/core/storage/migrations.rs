@@ -116,6 +116,27 @@ CREATE TABLE timeline_nodes (
 CREATE INDEX idx_timeline_nodes_session ON timeline_nodes(session_id, seq, id);
 ";
 
+/// schema v5：非 git 目录的通用快照（M1S18 / F4 通用场景）。
+///
+/// - 与 v1 `checkpoints`（git worktree 检查点）分表：后者 payload 是 git commit+blob 清单，
+///   本表记录一次**目录复制快照**的元数据（托管副本路径 + 文件数），字节一致性在回滚时
+///   逐文件对拍保证，不依赖 git，也不引入哈希 crate。
+/// - `source_dir`：被快照的用户目录绝对路径；`snapshot_dir`：应用数据目录下的托管副本。
+/// - 外键挂 sessions 并 `ON DELETE CASCADE`：删会话清表行（磁盘副本的孤儿回收留启动对账）。
+/// - 时间列沿用全仓 REAL（Unix epoch 毫秒）；file_count 用 INTEGER。
+const SCHEMA_V5: &str = "
+CREATE TABLE directory_snapshots (
+    id            TEXT PRIMARY KEY,
+    session_id    TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    label         TEXT NOT NULL,
+    source_dir    TEXT NOT NULL,
+    snapshot_dir  TEXT NOT NULL,
+    file_count    INTEGER NOT NULL,
+    created_at    REAL NOT NULL
+);
+CREATE INDEX idx_directory_snapshots_session ON directory_snapshots(session_id, created_at);
+";
+
 /// 构建全量迁移序列。新增 schema 版本时向 Vec 末尾追加 `M::up(...)`，禁止改动既有项。
 #[must_use]
 pub fn migrations() -> Migrations<'static> {
@@ -124,6 +145,7 @@ pub fn migrations() -> Migrations<'static> {
         M::up(SCHEMA_V2),
         M::up(SCHEMA_V3),
         M::up(SCHEMA_V4),
+        M::up(SCHEMA_V5),
     ])
 }
 
@@ -149,6 +171,7 @@ mod tests {
         for expected in [
             "audit_events",
             "checkpoints",
+            "directory_snapshots",
             "mcp_servers",
             "messages",
             "provider_configs",
@@ -161,11 +184,11 @@ mod tests {
             );
         }
 
-        // 迁移版本停在 4。
+        // 迁移版本停在 5。
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 4);
+        assert_eq!(user_version, 5);
     }
 
     #[test]
@@ -177,6 +200,6 @@ mod tests {
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 4);
+        assert_eq!(user_version, 5);
     }
 }

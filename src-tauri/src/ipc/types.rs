@@ -359,6 +359,32 @@ pub struct RollbackResult {
     pub byte_identical: bool,
 }
 
+// ───────────────────────── 通用目录快照域（M1S18 F4 通用） ─────────────────────────
+
+/// 通用目录快照列表项（非 git 场景；含源目录与文件数，供历史展示与回滚锚定）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DirectorySnapshotSummary {
+    pub id: String,
+    pub session_id: String,
+    pub label: String,
+    /// 被快照的用户目录绝对路径。
+    pub source_dir: String,
+    /// 快照内常规文件数。
+    pub file_count: u32,
+    /// Unix epoch ms（f64，全仓时间戳约定）。
+    pub created_at: f64,
+}
+
+/// 通用目录快照回滚结果：还原文件数 + 字节对拍确认（恒 true 才 Ok）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DirectoryRollbackResult {
+    pub snapshot_id: String,
+    pub files_restored: u32,
+    pub byte_identical: bool,
+}
+
 // ───────────────────────── vault 域 ─────────────────────────
 
 /// 保险库写入入参（值只进不出现在日志；get_secret 仅在受控命令内调用）。

@@ -16,6 +16,7 @@ use crate::core::audit::{
 };
 use crate::core::checkpoint::{
     CheckpointError, CheckpointRecord as DomainCheckpointRecord, CheckpointStore,
+    DirectorySnapshotRecord as DomainDirectorySnapshotRecord, DirectorySnapshotStore,
 };
 use crate::core::config::{
     AppConfig as DomainAppConfig, ApprovalMode as DomainApprovalMode, ConfigError, ConfigStore,
@@ -44,10 +45,10 @@ use crate::providers::error::ProviderError;
 use super::types::{
     AppConfig, AppError, ApprovalMode, AuditAction, AuditEvent, AuditExportResult,
     AuditQueryFilter, ChatMessage, CheckpointDetail, CheckpointSummary, ConnectionTestResult,
-    McpServerConfig, McpServerInput, McpServerStatus, McpServerView, McpStatusItem, McpTool,
-    McpToolCallResult, MessageRole, PendingApproval, PolicyDecision, ProviderInfo, ProviderInput,
-    ProviderKind, ProviderModel, RollbackResult, SecretWrite, SessionSummary, ThemePreference,
-    TrustedToolGrant,
+    DirectoryRollbackResult, DirectorySnapshotSummary, McpServerConfig, McpServerInput,
+    McpServerStatus, McpServerView, McpStatusItem, McpTool, McpToolCallResult, MessageRole,
+    PendingApproval, PolicyDecision, ProviderInfo, ProviderInput, ProviderKind, ProviderModel,
+    RollbackResult, SecretWrite, SessionSummary, ThemePreference, TrustedToolGrant,
 };
 
 /// E3S1 阶段未实现命令的统一错误码；实现落地后替换为领域错误。
@@ -696,6 +697,71 @@ pub fn rollback_checkpoint(
     })
 }
 
+// ───────────────────────── 通用目录快照域（M1S18 F4 通用） ─────────────────────────
+
+/// 领域目录快照 → 列表 DTO（路径转字符串、文件数收窄为 u32 合 bigint 纪律）。
+fn domain_directory_snapshot_to_summary(
+    record: DomainDirectorySnapshotRecord,
+) -> DirectorySnapshotSummary {
+    DirectorySnapshotSummary {
+        id: record.id,
+        session_id: record.session_id,
+        label: record.label,
+        source_dir: record.source_dir.to_string_lossy().into_owned(),
+        file_count: record.file_count as u32,
+        created_at: record.created_at,
+    }
+}
+
+/// 对非 git 目录做快照（staging 原子发布，失败安全无半写）；返回快照列表项。
+#[tauri::command]
+#[specta::specta]
+pub fn create_directory_snapshot(
+    session_id: String,
+    source_dir: String,
+    label: String,
+    store: State<'_, DirectorySnapshotStore>,
+) -> Result<DirectorySnapshotSummary, AppError> {
+    let record = store
+        .create_snapshot(&session_id, std::path::Path::new(&source_dir), label)
+        .map_err(checkpoint_to_app_error)?;
+    Ok(domain_directory_snapshot_to_summary(record))
+}
+
+/// 列出会话的全部通用目录快照（创建时间升序）。
+#[tauri::command]
+#[specta::specta]
+pub fn list_directory_snapshots(
+    session_id: String,
+    store: State<'_, DirectorySnapshotStore>,
+) -> Result<Vec<DirectorySnapshotSummary>, AppError> {
+    let rows = store
+        .list_snapshots(&session_id)
+        .map_err(checkpoint_to_app_error)?;
+    Ok(rows
+        .into_iter()
+        .map(domain_directory_snapshot_to_summary)
+        .collect())
+}
+
+/// 回滚通用目录快照；core 层已逐文件字节对拍，不一致即错误而非假成功。
+#[tauri::command]
+#[specta::specta]
+pub fn rollback_directory_snapshot(
+    session_id: String,
+    snapshot_id: String,
+    store: State<'_, DirectorySnapshotStore>,
+) -> Result<DirectoryRollbackResult, AppError> {
+    let outcome = store
+        .rollback(&session_id, &snapshot_id)
+        .map_err(checkpoint_to_app_error)?;
+    Ok(DirectoryRollbackResult {
+        snapshot_id: outcome.snapshot_id,
+        files_restored: outcome.files_restored as u32,
+        byte_identical: outcome.byte_identical,
+    })
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn send_message(
@@ -1242,6 +1308,9 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             list_checkpoints,
             diff_checkpoint,
             rollback_checkpoint,
+            create_directory_snapshot,
+            list_directory_snapshots,
+            rollback_directory_snapshot,
             send_message,
             cancel_stream,
             list_mcp_servers,

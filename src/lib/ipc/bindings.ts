@@ -53,6 +53,12 @@ export const commands = {
 	diffCheckpoint: (sessionId: string, checkpointId: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("diff_checkpoint", { sessionId, checkpointId }, options),
 	/**  回滚到指定检查点；core 层已做 blob 清单字节对拍，不一致即错误而非假成功。 */
 	rollbackCheckpoint: (sessionId: string, checkpointId: string, options?: InvokeOptions) => __TAURI_INVOKE<RollbackResult>("rollback_checkpoint", { sessionId, checkpointId }, options),
+	/**  对非 git 目录做快照（staging 原子发布，失败安全无半写）；返回快照列表项。 */
+	createDirectorySnapshot: (sessionId: string, sourceDir: string, label: string, options?: InvokeOptions) => __TAURI_INVOKE<DirectorySnapshotSummary>("create_directory_snapshot", { sessionId, sourceDir, label }, options),
+	/**  列出会话的全部通用目录快照（创建时间升序）。 */
+	listDirectorySnapshots: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<DirectorySnapshotSummary[]>("list_directory_snapshots", { sessionId }, options),
+	/**  回滚通用目录快照；core 层已逐文件字节对拍，不一致即错误而非假成功。 */
+	rollbackDirectorySnapshot: (sessionId: string, snapshotId: string, options?: InvokeOptions) => __TAURI_INVOKE<DirectoryRollbackResult>("rollback_directory_snapshot", { sessionId, snapshotId }, options),
 	sendMessage: (sessionId: string, content: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_message", { sessionId, content }, options),
 	cancelStream: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_stream", { sessionId }, options),
 	/**  列出 server 卡片：配置（不含密钥）+ 实时连通状态 + 已连接 server 的工具数。 */
@@ -299,6 +305,26 @@ export type ConnectionTestResult_Serialize = {
 	latencyMs: number | null,
 	/**  失败时的可诊断错误码（E1S6 统一错误码表），成功为 None。 */
 	error: AppError | null,
+};
+
+/**  通用目录快照回滚结果：还原文件数 + 字节对拍确认（恒 true 才 Ok）。 */
+export type DirectoryRollbackResult = {
+	snapshotId: string,
+	filesRestored: number,
+	byteIdentical: boolean,
+};
+
+/**  通用目录快照列表项（非 git 场景；含源目录与文件数，供历史展示与回滚锚定）。 */
+export type DirectorySnapshotSummary = {
+	id: string,
+	sessionId: string,
+	label: string,
+	/**  被快照的用户目录绝对路径。 */
+	sourceDir: string,
+	/**  快照内常规文件数。 */
+	fileCount: number,
+	/**  Unix epoch ms（f64，全仓时间戳约定）。 */
+	createdAt: number | null,
 };
 
 export type McpServerConfig = {

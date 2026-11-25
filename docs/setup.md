@@ -597,3 +597,16 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - IPC：types.rs 加 `CheckpointSummary/CheckpointDetail/RollbackResult` 三 DTO；commands.rs 加 create/list/diff/rollback 四命令与 `checkpoint.*` 错误映射；lib.rs 在 timeline_store 后 manage checkpoint_store；bindings 经 debug 测试自动重导出，bindings_export_is_representable 本地通过。
 - 门禁：cargo test --lib 180 passed（基线 174 + checkpoint 6）、clippy --all-targets -D warnings 净、cargo fmt --check 净；纯后端无前端门禁。
 - 已知边界：仅覆盖 git 跟踪文件，.gitignore 命中与非 git 目录归 M1S18；IPC 为同步命令，超大仓库异步化留 M1S4；M1S12 diff 同屏 UI 现已解锁。
+
+## 46. 通用目录快照与字节一致回滚（M1S18，2026-11-25 落地，详见 ADR-0038）
+
+- 范围：为非 git 目录提供动作前快照与回滚（F4 通用），与 M1S17 的 worktree 检查点并列；纯 Rust 后端 + IPC，无前端组件改动。
+- 选型否决 VSS：卷影复制走 COM、需提权/系统服务且沙箱+杀软环境不稳；改用 `std::fs` 递归目录复制零新依赖，字节一致性靠回滚后「相对文件集合相等 + 逐文件 `fs::read` 对拍」，不引哈希 crate。
+- 迁移 SCHEMA_V5：新表 `directory_snapshots`（id/session_id 外键 `ON DELETE CASCADE`/label/source_dir/snapshot_dir/file_count/created_at REAL + 会话索引），`user_version` 4→5；独立于 M1S17 的 `checkpoints` 表，两套元数据不互相迁就。
+- 新模块 `core/checkpoint/fs_snapshot.rs`：`DirectorySnapshotStore`（staging `<id>.staging` 复制 → 同卷 `rename` 原子发布 → 写库，任一步失败回删无半写）；回滚=覆盖补齐+两遍删增量（先文件后空目录）+`verify_byte_identical` 对拍，不等返 `checkpoint.snapshot_failure` 不假成功。
+- 统一抽象：复用 M1S17 抽出的 `validate_session_id`（ASCII 字母数字/`_`/`-` 防 `../` 穿越）、`now_epoch_ms`、`CheckpointError`（新增 `Snapshot` 变体，码 `checkpoint.snapshot_failure`）；快照根 `data_dir/dir-snapshots/<session>/` 隔离 + `fs_lock` 串行化，并发会话不串目录。
+- IPC 三命令（双标注，specta 自动导出 bindings）：`create_directory_snapshot`/`list_directory_snapshots`/`rollback_directory_snapshot`；DTO `DirectorySnapshotSummary`/`DirectoryRollbackResult`，文件数边界收窄 u32、时间 f64（bigint-forbidden）；`lib.rs` manage `DirectorySnapshotStore`。
+- 编译两坑：`f64` 不支持 `Eq`（`DirectorySnapshotRecord` 只 derive `PartialEq`，全整数/布尔的回滚结果保留 `Eq`）；rusqlite 不支持 `u64: ToSql`（入库 `file_count as i64`，读出 `as u64`）。
+- clippy 坑：`only_used_in_recursion`——`delete_extra_files` 的 `reference` 参数只原样透传递归从不直接用；`kept` 集合已在闭包外由 reference 算出，删掉该透传参数。
+- 测试：fs_snapshot 7 例含故障注入（staging 失败无残留无行、未知快照 NotFound、坏会话 id 被拒、空目录、删源后重建、会话隔离+排序、字节对拍）；`cargo test --lib` 187 passed（基线 180+7），clippy `-D warnings`/fmt 净，bindings 防漂移通过。
+- 边界：只常规文件、符号链接跟随复制目标字节（不保留链接语义）；硬链接/ACL/大目录去重与占用基线留后；孤儿副本回收依赖 M1S7 启动对账；VSS 显式否决非永久关闭，未来块级需求另起 ADR 重过安全评审。

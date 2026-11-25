@@ -11,7 +11,7 @@ use std::sync::Arc;
 use tauri::Manager;
 
 use crate::core::audit::AuditStore;
-use crate::core::checkpoint::CheckpointStore;
+use crate::core::checkpoint::{CheckpointStore, DirectorySnapshotStore};
 use crate::core::config::ConfigStore;
 use crate::core::eventbus::EventBus;
 use crate::core::session::SessionStore;
@@ -181,6 +181,12 @@ pub fn run() {
                 data_dir.join("worktrees"),
             ));
             handle.manage(Arc::clone(&checkpoint_store));
+            // M1S18：通用目录快照仓储——非 git 场景的目录级副本，独立根按会话子目录隔离。
+            let directory_snapshot_store = Arc::new(DirectorySnapshotStore::new(
+                Arc::clone(&db),
+                data_dir.join("dir-snapshots"),
+            ));
+            handle.manage(Arc::clone(&directory_snapshot_store));
             // M0 显式快失败：平台凭据库不可用直接中止启动，避免静默降级让用户误以为密钥已持久化。
             let vault: Arc<dyn SecretStore> = Arc::new(
                 KeyringSecretStore::new()

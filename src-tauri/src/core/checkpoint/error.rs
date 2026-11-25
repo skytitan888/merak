@@ -15,6 +15,9 @@ pub enum CheckpointError {
     /// git 子进程执行失败（退出码非零或无法拉起），附带命令与 stderr 摘要。
     #[error("git operation failed: {0}")]
     Git(String),
+    /// 通用目录快照/回滚失败（M1S18，非 git 场景的复制、对拍、半写清理等）。
+    #[error("directory snapshot failed: {0}")]
+    Snapshot(String),
     /// 持久化层失败（SQLite）。
     #[error("checkpoint storage failure: {0}")]
     Storage(String),
@@ -37,6 +40,7 @@ impl CheckpointError {
             CheckpointError::Invalid(_) => "checkpoint.invalid_request",
             CheckpointError::NotFound(_) => "checkpoint.not_found",
             CheckpointError::Git(_) => "checkpoint.git_failure",
+            CheckpointError::Snapshot(_) => "checkpoint.snapshot_failure",
             CheckpointError::Storage(_) => "checkpoint.storage_error",
             CheckpointError::Io(_) => "checkpoint.io_error",
             CheckpointError::Serde(_) => "checkpoint.serde_error",
