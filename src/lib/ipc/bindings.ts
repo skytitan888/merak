@@ -45,6 +45,14 @@ export const commands = {
 	deleteSession: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_session", { sessionId }, options),
 	getSessionMessages: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatMessage[]>("get_session_messages", { sessionId }, options),
 	listTimelineNodes: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("list_timeline_nodes", { sessionId }, options),
+	/**  动作前创建检查点；返回含快照 commit 的详情，供前端发起 diff/回滚。 */
+	createCheckpoint: (sessionId: string, label: string, options?: InvokeOptions) => __TAURI_INVOKE<CheckpointDetail>("create_checkpoint", { sessionId, label }, options),
+	/**  列出会话的全部检查点（创建时间升序）。 */
+	listCheckpoints: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<CheckpointSummary[]>("list_checkpoints", { sessionId }, options),
+	/**  生成某检查点与当前工作树的 unified diff 文本（空串表示无差异）。 */
+	diffCheckpoint: (sessionId: string, checkpointId: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("diff_checkpoint", { sessionId, checkpointId }, options),
+	/**  回滚到指定检查点；core 层已做 blob 清单字节对拍，不一致即错误而非假成功。 */
+	rollbackCheckpoint: (sessionId: string, checkpointId: string, options?: InvokeOptions) => __TAURI_INVOKE<RollbackResult>("rollback_checkpoint", { sessionId, checkpointId }, options),
 	sendMessage: (sessionId: string, content: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_message", { sessionId, content }, options),
 	cancelStream: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_stream", { sessionId }, options),
 	/**  列出 server 卡片：配置（不含密钥）+ 实时连通状态 + 已连接 server 的工具数。 */
@@ -253,6 +261,24 @@ export type ChatMessage = {
 	role: MessageRole,
 	content: string,
 	/**  创建时间（Unix epoch ms，f64 承载以规避 specta bigint-forbidden）。 */
+	createdAt: number | null,
+};
+
+/**  检查点详情：在列表项基础上回传快照提交 sha（diff/回滚的锚点）。 */
+export type CheckpointDetail = {
+	id: string,
+	sessionId: string,
+	label: string,
+	createdAt: number | null,
+	commit: string,
+};
+
+/**  检查点列表项（不含 payload 明细，供侧栏/历史展示）。 */
+export type CheckpointSummary = {
+	id: string,
+	sessionId: string,
+	label: string,
+	/**  Unix epoch ms（f64，全仓时间戳约定）。 */
 	createdAt: number | null,
 };
 
@@ -529,6 +555,13 @@ export type ProviderModel_Deserialize = {
 export type ProviderModel_Serialize = {
 	id: string,
 	displayName: string | null,
+};
+
+/**  回滚结果：带回滚后字节对拍确认（`byte_identical` 恒为 true 才返回 Ok）。 */
+export type RollbackResult = {
+	checkpointId: string,
+	trackedFiles: number,
+	byteIdentical: boolean,
 };
 
 /**  保险库写入入参（值只进不出现在日志；get_secret 仅在受控命令内调用）。 */

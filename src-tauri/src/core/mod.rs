@@ -13,6 +13,7 @@
 //! 负责把 core 的领域类型与 IPC DTO 互转。
 
 pub mod audit;
+pub mod checkpoint;
 pub mod config;
 pub mod eventbus;
 pub mod logging;

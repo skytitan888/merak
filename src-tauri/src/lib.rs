@@ -11,6 +11,7 @@ use std::sync::Arc;
 use tauri::Manager;
 
 use crate::core::audit::AuditStore;
+use crate::core::checkpoint::CheckpointStore;
 use crate::core::config::ConfigStore;
 use crate::core::eventbus::EventBus;
 use crate::core::session::SessionStore;
@@ -174,6 +175,12 @@ pub fn run() {
             // M1S9：timeline 节点仓储——发射器收口处随工具调用落库，IPC 按会话重放。
             let timeline_store = Arc::new(TimelineStore::new(Arc::clone(&db)));
             handle.manage(Arc::clone(&timeline_store));
+            // M1S17：检查点仓储——托管 worktree 根放在应用数据目录下，按会话子目录隔离。
+            let checkpoint_store = Arc::new(CheckpointStore::new(
+                Arc::clone(&db),
+                data_dir.join("worktrees"),
+            ));
+            handle.manage(Arc::clone(&checkpoint_store));
             // M0 显式快失败：平台凭据库不可用直接中止启动，避免静默降级让用户误以为密钥已持久化。
             let vault: Arc<dyn SecretStore> = Arc::new(
                 KeyringSecretStore::new()

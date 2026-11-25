@@ -584,3 +584,16 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 测试：新增 4 文件 15 例（computeVirtualWindow 5、VirtualList 3、Modal 3、computeTooltipPlacement 4）；vitest 10→14 文件、51→66 例全过，pnpm lint:web exit 0。
 - 踩坑：①空数组字面量让泛型 T 退化为 never（TS2339），显式 <VirtualList<Row>> 标注 ②querySelector 结果 as HTMLElement 触发 non-nullable-type-assertion-style，改用 querySelector<HTMLElement>(...)! 同时满足类型与规则 ③jsdom 不实现 Tab 原生焦点遍历（仅显式 .focus() 改 activeElement），「中间元素自然跳焦」不属 jsdom 断言范围，只测两个 wrap 分支，真实键盘走查留 M1S2 WebView E2E ④焦点还原测试须先 closed 渲染→focus trigger→rerender open，让陷阱 effect 在 trigger 持焦时记录 previouslyFocused。
 - 已知边界：虚拟列表仅定高行（SESSION_ROW_HEIGHT=72），动态高度需求出现再按 ADR-0009 单点评估 headless 库；Tooltip 程序化触发气泡不重算（当前无场景）。
+
+## 45. worktree 检查点与字节一致回滚（M1S17，2026-11-25 落地，详见 ADR-0037）
+
+- 范围：F4 编码场景的动作前快照、unified diff、任意检查点回滚；纯 Rust 后端 + IPC，无前端组件、无 schema 迁移（复用 SCHEMA_V1 预留的 checkpoints 表，SQLite user_version 保持 4）。
+- 新增 `src-tauri/src/core/checkpoint/{mod.rs,error.rs}`：`CheckpointStore` 驱动系统 git CLI（零新 Cargo 依赖，不引 git2），托管 worktree 根为应用数据目录 `worktrees/<session_id>/`，按会话目录隔离保证并发不串。
+- 快照链：`git add -A` → `write-tree` → `commit-tree`（`-c user.email/user.name` 内联身份不依赖全局 config）→ `update-ref refs/merak/<cp_id>` 固定引用防 gc；元数据（commit sha + `ls-files -s` blob 清单）序列化进 checkpoints.payload。
+- 回滚：`reset --hard` + `clean -fd` 后重读 blob 清单与快照逐行对拍，不一致即 `CheckpointError::Git` 失败安全，绝不假报 byte_identical；IPC `RollbackResult.byte_identical` 透出对拍结论。
+- 字节一致性关键坑：Windows 全局 `autocrlf=true` 致 checkout 时 LF→CRLF，首次对拍 panic（`"one\r\n"` vs `"one\n"`）；`ensure_worktree` 在 `git init` 后强制仓库级 `core.autocrlf=false` + `core.eol=lf` 覆盖全局。
+- 路径安全：session_id 白名单（ASCII 字母数字/`_`/`-`，非空）阻断 `../` 穿越；`git_lock: Mutex<()>` 串行化同 store git 写操作。
+- 编译踩坑三则：①`QueryReturnedNoRows` 在 with_conn 闭包内须返 `StorageResult<Option<_>>`，外层再转 NotFound（E0308/E0599）；②测试时钟闭包 `mut` 标量被 Fn 拒绝、Cell 不满足 Send+Sync，最终用 `AtomicU64::fetch_add` 造时钟；③`list_sessions` 入参是 `Option<&str>` 不是数字。
+- IPC：types.rs 加 `CheckpointSummary/CheckpointDetail/RollbackResult` 三 DTO；commands.rs 加 create/list/diff/rollback 四命令与 `checkpoint.*` 错误映射；lib.rs 在 timeline_store 后 manage checkpoint_store；bindings 经 debug 测试自动重导出，bindings_export_is_representable 本地通过。
+- 门禁：cargo test --lib 180 passed（基线 174 + checkpoint 6）、clippy --all-targets -D warnings 净、cargo fmt --check 净；纯后端无前端门禁。
+- 已知边界：仅覆盖 git 跟踪文件，.gitignore 命中与非 git 目录归 M1S18；IPC 为同步命令，超大仓库异步化留 M1S4；M1S12 diff 同屏 UI 现已解锁。

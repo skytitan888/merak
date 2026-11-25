@@ -326,6 +326,39 @@ pub struct AuditExportResult {
     pub count: u32,
 }
 
+// ───────────────────────── checkpoint 域（M1S17 F4） ─────────────────────────
+
+/// 检查点列表项（不含 payload 明细，供侧栏/历史展示）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckpointSummary {
+    pub id: String,
+    pub session_id: String,
+    pub label: String,
+    /// Unix epoch ms（f64，全仓时间戳约定）。
+    pub created_at: f64,
+}
+
+/// 检查点详情：在列表项基础上回传快照提交 sha（diff/回滚的锚点）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckpointDetail {
+    pub id: String,
+    pub session_id: String,
+    pub label: String,
+    pub created_at: f64,
+    pub commit: String,
+}
+
+/// 回滚结果：带回滚后字节对拍确认（`byte_identical` 恒为 true 才返回 Ok）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RollbackResult {
+    pub checkpoint_id: String,
+    pub tracked_files: u32,
+    pub byte_identical: bool,
+}
+
 // ───────────────────────── vault 域 ─────────────────────────
 
 /// 保险库写入入参（值只进不出现在日志；get_secret 仅在受控命令内调用）。

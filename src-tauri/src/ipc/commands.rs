@@ -14,6 +14,9 @@ use crate::core::audit::{
     AuditFilter as DomainAuditFilter, AuditRecord as DomainAuditRecord, AuditStore,
     PolicyDecision as DomainDecision,
 };
+use crate::core::checkpoint::{
+    CheckpointError, CheckpointRecord as DomainCheckpointRecord, CheckpointStore,
+};
 use crate::core::config::{
     AppConfig as DomainAppConfig, ApprovalMode as DomainApprovalMode, ConfigError, ConfigStore,
     ThemePreference as DomainTheme, TrustedToolGrant as DomainTrustedToolGrant,
@@ -40,10 +43,11 @@ use crate::providers::error::ProviderError;
 
 use super::types::{
     AppConfig, AppError, ApprovalMode, AuditAction, AuditEvent, AuditExportResult,
-    AuditQueryFilter, ChatMessage, ConnectionTestResult, McpServerConfig, McpServerInput,
-    McpServerStatus, McpServerView, McpStatusItem, McpTool, McpToolCallResult, MessageRole,
-    PendingApproval, PolicyDecision, ProviderInfo, ProviderInput, ProviderKind, ProviderModel,
-    SecretWrite, SessionSummary, ThemePreference, TrustedToolGrant,
+    AuditQueryFilter, ChatMessage, CheckpointDetail, CheckpointSummary, ConnectionTestResult,
+    McpServerConfig, McpServerInput, McpServerStatus, McpServerView, McpStatusItem, McpTool,
+    McpToolCallResult, MessageRole, PendingApproval, PolicyDecision, ProviderInfo, ProviderInput,
+    ProviderKind, ProviderModel, RollbackResult, SecretWrite, SessionSummary, ThemePreference,
+    TrustedToolGrant,
 };
 
 /// E3S1 阶段未实现命令的统一错误码；实现落地后替换为领域错误。
@@ -603,6 +607,95 @@ pub fn list_timeline_nodes(
         .map_err(storage_to_app_error)
 }
 
+// ───────────────────────── checkpoint 域（M1S17 F4） ─────────────────────────
+
+/// 检查点域错误 → IPC 边界错误；稳定码沿用 `checkpoint.*`，前端按码映射文案。
+fn checkpoint_to_app_error(err: CheckpointError) -> AppError {
+    AppError {
+        code: err.code().to_string(),
+        message: err.to_string(),
+    }
+}
+
+/// 领域检查点 → 列表 DTO（不含 payload 明细）。
+fn domain_checkpoint_to_summary(record: DomainCheckpointRecord) -> CheckpointSummary {
+    CheckpointSummary {
+        id: record.id,
+        session_id: record.session_id,
+        label: record.label,
+        created_at: record.created_at,
+    }
+}
+
+/// 领域检查点 → 详情 DTO（额外回传快照提交 sha）。
+fn domain_checkpoint_to_detail(record: DomainCheckpointRecord) -> CheckpointDetail {
+    CheckpointDetail {
+        id: record.id,
+        session_id: record.session_id,
+        label: record.label,
+        created_at: record.created_at,
+        commit: record.payload.commit,
+    }
+}
+
+/// 动作前创建检查点；返回含快照 commit 的详情，供前端发起 diff/回滚。
+#[tauri::command]
+#[specta::specta]
+pub fn create_checkpoint(
+    session_id: String,
+    label: String,
+    store: State<'_, CheckpointStore>,
+) -> Result<CheckpointDetail, AppError> {
+    let record = store
+        .create_checkpoint(&session_id, label)
+        .map_err(checkpoint_to_app_error)?;
+    Ok(domain_checkpoint_to_detail(record))
+}
+
+/// 列出会话的全部检查点（创建时间升序）。
+#[tauri::command]
+#[specta::specta]
+pub fn list_checkpoints(
+    session_id: String,
+    store: State<'_, CheckpointStore>,
+) -> Result<Vec<CheckpointSummary>, AppError> {
+    let rows = store
+        .list_checkpoints(&session_id)
+        .map_err(checkpoint_to_app_error)?;
+    Ok(rows.into_iter().map(domain_checkpoint_to_summary).collect())
+}
+
+/// 生成某检查点与当前工作树的 unified diff 文本（空串表示无差异）。
+#[tauri::command]
+#[specta::specta]
+pub fn diff_checkpoint(
+    session_id: String,
+    checkpoint_id: String,
+    store: State<'_, CheckpointStore>,
+) -> Result<String, AppError> {
+    store
+        .diff_checkpoint(&session_id, &checkpoint_id)
+        .map_err(checkpoint_to_app_error)
+}
+
+/// 回滚到指定检查点；core 层已做 blob 清单字节对拍，不一致即错误而非假成功。
+#[tauri::command]
+#[specta::specta]
+pub fn rollback_checkpoint(
+    session_id: String,
+    checkpoint_id: String,
+    store: State<'_, CheckpointStore>,
+) -> Result<RollbackResult, AppError> {
+    let outcome = store
+        .rollback(&session_id, &checkpoint_id)
+        .map_err(checkpoint_to_app_error)?;
+    Ok(RollbackResult {
+        checkpoint_id: outcome.checkpoint_id,
+        tracked_files: outcome.tracked_files as u32,
+        byte_identical: outcome.byte_identical,
+    })
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn send_message(
@@ -1145,6 +1238,10 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             delete_session,
             get_session_messages,
             list_timeline_nodes,
+            create_checkpoint,
+            list_checkpoints,
+            diff_checkpoint,
+            rollback_checkpoint,
             send_message,
             cancel_stream,
             list_mcp_servers,
