@@ -211,31 +211,62 @@ impl SessionStore {
 
     /// 列出会话摘要（消息计数 + 最近活动倒序）。
     ///
-    /// `query` 为 Some 非空串时按标题做大小写不敏感 `LIKE` 本地搜索；None/空串列全部。
+    /// 搜索策略（M1S22，F9 性能）：trim 后字符数 ≥3 走 `sessions_fts` 的 FTS5 trigram
+    /// 索引（含中文/英文子串，100+ 会话 P95 <1s）；1–2 字符的短查询 trigram 无法命中
+    /// （需要至少 3 字符），回退原 `instr(lower(...))` 子串匹配，保证旧 LIKE 结果零回归；
+    /// None/空白串列全部。FTS MATCH 用双引号短语转义，避免查询文本被当作 FTS 语法。
     pub fn list_sessions(&self, query: Option<&str>) -> SessionResult<Vec<SessionSummary>> {
+        let needle = query.map(str::trim).filter(|q| !q.is_empty());
         let rows = self.db.with_conn(|c| {
-            let mut stmt = c.prepare(
-                "SELECT s.id, s.title, s.created_at, s.updated_at, \
-                 (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count \
-                 FROM sessions s \
-                 WHERE (?1 IS NULL OR instr(lower(s.title), lower(?1)) > 0) \
-                 ORDER BY s.updated_at DESC, s.id DESC",
-            )?;
-            let rows = stmt.query_map(
-                rusqlite::params![query.filter(|q| !q.trim().is_empty())],
-                |row| {
-                    Ok(SessionSummary {
-                        id: row.get(0)?,
-                        title: row.get(1)?,
-                        created_at: row.get(2)?,
-                        updated_at: row.get(3)?,
-                        message_count: row.get::<_, i64>(4)? as u32,
-                    })
-                },
-            )?;
+            let map_row = |row: &rusqlite::Row<'_>| {
+                Ok(SessionSummary {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                    created_at: row.get(2)?,
+                    updated_at: row.get(3)?,
+                    message_count: row.get::<_, i64>(4)? as u32,
+                })
+            };
             let mut out = Vec::new();
-            for r in rows {
-                out.push(r?);
+            match needle {
+                Some(q) if q.chars().count() >= 3 => {
+                    // 双引号短语：内部双引号翻倍转义；trigram 分词器做大小写不敏感子串匹配。
+                    let phrase = format!("\"{}\"", q.replace('"', "\"\""));
+                    let mut stmt = c.prepare(
+                        "SELECT s.id, s.title, s.created_at, s.updated_at, \
+                         (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count \
+                         FROM sessions s \
+                         JOIN sessions_fts f ON f.rowid = s.rowid \
+                         WHERE sessions_fts MATCH ?1 \
+                         ORDER BY s.updated_at DESC, s.id DESC",
+                    )?;
+                    for r in stmt.query_map(rusqlite::params![phrase], map_row)? {
+                        out.push(r?);
+                    }
+                }
+                Some(q) => {
+                    let mut stmt = c.prepare(
+                        "SELECT s.id, s.title, s.created_at, s.updated_at, \
+                         (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count \
+                         FROM sessions s \
+                         WHERE instr(lower(s.title), lower(?1)) > 0 \
+                         ORDER BY s.updated_at DESC, s.id DESC",
+                    )?;
+                    for r in stmt.query_map(rusqlite::params![q], map_row)? {
+                        out.push(r?);
+                    }
+                }
+                None => {
+                    let mut stmt = c.prepare(
+                        "SELECT s.id, s.title, s.created_at, s.updated_at, \
+                         (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count \
+                         FROM sessions s \
+                         ORDER BY s.updated_at DESC, s.id DESC",
+                    )?;
+                    for r in stmt.query_map(rusqlite::params![], map_row)? {
+                        out.push(r?);
+                    }
+                }
             }
             Ok(out)
         })?;
@@ -526,5 +557,102 @@ mod tests {
         let b = s.create_session(None).unwrap().id;
         assert_ne!(a, b);
         assert!(a.starts_with("merak-session-"));
+    }
+
+    #[test]
+    fn fts_trigram_matches_chinese_and_english_substrings() {
+        let s = store();
+        let zh = s.create_session(Some("设计评审会议纪要")).unwrap();
+        s.create_session(Some("另一个设计任务")).unwrap();
+        let en = s.create_session(Some("newer session notes")).unwrap();
+
+        // 中文 3 字 trigram 子串命中且大小写/分词边界无关。
+        let hits: Vec<String> = s
+            .list_sessions(Some("设计评"))
+            .unwrap()
+            .into_iter()
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(hits, vec![zh.id]);
+        // 英文 trigram 大小写不敏感。
+        let hits: Vec<String> = s
+            .list_sessions(Some("SESSION"))
+            .unwrap()
+            .into_iter()
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(hits, vec![en.id]);
+    }
+
+    #[test]
+    fn short_queries_fall_back_to_like_and_stay_substring_safe() {
+        let s = store();
+        let target = s.create_session(Some("设计评审")).unwrap();
+        s.create_session(Some("完全无关的标题")).unwrap();
+
+        // 2 字符与 1 字符：trigram 不命中，回退 instr+lower 子串匹配。
+        let two = s.list_sessions(Some("设计")).unwrap();
+        assert_eq!(two.len(), 1);
+        assert_eq!(two[0].id, target.id);
+        let one = s.list_sessions(Some("评")).unwrap();
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].id, target.id);
+        // 空白查询等同全量。
+        assert_eq!(s.list_sessions(Some("   ")).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn fts_index_stays_in_sync_on_rename_and_delete() {
+        let s = store();
+        let rec = s.create_session(Some("初始标题")).unwrap();
+        // 重命名后旧标题不再命中，新标题经触发器同步进 FTS。
+        s.rename_session(&rec.id, Some("改名后的评审")).unwrap();
+        assert!(s.list_sessions(Some("初始标题")).unwrap().is_empty());
+        let hits = s.list_sessions(Some("改名后")).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, rec.id);
+        // 删除会话连带清理 FTS 行。
+        s.delete_session(&rec.id).unwrap();
+        assert!(s.list_sessions(Some("改名后")).unwrap().is_empty());
+    }
+
+    #[test]
+    fn fts_search_scales_to_more_than_100_sessions_under_one_second() {
+        use std::time::Instant;
+        let s = store();
+        for i in 0..120 {
+            s.create_session(Some(&format!("项目{i}设计评审与交付纪要")))
+                .unwrap();
+        }
+        // 3 字符走 FTS trigram；重复测量，每次都应远低于 1s（P95 预算）。
+        for _ in 0..20 {
+            let start = Instant::now();
+            let hits = s.list_sessions(Some("设计评")).unwrap();
+            let elapsed = start.elapsed();
+            assert_eq!(hits.len(), 120);
+            assert!(
+                elapsed.as_millis() < 1000,
+                "FTS search exceeded 1s budget: {elapsed:?}"
+            );
+        }
+        // FTS 结果与旧 instr+lower 子串语义对拍（同一 3 字关键词，命中集合一致）。
+        let fts: std::collections::HashSet<String> = s
+            .list_sessions(Some("设计评"))
+            .unwrap()
+            .into_iter()
+            .map(|r| r.id)
+            .collect();
+        let like: std::collections::HashSet<String> =
+            s.db.with_conn(|c| {
+                let mut stmt =
+                    c.prepare("SELECT id FROM sessions WHERE instr(lower(title), lower(?1)) > 0")?;
+                let rows =
+                    stmt.query_map(rusqlite::params!["设计评"], |r| r.get::<_, String>(0))?;
+                Ok(rows
+                    .map(Result::unwrap)
+                    .collect::<std::collections::HashSet<_>>())
+            })
+            .unwrap();
+        assert_eq!(fts, like, "FTS 与旧 LIKE 子串结果必须一致");
     }
 }

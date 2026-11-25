@@ -656,3 +656,15 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 编译踩坑：①`str::contains(&Cow<str>)` 报 Pattern 未实现，改 `.contains(cow.as_ref())` ②clippy useless_conversion：`PathBuf::from(root.join(x))` 多此一举，join 本就返 PathBuf，直接传。
 - 门禁：cargo check/clippy --all-targets -D warnings/fmt --check 三净，cargo test --lib 206 passed/0 failed，bindings_export_is_representable 过（无 IPC 变更）。
 - 已知边界：物理护栏要求路径真实存在，先授权后建目录的场景在建好前调用会被失败关闭拒绝（有意代价）；拒绝审计 session_id=None（本地能力不归属会话）；白名单管理 UI 仍递延（当前经 grant/revoke IPC 管理）。
+
+## 51. 会话标题 FTS5 trigram 搜索与 LIKE 回退（M1S22，2026-11-25 落地，详见 ADR-0043）
+
+- 范围：把会话列表标题搜索从全表 `instr(lower(...))` 升级为 FTS5 索引路径，满足 F9「100+ 会话搜索 P95 <1s」；纯后端 Story，不改 IPC/前端/bindings，`list_sessions(Option<&str>)` 签名与返回类型不变。
+- 版本澄清：卡 prompt 的「user_version 3→4」是过期信息，落地时实际是 SQLite **user_version 6→7（SCHEMA_V7）**；与 M1S15 的 AppConfig JSON schema 1→2 是两套独立版本号。
+- 离线探针先行：写一次性 `tests/fts_probe.rs` 验证 bundled SQLite 3.54.1 含 FTS5 且 `tokenize='trigram'` 支持中文 3 字片段/英文大小写不敏感子串，验证后删除，避免在迁移里押错技术。
+- SCHEMA_V7：建普通 contentful 虚拟表 `sessions_fts(title, session_id UNINDEXED, tokenize='trigram')`，rowid 对齐 `sessions.rowid`；三个 AFTER 触发器同步增删改；迁移末尾 `INSERT ... SELECT` 一次性回填（全新安装无副作用）。
+- 关键坑：FTS5 的 `'delete'` 特殊命令只适用于 external-content/contentless 表，对普通 contentful 表执行报 `SQL logic error`，曾致 13 个既有测试全挂；普通表删除/更新前清理直接用 `DELETE FROM sessions_fts WHERE rowid=...`。
+- 双路径搜索（`core/session/store.rs`）：trim 后字符数 ≥3 走 trigram MATCH（双引号短语 + 内部 `"` 翻倍转义防 FTS 语法注入）；1–2 字符 trigram 无法命中，回退原 `instr+lower` 子串匹配；None/空白列全部。短查询回退保证旧 LIKE 结果零回归。
+- 测试 206→210：新增中文/英文 trigram 命中、短查询 LIKE 回退、触发器重命名/删除同步、120 会话 ×20 次 <1s 且 FTS 与 LIKE 命中集合 HashSet 对拍四例；迁移两测试与 storage 版本断言更新到 7、期望表数组加 `sessions_fts`。
+- 门禁：cargo check/clippy --all-targets -D warnings 净、cargo fmt --check 净、`cargo test --lib` 210 passed/0 failed；无 specta 类型变更故 bindings.ts 无 diff。
+- 已知边界：只索引会话标题，消息内容全文检索留后续（同 contentful+触发器+回填模式，勿对普通 FTS 表用 'delete' 命令）；性能断言基于 in-memory 库，CI Windows runner 持续复跑。

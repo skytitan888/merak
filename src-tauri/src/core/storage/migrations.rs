@@ -154,6 +154,38 @@ CREATE TABLE local_mcp_grants (
 );
 ";
 
+/// schema v7：会话标题 FTS5 trigram 全文索引（M1S22 / F9 性能）。
+///
+/// - 独立的**普通 contentful** FTS5 虚拟表（非 external-content/contentless），冗余标题与会话
+///   id，rowid 对齐 `sessions.rowid`；三个 AFTER 触发器在增删改时同步。普通 FTS 表用普通
+///   `DELETE ... WHERE rowid=` 维护（FTS5 的 `'delete'` 特殊命令只适用于 external-content 表，
+///   对 contentful 表会报 SQL logic error）；`session_id` 标记 UNINDEXED 仅作回查，不参与分词。
+/// - trigram 分词器支持任意 3 字符（含中文）子串、ASCII 大小写不敏感；短于 3 字符的查询
+///   在仓储层回退原 `instr(lower(...))` 路径，保证旧 LIKE 结果零回归（见 `session::store`）。
+/// - 末尾的 `INSERT ... SELECT` 是**一次性回填**：升级时 FTS 表刚创建为空，把既有会话
+///   全部灌进索引；全新安装时 sessions 为空，语句无副作用。
+const SCHEMA_V7: &str = "
+CREATE VIRTUAL TABLE sessions_fts USING fts5(
+    title,
+    session_id UNINDEXED,
+    tokenize = 'trigram'
+);
+CREATE TRIGGER sessions_fts_ai AFTER INSERT ON sessions BEGIN
+    INSERT INTO sessions_fts(rowid, title, session_id)
+    VALUES (new.rowid, new.title, new.id);
+END;
+CREATE TRIGGER sessions_fts_ad AFTER DELETE ON sessions BEGIN
+    DELETE FROM sessions_fts WHERE rowid = old.rowid;
+END;
+CREATE TRIGGER sessions_fts_au AFTER UPDATE ON sessions BEGIN
+    DELETE FROM sessions_fts WHERE rowid = old.rowid;
+    INSERT INTO sessions_fts(rowid, title, session_id)
+    VALUES (new.rowid, new.title, new.id);
+END;
+INSERT INTO sessions_fts(rowid, title, session_id)
+SELECT rowid, title, id FROM sessions;
+";
+
 /// 构建全量迁移序列。新增 schema 版本时向 Vec 末尾追加 `M::up(...)`，禁止改动既有项。
 #[must_use]
 pub fn migrations() -> Migrations<'static> {
@@ -164,6 +196,7 @@ pub fn migrations() -> Migrations<'static> {
         M::up(SCHEMA_V4),
         M::up(SCHEMA_V5),
         M::up(SCHEMA_V6),
+        M::up(SCHEMA_V7),
     ])
 }
 
@@ -195,6 +228,7 @@ mod tests {
             "messages",
             "provider_configs",
             "sessions",
+            "sessions_fts",
             "timeline_nodes",
         ] {
             assert!(
@@ -203,11 +237,11 @@ mod tests {
             );
         }
 
-        // 迁移版本停在 6。
+        // 迁移版本停在 7。
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 6);
+        assert_eq!(user_version, 7);
     }
 
     #[test]
@@ -219,6 +253,6 @@ mod tests {
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 6);
+        assert_eq!(user_version, 7);
     }
 }
