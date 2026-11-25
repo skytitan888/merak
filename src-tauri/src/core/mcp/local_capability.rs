@@ -140,6 +140,26 @@ pub fn is_within(target: &Path, scope: &Path) -> bool {
     target.starts_with(scope)
 }
 
+/// 物理路径逃逸护栏（M1S21，防御纵深）：在词法白名单判定之外，再用 `canonicalize`
+/// 解析符号链接/junction 后的真实路径，确认目标确实落在某个已授权 scope 的真实目录树内。
+///
+/// 与词法层（[`is_within`]）的分工：词法层不碰文件系统、对不存在路径也能判；本函数只在
+/// 目标与 scope 都真实存在时生效，用于堵住「scope 内的 symlink 指向 scope 外」这类词法层
+/// 看不见的逃逸。任一 `canonicalize` 失败（路径尚不存在/沙箱禁解析）返回 `false`——
+/// 调用方按失败关闭处理，宁可拒绝也不绕过物理校验。
+#[must_use]
+pub fn is_physically_contained(target: &Path, scopes: &[PathBuf]) -> bool {
+    let Ok(real_target) = target.canonicalize() else {
+        return false;
+    };
+    scopes.iter().any(|scope| {
+        scope
+            .canonicalize()
+            .map(|real_scope| is_within(&real_target, &real_scope))
+            .unwrap_or(false)
+    })
+}
+
 /// 白名单仓储：组合 SQLite，对上层只暴露领域类型；纯同步、可在普通 cargo test 单测。
 pub struct LocalCapabilityStore<'a> {
     db: &'a Db,
@@ -248,7 +268,7 @@ impl<'a> LocalCapabilityStore<'a> {
     }
 
     /// 某工具当前全部已授权 scope（归一化形态）。
-    fn scopes_for(&self, tool: &str) -> LocalCapabilityResult<Vec<PathBuf>> {
+    pub fn scopes_for(&self, tool: &str) -> LocalCapabilityResult<Vec<PathBuf>> {
         let scopes = self.db.with_conn(|c| {
             let mut stmt =
                 c.prepare("SELECT scope FROM local_mcp_grants WHERE tool = ?1 ORDER BY scope ASC")?;
@@ -420,5 +440,76 @@ mod tests {
             store.revoke("read_directory", "C:\\data"),
             Err(McpConfigError::NotFound(_))
         ));
+    }
+
+    #[test]
+    fn physical_containment_accepts_real_descendants_and_fails_closed() {
+        let root = std::env::temp_dir().join(format!(
+            "merak-phys-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        std::fs::write(root.join("sub").join("f.txt"), b"x").unwrap();
+        let scopes = vec![PathBuf::from(&root)];
+
+        // 真实存在的 scope 与其后代通过物理校验。
+        assert!(is_physically_contained(&root, &scopes));
+        assert!(is_physically_contained(&root.join("sub/f.txt"), &scopes));
+        // scope 外的真实目录不被包含。
+        let outside = root.parent().unwrap().join("merak-phys-outside-sibling");
+        std::fs::create_dir_all(&outside).ok();
+        assert!(!is_physically_contained(&outside, &scopes));
+        // 不存在的目标 canonicalize 失败→失败关闭（false），绝不放行。
+        assert!(!is_physically_contained(
+            &root.join("does-not-exist"),
+            &scopes
+        ));
+        // 不存在的 scope 也按失败关闭处理。
+        assert!(!is_physically_contained(
+            &root,
+            &[root.join("missing-scope")]
+        ));
+
+        std::fs::remove_dir_all(&root).ok();
+        std::fs::remove_dir_all(&outside).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn physical_containment_blocks_symlink_escape() {
+        use std::os::unix::fs::symlink;
+        let base = std::env::temp_dir().join(format!(
+            "merak-symlink-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let scope_dir = base.join("scope");
+        let outside_dir = base.join("outside");
+        std::fs::create_dir_all(&scope_dir).unwrap();
+        std::fs::create_dir_all(&outside_dir).unwrap();
+        std::fs::write(outside_dir.join("secret.txt"), b"secret").unwrap();
+        // scope 内的符号链接指向 scope 外目录：词法路径在 scope 内，物理路径逃逸。
+        symlink(&outside_dir, scope_dir.join("link")).unwrap();
+
+        let scopes = vec![PathBuf::from(&scope_dir)];
+        // 词法层误判为 scope 内……
+        assert!(is_within(
+            &PathBuf::from(scope_dir.join("link/secret.txt")),
+            &scope_dir
+        ));
+        // ……物理层必须拦住（canonicalize 解析后落在 scope 外）。
+        assert!(!is_physically_contained(
+            &scope_dir.join("link/secret.txt"),
+            &scopes
+        ));
+
+        std::fs::remove_dir_all(&base).ok();
     }
 }

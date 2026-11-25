@@ -9,13 +9,16 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::json;
 
+use crate::core::audit::{AuditEntry, AuditStore, PolicyDecision};
 use crate::core::mcp::{
-    LocalCapabilityError, LocalCapabilityStore, LOCAL_SERVER_ID, LOCAL_TOOL_CATALOG,
+    is_physically_contained, LocalCapabilityError, LocalCapabilityStore, LOCAL_SERVER_ID,
+    LOCAL_TOOL_CATALOG,
 };
 use crate::core::storage::Db;
 
@@ -29,8 +32,14 @@ const DEFAULT_MAX_BYTES: u64 = 1024 * 1024;
 const HARD_MAX_BYTES: u64 = 4 * 1024 * 1024;
 
 /// in-process 本地能力后端：持有共享数据库以在每次调用时读取最新白名单（热加载）。
+///
+/// M1S21：可选挂 [`AuditStore`]，白名单外/物理逃逸的拒绝在拦截点就地落 `Deny` 审计
+/// （动作 `local_capability.denied`）；不挂审计句柄时裁决依旧失败关闭，仅缺少审计投影。
 pub struct LocalToolBackend {
     db: Arc<Db>,
+    audit: Option<Arc<AuditStore>>,
+    /// 拒绝审计记录 id 的进程内序列号，保证同一后端多次拒绝不撞主键。
+    deny_seq: AtomicU64,
 }
 
 impl std::fmt::Debug for LocalToolBackend {
@@ -42,7 +51,48 @@ impl std::fmt::Debug for LocalToolBackend {
 impl LocalToolBackend {
     #[must_use]
     pub fn new(db: Arc<Db>) -> Self {
-        Self { db }
+        Self {
+            db,
+            audit: None,
+            deny_seq: AtomicU64::new(1),
+        }
+    }
+
+    /// 注入审计仓储（生产装配）：拒绝事件在拦截点就地落库并投影，审计失败不放宽裁决。
+    #[must_use]
+    pub fn with_audit(mut self, audit: Arc<AuditStore>) -> Self {
+        self.audit = Some(audit);
+        self
+    }
+
+    /// 拒绝点审计（M1S21）：主体=内置本地 server，对象=`tool@原始路径`，
+    /// 决策恒 `Deny`，结果带稳定错误码。审计写入失败只告警，绝不因此放行调用。
+    fn record_denial(&self, tool: &str, raw_path: &str, reason_code: &str) {
+        let Some(audit) = &self.audit else {
+            return;
+        };
+        let id = format!(
+            "local-deny-{}",
+            self.deny_seq.fetch_add(1, Ordering::SeqCst)
+        );
+        let entry = AuditEntry {
+            id,
+            action: "local_capability.denied".to_string(),
+            target: format!("{LOCAL_SERVER_ID}.{tool}@{raw_path}"),
+            decision: PolicyDecision::Deny,
+            result: format!("error:{reason_code}"),
+            // 本地能力调用不携带会话上下文（与 IPC 工具调用的 session 归属不同）。
+            session_id: None,
+            checkpoint_id: None,
+        };
+        if let Err(err) = audit.record(entry) {
+            tracing::warn!(
+                error = %err,
+                tool,
+                path = raw_path,
+                "local capability denial audit failed; denial decision stays in effect"
+            );
+        }
     }
 
     /// 从参数对象取字符串字段，缺失/非字符串即参数错误。
@@ -58,12 +108,34 @@ impl LocalToolBackend {
         }
     }
 
-    /// 白名单闸门：归一化 + scope 包含判定，返回归一后的绝对路径。
+    /// 白名单闸门（M1S21 双闸门）：先词法归一 + scope 包含判定，再叠加物理逃逸护栏
+    /// （canonicalize 解析 symlink/junction），返回归一后的绝对路径。
+    ///
+    /// 任一闸门拒绝都在拦截点就地落一条 `local_capability.denied` / `Deny` 审计
+    /// （主体=内置本地 server、对象=`tool@原始路径`、结果=稳定错误码），与 M1S14
+    /// 审批拦截器「拒绝先落审计再零执行」的判定风格保持一致；审计缺失/失败不放宽裁决。
     fn authorize(&self, tool: &str, raw_path: &str) -> McpRuntimeResult<std::path::PathBuf> {
         let store = LocalCapabilityStore::new(&self.db);
-        store
-            .check_allowed(tool, raw_path)
-            .map_err(McpRuntimeError::from)
+        // 第一闸门：词法白名单（不碰文件系统，对不存在路径也能判，空表默认全拒）。
+        let normalized = match store.check_allowed(tool, raw_path) {
+            Ok(path) => path,
+            Err(err) => {
+                self.record_denial(tool, raw_path, err.code());
+                return Err(McpRuntimeError::from(err));
+            }
+        };
+        // 第二闸门：物理包含校验，堵「scope 内 symlink 指向 scope 外」的逃逸；
+        // canonicalize 失败（路径尚不存在/沙箱禁解析）按失败关闭处理，宁可拒绝。
+        let scopes = store.scopes_for(tool).map_err(McpRuntimeError::from)?;
+        if !is_physically_contained(&normalized, &scopes) {
+            let err = LocalCapabilityError::NotGranted {
+                tool: tool.to_string(),
+                path: raw_path.to_string(),
+            };
+            self.record_denial(tool, raw_path, err.code());
+            return Err(McpRuntimeError::from(err));
+        }
+        Ok(normalized)
     }
 
     /// read_directory / list_applications 共用的一层目录列举，`dirs_only` 过滤子目录。
@@ -394,5 +466,104 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.code(), "mcp.local.not_granted");
         fs::remove_dir_all(&root).ok();
+    }
+
+    #[tokio::test]
+    async fn ungranted_call_fails_closed_without_audit_handle() {
+        // 未注入 AuditStore（new() 默认路径）：裁决依旧失败关闭，不 panic、不放行。
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let root = temp_root();
+        let backend = LocalToolBackend::new(db);
+        let err = backend
+            .call_tool(
+                LOCAL_SERVER_ID,
+                "read_directory",
+                &args(&root.to_string_lossy()),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "mcp.local.not_granted");
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[tokio::test]
+    async fn denial_is_audited_at_interception_point() {
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let audit = Arc::new(AuditStore::new(Arc::clone(&db)));
+        let root = temp_root();
+        let backend = LocalToolBackend::new(Arc::clone(&db)).with_audit(Arc::clone(&audit));
+
+        // 空表（最小权限默认）：调用被拒。
+        let err = backend
+            .call_tool(
+                LOCAL_SERVER_ID,
+                "read_directory",
+                &args(&root.to_string_lossy()),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "mcp.local.not_granted");
+
+        // 拒绝点就地落一条 Deny 审计：主体/对象/原因齐全且可查。
+        let records = audit.list_recent(10).unwrap();
+        let denial = records
+            .iter()
+            .find(|r| r.action == "local_capability.denied")
+            .expect("a denial audit record must be written");
+        assert_eq!(denial.decision, PolicyDecision::Deny);
+        assert!(denial.target.contains(LOCAL_SERVER_ID));
+        assert!(denial.target.contains("read_directory"));
+        assert!(denial.target.contains(root.to_string_lossy().as_ref()));
+        assert_eq!(denial.result, "error:mcp.local.not_granted");
+        assert!(denial.session_id.is_none());
+
+        // 连续两次拒绝产生不同审计 id（AtomicU64 序列号防主键冲突）。
+        let _ = backend
+            .call_tool(
+                LOCAL_SERVER_ID,
+                "read_directory",
+                &args(&root.to_string_lossy()),
+            )
+            .await
+            .unwrap_err();
+        let records2 = audit.list_recent(10).unwrap();
+        let denials: Vec<&str> = records2
+            .iter()
+            .filter(|r| r.action == "local_capability.denied")
+            .map(|r| r.id.as_str())
+            .collect();
+        assert_eq!(denials.len(), 2);
+        assert_ne!(denials[0], denials[1]);
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn symlink_escape_is_denied_even_when_lexically_in_scope() {
+        use std::os::unix::fs::symlink;
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let audit = Arc::new(AuditStore::new(Arc::clone(&db)));
+        let base = temp_root();
+        let scope_dir = base.join("scope");
+        let outside_dir = base.join("outside");
+        fs::create_dir_all(&scope_dir).unwrap();
+        fs::create_dir_all(&outside_dir).unwrap();
+        fs::write(outside_dir.join("secret.txt"), b"secret").unwrap();
+        symlink(&outside_dir, scope_dir.join("link")).unwrap();
+        // 词法上目标在已授权 scope 内，但物理上经 symlink 逃逸到 scope 外。
+        LocalCapabilityStore::new(&db)
+            .grant("read_directory", &scope_dir.to_string_lossy())
+            .unwrap();
+        let backend = LocalToolBackend::new(db).with_audit(audit);
+        let err = backend
+            .call_tool(
+                LOCAL_SERVER_ID,
+                "read_directory",
+                &args(&scope_dir.join("link").to_string_lossy()),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "mcp.local.not_granted");
+        fs::remove_dir_all(&base).ok();
     }
 }

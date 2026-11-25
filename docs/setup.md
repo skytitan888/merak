@@ -644,3 +644,15 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 编译踩坑：clippy E0716 临时值借用（`with_clock(&db(),..)` 须先 `let db=db();` 绑定长生命周期）；跨平台测试假设错误——Windows 下 `/home/a/b` 非绝对路径，Unix 风格绝对路径断言加 `#[cfg(unix)]` 门控（函数行为本身正确）。
 - 门禁：cargo check/clippy --all-targets -D warnings/fmt 全净；`cargo test --lib` 203 passed/0 failed（基线 190 + local_capability 7 + local_backend 6），`bindings_export_is_representable` 过证明无漂移。
 - 已知边界：符号链接跟随（词法 scope 拦不住 scope 内链接指向 scope 外，只读风险接受，M1S21 评估护栏）；白名单管理 UI 留 M1S21（IPC 已就绪）；仅一层目录列举，递归/glob/写能力不做；`revoke` 复用 `mcp.not_found` 不造新错误类型。
+
+## 50. 本地 MCP 越权控制、最小权限默认与拒绝审计（M1S21，2026-11-25 落地，详见 ADR-0042）
+
+- 范围：为 M1S20 的 in-process 本地 MCP server（`merak-local`）补越权拦截加固，纯 Rust，无 schema/IPC/bindings/前端变更，零新依赖。
+- 双闸门：第一闸门沿用词法白名单（`normalize_absolute` + `is_within`，空表默认全拒）；新增 `is_physically_contained`（core/mcp/local_capability.rs）做第二闸门——对目标与 scope `canonicalize` 解析真实路径后再判目录包含，堵 symlink/junction 逃逸；任一 canonicalize 失败按失败关闭返回 false。`LocalCapabilityStore::scopes_for` 由私有改 pub 供 app 层取 scope。
+- 拒绝审计：`LocalToolBackend` 加可选 `AuditStore`（`with_audit` builder，`new()` 不带审计保零回归）与 `AtomicU64` 拒绝序列号；`authorize` 在两个闸门每个拒绝点调 `record_denial`，落 `action=local_capability.denied`、`decision=Deny`、`target=merak-local.<tool>@<原始路径>`、`result=error:mcp.local.not_granted`；审计写失败只 `tracing::warn`，裁决恒拒绝（失败关闭，对齐 M1S14）。
+- 装配：`McpHub::new` 内 `LocalToolBackend::new(db).with_audit(Arc::clone(&audit))`，复用同一审计仓储；hub 的 `tool_call.result` 错误审计照常，与拒绝点 `local_capability.denied` 是两条独立记录（复刻 M1S14 审批态+结果态双记录）。
+- 最小权限：默认空 `local_mcp_grants` 即零能力，单测固定未授权→not_granted + Deny 审计；授权按 (tool,scope) 隔离不跨工具不跨 scope，无通配/默认授权。
+- 测试：lib 203→206（core 物理护栏真实目录正例+不存在路径/scope 失败关闭 1 例、backend 无审计句柄失败关闭 1 例、拒绝点 Deny 审计含主体/对象/原因且连续拒绝 id 不撞 1 例）；另两个 `#[cfg(unix)]` symlink 逃逸门控用例在 Windows 不编译（junction 需特权，留真机/CI）。
+- 编译踩坑：①`str::contains(&Cow<str>)` 报 Pattern 未实现，改 `.contains(cow.as_ref())` ②clippy useless_conversion：`PathBuf::from(root.join(x))` 多此一举，join 本就返 PathBuf，直接传。
+- 门禁：cargo check/clippy --all-targets -D warnings/fmt --check 三净，cargo test --lib 206 passed/0 failed，bindings_export_is_representable 过（无 IPC 变更）。
+- 已知边界：物理护栏要求路径真实存在，先授权后建目录的场景在建好前调用会被失败关闭拒绝（有意代价）；拒绝审计 session_id=None（本地能力不归属会话）；白名单管理 UI 仍递延（当前经 grant/revoke IPC 管理）。

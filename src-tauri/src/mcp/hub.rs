@@ -73,7 +73,8 @@ impl McpHub {
     ) -> Self {
         let stdio = Arc::new(StdioToolBackend::new());
         let backend = ReconnectingToolBackend::new_stdio(stdio, Arc::clone(&bus));
-        let local = Arc::new(LocalToolBackend::new(Arc::clone(&db)));
+        // M1S21：本地能力后端挂同一审计仓储，白名单拒绝在拦截点就地落 Deny 审计。
+        let local = Arc::new(LocalToolBackend::new(Arc::clone(&db)).with_audit(Arc::clone(&audit)));
         let timeline = TimelineEmitter::new(Arc::clone(&bus));
         Self {
             db,

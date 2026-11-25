@@ -14,6 +14,7 @@ mod local_capability;
 pub use config::{McpConfigStore, McpServerConfig, SecretEnvs};
 pub use error::{McpConfigError, McpConfigResult};
 pub use local_capability::{
-    is_within, normalize_absolute, LocalCapabilityError, LocalCapabilityResult,
-    LocalCapabilityStore, LocalGrant, LocalToolDescriptor, LOCAL_SERVER_ID, LOCAL_TOOL_CATALOG,
+    is_physically_contained, is_within, normalize_absolute, LocalCapabilityError,
+    LocalCapabilityResult, LocalCapabilityStore, LocalGrant, LocalToolDescriptor, LOCAL_SERVER_ID,
+    LOCAL_TOOL_CATALOG,
 };
