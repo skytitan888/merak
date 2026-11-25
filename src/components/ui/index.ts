@@ -16,9 +16,12 @@ export type { BadgeProps, BadgeTone } from './Badge/Badge';
 
 export { Modal } from './Modal/Modal';
 export type { ModalProps } from './Modal/Modal';
+export { useFocusTrap, getFocusableElements, FOCUSABLE_SELECTOR } from './Modal/useFocusTrap';
 
 export { Tooltip } from './Tooltip/Tooltip';
 export type { TooltipProps } from './Tooltip/Tooltip';
+export { computeTooltipPlacement } from './Tooltip/computeTooltipPlacement';
+export type { PlacementInput, TooltipPlacement } from './Tooltip/computeTooltipPlacement';
 
 export { Toast, ToastViewport } from './Toast/Toast';
 export type { ToastProps, ToastTone } from './Toast/Toast';
@@ -31,3 +34,8 @@ export type { EmptyStateProps } from './EmptyState/EmptyState';
 
 export { ErrorState } from './ErrorState/ErrorState';
 export type { ErrorStateProps } from './ErrorState/ErrorState';
+
+export { VirtualList } from './VirtualList/VirtualList';
+export type { VirtualListProps } from './VirtualList/VirtualList';
+export { computeVirtualWindow } from './VirtualList/computeVirtualWindow';
+export type { VirtualWindow, VirtualWindowInput } from './VirtualList/computeVirtualWindow';

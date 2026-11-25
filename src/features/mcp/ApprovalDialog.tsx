@@ -2,15 +2,13 @@
  * 分级审批硬暂停弹窗（M1S11，F3 前端）。
  *
  * 硬暂停语义：dismissible=false 使 Esc、遮罩点击、右上角 × 全部失效，用户必须在
- * 允许/拒绝之间显式裁决，无法绕过。Modal 自身只保证打开时焦点移入与 role=dialog，
- * 焦点陷阱（Tab/Shift+Tab 循环）在本组件内补全（M1S13 可再上移到通用 Modal）。
+ * 允许/拒绝之间显式裁决，无法绕过。焦点陷阱（Tab/Shift+Tab 循环、焦点还原）由
+ * Modal 内建的通用 useFocusTrap 承载（M1S13 已上移），本组件不再自补。
  *
  * 「始终允许」（M1S15）：把该工具写入配置的 trusted_tools 后本次仍按 allow 放行。
  * 仅对非硬暂停工具有效——硬暂停四动作（付款/发信/删除/提交）在后端恒走人工裁决，
  * 授权不会让其绕过弹窗；前端按 action 是否硬暂停决定该按钮可用态。
  */
-import { useEffect } from 'react';
-
 import { Badge, Button, Modal } from '../../components/ui';
 import type { PendingApproval, PolicyDecision } from '../../lib/ipc';
 import { approvalActionLabel, approvalActionTone } from './approvalLabels';
@@ -34,44 +32,6 @@ export interface ApprovalDialogProps {
   onGrantAlways: () => void;
 }
 
-/**
- * 在打开期间把 Tab 焦点限制在整个 dialog（含 Modal footer 按钮）内循环。
- * 容器按 role=dialog 查询而非 body ref，确保 footer 中的裁决按钮也纳入陷阱；
- * 可见性用 hidden/aria-hidden 判断（jsdom 不做布局，offsetParent 恒为 null 不可靠）。
- */
-function useFocusTrap(active: boolean): void {
-  useEffect(() => {
-    if (!active) return;
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Tab') return;
-      const panel = document.querySelector<HTMLElement>('[role="dialog"]');
-      if (!panel) return;
-      const focusables = Array.from(
-        panel.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        )
-      ).filter((el) => !el.hasAttribute('hidden') && el.closest('[aria-hidden="true"]') === null);
-      if (focusables.length === 0) {
-        event.preventDefault();
-        return;
-      }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      if (!first || !last) return;
-      const current = document.activeElement;
-      if (event.shiftKey && (current === first || !panel.contains(current))) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && current === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [active]);
-}
-
 export function ApprovalDialog({
   approval,
   busy,
@@ -80,9 +40,6 @@ export function ApprovalDialog({
   onResolve,
   onGrantAlways,
 }: ApprovalDialogProps): React.JSX.Element | null {
-  const open = approval !== null;
-  useFocusTrap(open);
-
   if (!approval) return null;
 
   const hardGated = HARD_GATED_ACTIONS.has(approval.action);

@@ -1,6 +1,9 @@
 // E2S5 基础组件：Modal。受控开关，Esc 关闭、点遮罩关闭、role=dialog + aria-modal。
-// 焦点陷阱留 E2S6 无障碍基线 Story 完整实现，M0 先保证打开时焦点移入与基础语义。
+// M1S13：焦点陷阱（Tab/Shift+Tab 循环、打开移入/关闭还原焦点）内建进 Modal，
+// 经共享 useFocusTrap 实现，业务弹窗（如审批硬暂停）不再各自补陷阱。
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+
+import { useFocusTrap } from './useFocusTrap';
 
 export interface ModalProps {
   open: boolean;
@@ -17,15 +20,17 @@ export function Modal({ open, onClose, title, children, footer, dismissible = tr
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
 
+  // Esc 关闭（dismissible=false 时失效）；焦点移入/循环/还原由 useFocusTrap 负责。
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && dismissible) onClose();
     };
     document.addEventListener('keydown', onKey);
-    panelRef.current?.focus();
     return () => document.removeEventListener('keydown', onKey);
   }, [open, dismissible, onClose]);
+
+  useFocusTrap(open, panelRef);
 
   if (!open) return null;
 

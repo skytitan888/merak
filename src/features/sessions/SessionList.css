@@ -33,6 +33,21 @@
   gap: var(--space-1);
 }
 
+/* 虚拟列表自带滚动，关闭外层容器滚动避免双层滚动条（M1S13）。 */
+.mk-sessions__list:has(.mk-virtual-list) {
+  overflow: hidden;
+  padding: 0;
+}
+
+.mk-sessions__virtual {
+  width: 100%;
+}
+
+.mk-sessions__virtual .mk-virtual-list__item {
+  display: flex;
+  padding: 0 var(--space-2);
+}
+
 .mk-sessions__skeletons {
   display: flex;
   flex-direction: column;

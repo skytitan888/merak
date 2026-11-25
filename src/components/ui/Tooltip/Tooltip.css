@@ -1,4 +1,5 @@
 /* E2S5 Tooltip —— 包裹层 inline-block 锚定，bubble 默认隐藏，hover/focus-within 显现。 */
+/* M1S13：位置由 --top/--bottom 修饰类决定，视口上方空间不足时翻到下方。 */
 .mk-tooltip__wrap {
   position: relative;
   display: inline-flex;
@@ -6,7 +7,6 @@
 
 .mk-tooltip__bubble {
   position: absolute;
-  bottom: calc(100% + var(--space-2));
   left: 50%;
   transform: translateX(-50%) translateY(2px);
   z-index: var(--z-tooltip);
@@ -27,8 +27,24 @@
     transform var(--motion-fast) var(--ease-standard);
 }
 
+/* 默认上方。 */
+.mk-tooltip__bubble--top {
+  bottom: calc(100% + var(--space-2));
+}
+
+/* 翻转到下方。 */
+.mk-tooltip__bubble--bottom {
+  top: calc(100% + var(--space-2));
+}
+
 .mk-tooltip__wrap:hover .mk-tooltip__bubble,
 .mk-tooltip__wrap:focus-within .mk-tooltip__bubble {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-tooltip__bubble {
+    transition: none;
+  }
 }

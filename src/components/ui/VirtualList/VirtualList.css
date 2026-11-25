@@ -1,0 +1,31 @@
+/* M1S13 虚拟列表：滚动容器 + 总高占位 + 定高行，所有取值引用 design token。 */
+.mk-virtual-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-2);
+}
+
+.mk-virtual-list__spacer {
+  position: relative;
+  width: 100%;
+}
+
+.mk-virtual-list__window {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mk-virtual-list__item {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-virtual-list__window {
+    transition: none;
+  }
+}

@@ -6,9 +6,28 @@
  */
 import { useEffect, useRef, useState } from 'react';
 
-import { Badge, Button, EmptyState, ErrorState, Input, Modal, Skeleton } from '../../components/ui';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorState,
+  Input,
+  Modal,
+  Skeleton,
+  VirtualList,
+} from '../../components/ui';
 import type { SessionSummary } from '../../lib/ipc';
 import type { SessionLoadState } from './useSessions';
+
+/**
+ * 会话数达到该阈值且不在行内编辑时启用虚拟滚动（M1S13）。
+ * 常规会话量保持全量渲染，避免虚拟化在小列表上引入额外复杂度；
+ * 行内编辑时强制走原始路径，防止虚拟窗口卸载正在编辑的输入框。
+ */
+const VIRTUALIZE_THRESHOLD = 50;
+
+/** 虚拟列表的定高行（px），与 .mk-sessions__item 的实际高度对齐。 */
+const SESSION_ROW_HEIGHT = 72;
 
 export interface SessionListProps {
   sessions: SessionSummary[];
@@ -80,6 +99,81 @@ export function SessionList({
     }
   };
 
+  // 单条会话渲染，原始路径与虚拟列表共用同一份 JSX，避免两套实现漂移。
+  const renderSessionItem = (session: SessionSummary): React.JSX.Element => {
+    const isActive = session.id === activeId;
+    const isEditing = session.id === editingId;
+    const isBusy = session.id === busyId;
+    return (
+      <article
+        key={session.id}
+        role="listitem"
+        className={['mk-sessions__item', isActive ? 'mk-sessions__item--active' : ''].join(' ')}
+      >
+        {isEditing ? (
+          <div className="mk-sessions__rename">
+            <Input
+              ref={editInputRef}
+              value={draftTitle}
+              onChange={(e) => setDraftTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commitRename();
+                if (e.key === 'Escape') cancelRename();
+              }}
+              aria-label="会话标题"
+            />
+            <div className="mk-sessions__rename-actions">
+              <Button size="sm" variant="primary" onClick={commitRename}>
+                保存
+              </Button>
+              <Button size="sm" variant="tertiary" onClick={cancelRename}>
+                取消
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="mk-sessions__select"
+              onClick={() => onSelect(session.id)}
+              aria-current={isActive ? 'page' : undefined}
+            >
+              <span className="mk-sessions__title" title={session.title}>
+                {session.title}
+              </span>
+              <span className="mk-sessions__meta">
+                <Badge tone="neutral">{session.messageCount} 条消息</Badge>
+              </span>
+            </button>
+            <div className="mk-sessions__item-actions">
+              <button
+                type="button"
+                className="mk-sessions__icon-btn"
+                onClick={() => startRename(session)}
+                aria-label={`重命名 ${session.title}`}
+                disabled={isBusy}
+              >
+                重命名
+              </button>
+              <button
+                type="button"
+                className="mk-sessions__icon-btn mk-sessions__icon-btn--danger"
+                onClick={() => setDeleteTarget(session)}
+                aria-label={`删除 ${session.title}`}
+                disabled={isBusy}
+              >
+                删除
+              </button>
+            </div>
+          </>
+        )}
+      </article>
+    );
+  };
+
+  const canVirtualize = sessions.length >= VIRTUALIZE_THRESHOLD && editingId === null;
+
   return (
     <aside className="mk-sessions" aria-label="会话列表">
       <div className="mk-sessions__toolbar">
@@ -131,80 +225,17 @@ export function SessionList({
               ) : undefined
             }
           />
+        ) : canVirtualize ? (
+          <VirtualList
+            items={sessions}
+            itemHeight={SESSION_ROW_HEIGHT}
+            getItemKey={(session) => session.id}
+            renderItem={(session) => renderSessionItem(session)}
+            ariaLabel="会话列表"
+            className="mk-sessions__virtual"
+          />
         ) : (
-          sessions.map((session) => {
-            const isActive = session.id === activeId;
-            const isEditing = session.id === editingId;
-            const isBusy = session.id === busyId;
-            return (
-              <article
-                key={session.id}
-                role="listitem"
-                className={['mk-sessions__item', isActive ? 'mk-sessions__item--active' : ''].join(
-                  ' '
-                )}
-              >
-                {isEditing ? (
-                  <div className="mk-sessions__rename">
-                    <Input
-                      ref={editInputRef}
-                      value={draftTitle}
-                      onChange={(e) => setDraftTitle(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') commitRename();
-                        if (e.key === 'Escape') cancelRename();
-                      }}
-                      aria-label="会话标题"
-                    />
-                    <div className="mk-sessions__rename-actions">
-                      <Button size="sm" variant="primary" onClick={commitRename}>
-                        保存
-                      </Button>
-                      <Button size="sm" variant="tertiary" onClick={cancelRename}>
-                        取消
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className="mk-sessions__select"
-                      onClick={() => onSelect(session.id)}
-                      aria-current={isActive ? 'page' : undefined}
-                    >
-                      <span className="mk-sessions__title" title={session.title}>
-                        {session.title}
-                      </span>
-                      <span className="mk-sessions__meta">
-                        <Badge tone="neutral">{session.messageCount} 条消息</Badge>
-                      </span>
-                    </button>
-                    <div className="mk-sessions__item-actions">
-                      <button
-                        type="button"
-                        className="mk-sessions__icon-btn"
-                        onClick={() => startRename(session)}
-                        aria-label={`重命名 ${session.title}`}
-                        disabled={isBusy}
-                      >
-                        重命名
-                      </button>
-                      <button
-                        type="button"
-                        className="mk-sessions__icon-btn mk-sessions__icon-btn--danger"
-                        onClick={() => setDeleteTarget(session)}
-                        aria-label={`删除 ${session.title}`}
-                        disabled={isBusy}
-                      >
-                        删除
-                      </button>
-                    </div>
-                  </>
-                )}
-              </article>
-            );
-          })
+          sessions.map((session) => renderSessionItem(session))
         )}
       </div>
 

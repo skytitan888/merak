@@ -572,3 +572,15 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 测试：新 WorkspaceTabs.test.tsx 4 RTL 例（默认 tab 语义/切换卸载重挂/方向键循环/defaultActive），可计数探测组件验证非活跃不挂载；vitest 9→10 文件、47→51 例全过，pnpm lint:web（tsc+eslint+prettier）exit 0。
 - 踩坑：tsc 三处——测试未用的 vi 导入（TS6133）删除；handleKeyDown 事件泛型要 HTMLButtonElement 非 HTMLDivElement（TS2345）；exactOptionalPropertyTypes 下 EmptyState 的 description?:string 不接受显式 undefined，改条件展开 `{...(desc?{description:desc}:{})}`；prettier 首跑 3 文件告警，--write 后净。
 - 已知边界：激活态是组件内 useState 不跨会话持久化（刷新回默认 timeline）；条件卸载中断视图层实时呈现但 Rust 侧数据已持久化不丢节点。
+
+## 44. 组件可靠性补强：焦点陷阱/碰撞翻转/虚拟列表与 Radix 重估（M1S13，2026-11-25 落地，详见 ADR-0036）
+
+- 范围：纯前端零 Rust/bindings 改动，收口 ADR-0009 推迟到 M1 的三项复杂交互，重估结论=自研三件套成本低于引 headless 库，维持零 UI 框架依赖，不引入 Radix。
+- 焦点陷阱上移：新 src/components/ui/Modal/useFocusTrap.ts 导出 useFocusTrap(active,containerRef)/getFocusableElements/FOCUSABLE_SELECTOR；容器走 ref 取代 ApprovalDialog 旧实现的 document.querySelector（多弹层选错节点风险）；捕获阶段拦截 Tab/Shift+Tab 边界循环，新增 cleanup 关闭焦点还原（previouslyFocused）；Modal.tsx 内建，ApprovalDialog 删局部函数，M1S11 既有 10 测试零回归。
+- Tooltip 碰撞翻转：新 Tooltip/computeTooltipPlacement.ts 纯函数（仅上方放不下且下方更宽才 bottom，两边都不够保持 top 防抖动）；Tooltip.tsx pointerenter/focus 经 getBoundingClientRect 测量驱动 data-placement，CSS --top/--bottom 修饰类，hover/focus-within 与 reduced-motion 不变。
+- 虚拟列表：新 components/ui/VirtualList/（computeVirtualWindow 纯函数算 [start,end)/offsetY/totalHeight+overscan/clamp；VirtualList 泛型组件 spacer 撑总高+translateY 偏移，role=list/listitem 保留，ResizeObserver 缺失安全降级）。
+- SessionList 集成双降级闸门：VIRTUALIZE_THRESHOLD=50 以下全量渲染；editingId!==null 行内编辑强制原路径防卸载输入框；行 JSX 抽 renderSessionItem 两路径共用；SessionList.css 用 :has(.mk-virtual-list) 关外层滚动避双层滚动条。
+- barrel：src/components/ui/index.ts 补导出 useFocusTrap/getFocusableElements/FOCUSABLE_SELECTOR、computeTooltipPlacement/PlacementInput/TooltipPlacement、VirtualList/VirtualListProps/computeVirtualWindow/VirtualWindow/VirtualWindowInput；CSS 仍由 styles.ts glob eager 自动收集。
+- 测试：新增 4 文件 15 例（computeVirtualWindow 5、VirtualList 3、Modal 3、computeTooltipPlacement 4）；vitest 10→14 文件、51→66 例全过，pnpm lint:web exit 0。
+- 踩坑：①空数组字面量让泛型 T 退化为 never（TS2339），显式 <VirtualList<Row>> 标注 ②querySelector 结果 as HTMLElement 触发 non-nullable-type-assertion-style，改用 querySelector<HTMLElement>(...)! 同时满足类型与规则 ③jsdom 不实现 Tab 原生焦点遍历（仅显式 .focus() 改 activeElement），「中间元素自然跳焦」不属 jsdom 断言范围，只测两个 wrap 分支，真实键盘走查留 M1S2 WebView E2E ④焦点还原测试须先 closed 渲染→focus trigger→rerender open，让陷阱 effect 在 trigger 持焦时记录 previouslyFocused。
+- 已知边界：虚拟列表仅定高行（SESSION_ROW_HEIGHT=72），动态高度需求出现再按 ADR-0009 单点评估 headless 库；Tooltip 程序化触发气泡不重算（当前无场景）。
