@@ -48,6 +48,11 @@ export type {
   TimelineEvent,
   ApprovalRequestEvent,
   McpStatusEvent,
+  CheckpointDetail,
+  CheckpointSummary,
+  RollbackResult,
+  DirectorySnapshotSummary,
+  DirectoryRollbackResult,
 } from './bindings';
 
 /** 是否运行在 Tauri WebView 内（具备原生 IPC 桥）。 */

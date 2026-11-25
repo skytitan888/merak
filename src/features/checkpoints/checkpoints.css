@@ -1,0 +1,314 @@
+/* 检查点 diff 同屏视图（M1S12 F4 前端）：全 design token，无硬编码色值/尺寸。 */
+
+.mk-cp {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-4);
+  gap: var(--space-3);
+  overflow: hidden;
+}
+
+.mk-cp__layout {
+  display: grid;
+  grid-template-columns: 18rem 1fr;
+  gap: var(--space-4);
+  flex: 1;
+  min-height: 0;
+}
+
+/* ── 左列历史 ─────────────────────────────────────────── */
+
+.mk-cp__sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: var(--space-1);
+}
+
+.mk-cp__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mk-cp__section-title {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-fg);
+}
+
+.mk-cp__create {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mk-cp__empty-note {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-fg-muted);
+}
+
+.mk-cp__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-cp__list-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.mk-cp__list-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg);
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.mk-cp__list-btn:hover {
+  background: var(--color-bg-hover);
+}
+
+.mk-cp__list-btn:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+.mk-cp__list-btn--active {
+  border-color: var(--color-accent-fg);
+  background: var(--color-bg-hover);
+}
+
+.mk-cp__list-label {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  word-break: break-all;
+}
+
+.mk-cp__list-time {
+  font-size: var(--font-size-xs);
+  color: var(--color-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mk-cp__snap-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── 右列 diff ────────────────────────────────────────── */
+
+.mk-cp__diff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  padding: var(--space-4);
+}
+
+.mk-cp__diff-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.mk-cp__diff-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.mk-cp__diff-title h3 {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.mk-cp__diff-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.mk-cp__accepted-count {
+  font-size: var(--font-size-xs);
+  color: var(--color-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mk-cp__files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.mk-cp__file {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.mk-cp__file-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-bg-base);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.mk-cp__file-path {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--color-fg);
+  word-break: break-all;
+}
+
+.mk-cp__file-stats {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.mk-cp__diff-pre {
+  margin: 0;
+  padding: var(--space-2) 0;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  line-height: 1.55;
+  background: var(--color-bg-base);
+}
+
+.mk-cp__diff-line {
+  padding: 0 var(--space-3);
+  white-space: pre;
+}
+
+.mk-cp__diff-line--add {
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+}
+
+.mk-cp__diff-line--remove {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-fg);
+}
+
+.mk-cp__diff-line--hunk {
+  color: var(--color-fg-muted);
+  font-weight: 600;
+}
+
+.mk-cp__diff-line--context {
+  color: var(--color-fg);
+}
+
+.mk-cp__action-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-fg);
+  font-size: var(--font-size-sm);
+}
+
+.mk-cp__dismiss {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.mk-cp__dismiss:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+.mk-cp__rollback-result {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+}
+
+.mk-cp__rollback-result--ok {
+  border: 1px solid var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+}
+
+.mk-cp__rollback-result--warn {
+  border: 1px solid var(--color-warning-border, var(--color-border));
+  background: var(--color-warning-bg, var(--color-bg-hover));
+  color: var(--color-warning-fg, var(--color-fg));
+}
+
+/* 窄档：左右改上下，diff 优先保证可读宽度。 */
+@media (max-width: 859px) {
+  .mk-cp__layout {
+    grid-template-columns: 1fr;
+  }
+
+  .mk-cp__sidebar {
+    overflow-y: visible;
+  }
+
+  .mk-cp {
+    overflow-y: auto;
+    padding: var(--space-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-cp * {
+    transition: none;
+  }
+}

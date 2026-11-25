@@ -37,10 +37,7 @@ const TAB_DEFINITIONS: readonly TabDefinition[] = [
   {
     id: 'diff',
     label: 'Diff',
-    placeholder: {
-      title: '变更 Diff · Coming soon',
-      description: '检查点之间的文件级差异审查将在 M1S12 落地。',
-    },
+    // M1S12 起由 CheckpointDiffView 承载真实内容；无占位，未传 diff 时回退空态。
   },
   {
     id: 'artifact',
@@ -55,12 +52,15 @@ const TAB_DEFINITIONS: readonly TabDefinition[] = [
 export interface WorkspaceTabsProps {
   /** 时间线标签的真实内容；仅在该标签活跃时挂载。 */
   timeline: React.ReactNode;
+  /** Diff 标签的真实内容（M1S12 检查点同屏视图）；仅在该标签活跃时挂载。 */
+  diff?: React.ReactNode;
   /** 初始激活标签，默认时间线。 */
   defaultActive?: WorkspaceTabId;
 }
 
 export function WorkspaceTabs({
   timeline,
+  diff,
   defaultActive = 'timeline',
 }: WorkspaceTabsProps): React.JSX.Element {
   const [active, setActive] = useState<WorkspaceTabId>(defaultActive);
@@ -144,9 +144,17 @@ export function WorkspaceTabs({
         className="mk-workspace-tabs__panel"
         tabIndex={0}
       >
-        {/* 非活跃标签不挂载：时间线副作用（IPC 订阅/历史重放）只在其可见时运行。 */}
+        {/* 非活跃标签不挂载：时间线/diff 的副作用（IPC 订阅/列表拉取）只在其可见时运行。 */}
         {active === 'timeline' ? (
           timeline
+        ) : active === 'diff' ? (
+          (diff ?? (
+            <EmptyState
+              className="mk-workspace-tabs__placeholder"
+              title="变更 Diff"
+              description="当前会话尚未提供检查点视图。"
+            />
+          ))
         ) : (
           <EmptyState
             className="mk-workspace-tabs__placeholder"

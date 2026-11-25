@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Toast, ToastViewport } from '../../components/ui';
+import { CheckpointDiffView } from '../checkpoints/CheckpointDiffView';
 import { TimelinePanel } from '../timeline/TimelinePanel';
 import { WorkspaceTabs } from '../workspace/WorkspaceTabs';
 import { ChatComposer } from './ChatComposer';
@@ -177,9 +178,14 @@ export function useChatSlots(): ChatSlots {
           </p>
         </header>
 
-        {/* M1S10 主工作区标签：timeline 收编为标签之一，非活跃标签不挂载（key 绑定会话，切换即重置）。 */}
+        {/* M1S10 主工作区标签：timeline 收编为标签之一，非活跃标签不挂载（key 绑定会话，切换即重置）。
+            M1S12 起 diff 标签挂检查点同屏视图，同样仅活跃时挂载，避免后台空拉 IPC。 */}
         {activeId ? (
-          <WorkspaceTabs key={activeId} timeline={<TimelinePanel sessionId={activeId} />} />
+          <WorkspaceTabs
+            key={activeId}
+            timeline={<TimelinePanel sessionId={activeId} />}
+            diff={<CheckpointDiffView sessionId={activeId} />}
+          />
         ) : null}
 
         {chat.error ? (

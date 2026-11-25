@@ -621,3 +621,14 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 测试：Rust 加 3 测（正序+会话隔离+全字段、前缀+limit+未知会话空链、JSONL 因果序 round-trip），`cargo test --lib` 190 passed（基线 187+3）；clippy --all-targets -D warnings 净、fmt --check 净、bindings_export_is_representable 过。前端 useAuditChain.test.ts 3 例（默认选最近会话并拉正序链、切换会话重拉/空会话不打链查询、导出参数正确+空路径拦截不打 IPC），vitest 15 文件 69 用例全过、pnpm lint:web 绿。
 - 踩坑：exactOptionalPropertyTypes 下 ErrorState 的 `diagnostic?: string` 不能传显式 `undefined`，改条件展开 `{...(error ? { diagnostic: error } : {})}`；prettier 对两新文件首轮告警，`pnpm exec prettier --write` 后通过。
 - 边界：链完整性依赖上游敏感动作都落审计（M1S14 Deny 先落 denied、M1S16 透传真实决策已保证工具调用链），未接埋点的动作不入链；导出沿用前端传绝对路径模式不引 dialog 插件，系统文件选择器体验留后续 ADR。
+
+## 48. 检查点 diff 同屏 UI 与纯前端审查态（M1S12，2026-11-25 落地，详见 ADR-0040）
+
+- 范围：把 M1S17 worktree 检查点与 M1S18 目录快照接到主工作区 diff 标签（替换 M1S10 的 Coming soon 占位）；纯前端 Story，零 Rust 改动、零新依赖、零 schema 迁移、bindings 不重生成。
+- 新目录 src/features/checkpoints/：`diffParser.ts`（纯函数 parseUnifiedDiff 按 diff --git 分文件、@@ 归 hunk、+/- 统计增删，空串/畸形返空数组；summarizeDiff 汇总；零 HTML 拼接）、`useCheckpoints.ts`（并发拉 list_checkpoints+list_directory_snapshots，选点拉 diff_checkpoint，建检查点/快照、两类回滚；微任务绕行 effect+cancelled+actionSeq 并发守卫+非 Tauri 拦截）、`CheckpointDiffView.tsx`（左历史右同屏 diff，Modal 二次确认回滚，byteIdentical 对拍可视化）、`checkpoints.css`（全 token，859px 上下堆叠，reduced-motion 归零）。
+- 安全（E4S4 纪律延续）：diff 经结构化解析后只走 React 文本节点默认转义，不引 rehype-raw、不拼 innerHTML；测试含注入串 `<img onerror>` 仅作文本、结构化结果无 html 字段的断言。
+- 「接受」是纯前端审查态：逐项/整批接受只存本地 Set<path>，不落库不打 IPC，切检查点/卸载即重置；真正动作证据在后端审计链（M1S19）与检查点 payload，持久化「已审查」留后续 ADR。
+- WorkspaceTabs 加可选 diff 槽位，活跃才挂载 CheckpointDiffView（与 timeline 同构条件渲染，避免后台空拉 IPC），未传回退 EmptyState；useChatSlots 以 activeId 注入且 key 绑会话，切会话重置全部审查态。ipc/index.ts 类型再导出补 CheckpointDetail/CheckpointSummary/RollbackResult/DirectorySnapshotSummary/DirectoryRollbackResult。
+- 测试：diffParser 6 例（空输入/分文件统计/dev/null 新文件/原文保留/汇总/注入安全）、useCheckpoints 5 例（双列表首载/选点拉 diff 空选清空/建点重拉+空标签拦截/检查点回滚对拍/快照回滚），WorkspaceTabs 测试随 diff 槽位改（占位文案改回退空态+新增真实 diff 节点用例）；vitest 17 文件 81 例全过、pnpm lint:web 绿。
+- 踩坑：eslint prefer-nullish-coalescing 要求 `if(!current) current=...` 改写为 `current ??= ...`（含去掉外层 if 的 preamble 分支）；exactOptionalPropertyTypes 下 ErrorState diagnostic 用条件展开；prettier 对新文件首轮告警 --write 修复。
+- 边界：目录快照无逐文件 diff 只展示元信息与回滚；重命名/二进制 diff 按普通行渲染不特殊分类；「接受」刷新即失是有意设计。

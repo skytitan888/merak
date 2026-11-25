@@ -39,7 +39,7 @@ describe('WorkspaceTabs（WAI-ARIA Tabs + 非活跃不挂载）', () => {
     expect(mountCount.value).toBeGreaterThan(0);
   });
 
-  it('切换到占位标签后时间线卸载，切回重新挂载，占位用 EmptyState', () => {
+  it('切换到 diff 标签后时间线卸载、切回重新挂载，未传 diff 时走回退空态', () => {
     const mountCount = { value: 0 };
     render(<WorkspaceTabs timeline={makeTimelineProbe(mountCount)} />);
     const beforeUnmount = mountCount.value;
@@ -54,7 +54,8 @@ describe('WorkspaceTabs（WAI-ARIA Tabs + 非活跃不挂载）', () => {
     expect(diffTab).toHaveAttribute('aria-selected', 'true');
     expect(diffTab).toHaveAttribute('tabindex', '0');
     expect(getTab('时间线')).toHaveAttribute('tabindex', '-1');
-    expect(screen.getByText('变更 Diff · Coming soon')).toBeInTheDocument();
+    // M1S12 后 diff 无内容时显示回退空态（不再是 Coming soon 占位）。
+    expect(screen.getByText('当前会话尚未提供检查点视图。')).toBeInTheDocument();
     // tabpanel 的 aria-labelledby 指向活跃 tab。
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', diffTab.id);
 
@@ -64,6 +65,22 @@ describe('WorkspaceTabs（WAI-ARIA Tabs + 非活跃不挂载）', () => {
     expect(screen.getByTestId('timeline-probe')).toBeInTheDocument();
     // 重新挂载后计数应继续增长。
     expect(mountCount.value).toBeGreaterThan(beforeUnmount);
+  });
+
+  it('传入 diff 内容时 Diff 标签渲染真实节点且不挂载时间线', () => {
+    render(
+      <WorkspaceTabs
+        timeline={<div data-testid="timeline-probe" />}
+        diff={<div data-testid="diff-probe">检查点视图</div>}
+      />
+    );
+
+    act(() => {
+      getTab('Diff').click();
+    });
+    expect(screen.getByTestId('diff-probe')).toBeInTheDocument();
+    expect(screen.queryByTestId('timeline-probe')).not.toBeInTheDocument();
+    expect(screen.queryByText('当前会话尚未提供检查点视图。')).not.toBeInTheDocument();
   });
 
   it('方向键与 Home/End 在标签间循环移动焦点并切换激活态', () => {
