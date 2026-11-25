@@ -1,0 +1,164 @@
+/* 权限与安全设置（M1S19 任务审计链）：全 design token，无硬编码色值/尺寸。 */
+
+.mk-security {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--space-5);
+}
+
+.mk-security__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mk-security__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: 600;
+  color: var(--color-fg);
+}
+
+.mk-security__subtitle {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--color-fg-muted);
+}
+
+.mk-security__controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.mk-security__export {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.mk-security__export-error {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-fg);
+  font-size: var(--font-size-sm);
+}
+
+.mk-security__export-ok {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-success-border);
+  border-radius: var(--radius-md);
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+  font-size: var(--font-size-sm);
+  word-break: break-all;
+}
+
+.mk-security__body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.mk-security__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.mk-security__chain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-security__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.mk-security__row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.mk-security__row-time {
+  font-size: var(--font-size-xs);
+  color: var(--color-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mk-security__row-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.mk-security__detail-item {
+  display: grid;
+  grid-template-columns: 4rem 1fr;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.mk-security__detail-item dt {
+  font-size: var(--font-size-xs);
+  color: var(--color-fg-muted);
+}
+
+.mk-security__detail-item dd {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-fg);
+  min-width: 0;
+  word-break: break-all;
+}
+
+.mk-security__mono {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+
+/* 窄档：导出控件纵向堆叠，避免输入与按钮挤压。 */
+@media (max-width: 859px) {
+  .mk-security__export {
+    grid-template-columns: 1fr;
+  }
+
+  .mk-security {
+    padding: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-security * {
+    transition: none;
+  }
+}

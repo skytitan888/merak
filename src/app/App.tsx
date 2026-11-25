@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { ApprovalCenter } from '../features/mcp/ApprovalCenter';
 import { McpSettingsView } from '../features/mcp/McpSettingsView';
 import { ProviderSettingsView } from '../features/providers/ProviderSettingsView';
+import { SecuritySettingsView } from '../features/security/SecuritySettingsView';
 import { useChatSlots } from '../features/sessions/useChatSlots';
 import { AppShell } from '../features/shell/AppShell';
 import { ComingSoon } from '../features/shell/ComingSoon';
@@ -51,7 +52,7 @@ function ChatRoute(): React.JSX.Element {
   );
 }
 
-/** 设置路由：五层骨架固定顺序，providers/mcp 接真实视图，其余三层静态占位。 */
+/** 设置路由：五层骨架固定顺序，providers/mcp/security 接真实视图，其余两层静态占位。 */
 function SettingsRoute({ sub }: { sub: SettingsSub }): React.JSX.Element {
   return (
     <ShellRoute activeNav="settings">
@@ -60,6 +61,8 @@ function SettingsRoute({ sub }: { sub: SettingsSub }): React.JSX.Element {
           <ProviderSettingsView />
         ) : sub === 'mcp' ? (
           <McpSettingsView />
+        ) : sub === 'security' ? (
+          <SecuritySettingsView />
         ) : (
           <SettingsPlaceholder sub={sub} />
         )}

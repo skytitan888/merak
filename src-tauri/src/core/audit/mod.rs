@@ -284,6 +284,73 @@ impl AuditStore {
         writer.flush()?;
         Ok(records.len())
     }
+
+    /// 一次任务（按会话归属）的完整动作链（M1S19 F10 补全）。
+    ///
+    /// 与 [`AuditStore::query`] 的关键区别是**因果正序**：只返回 `session_id` 精确匹配的记录，
+    /// 按 `ts ASC, id ASC` 排列，使导出文件能从触发到收尾逐条还原一次任务。
+    /// `action` 仍走可选前缀过滤（与 `query` 同族语义），传 `None` 取该会话全部动作；
+    /// 审批人工裁决由 `decision`（allow/ask/deny）承载、执行结果由 `result` 承载，
+    /// 本地单用户应用不另设审批人身份列。
+    pub fn task_chain(
+        &self,
+        session_id: &str,
+        action: Option<&str>,
+        limit: u32,
+    ) -> AuditResult<Vec<AuditRecord>> {
+        const BASE_COLS: &str =
+            "id, ts, action, target, decision, result, session_id, checkpoint_id";
+        let records = match action {
+            None => self.db.with_conn(|c| {
+                let mut stmt = c.prepare(&format!(
+                    "SELECT {BASE_COLS} FROM audit_events WHERE session_id = ?1 \
+                     ORDER BY ts ASC, id ASC LIMIT ?2"
+                ))?;
+                let rows = stmt.query_map(rusqlite::params![session_id, limit], row_to_record)?;
+                let collected = collect_rows(rows)?;
+                Ok(collected)
+            })?,
+            Some(prefix) => self.db.with_conn(|c| {
+                let mut stmt = c.prepare(&format!(
+                    "SELECT {BASE_COLS} FROM audit_events WHERE session_id = ?1 \
+                     AND substr(action,1,?2) = ?3 ORDER BY ts ASC, id ASC LIMIT ?4"
+                ))?;
+                let rows = stmt.query_map(
+                    rusqlite::params![session_id, prefix.len() as i64, prefix, limit],
+                    row_to_record,
+                )?;
+                let collected = collect_rows(rows)?;
+                Ok(collected)
+            })?,
+        };
+        Ok(records)
+    }
+
+    /// 把一次任务的动作链导出为 JSONL（每行一条正序 [`AuditRecord`]），返回写入行数。
+    ///
+    /// 与 [`AuditStore::export_jsonl`] 同格式（serde JSON + `\n`），但数据来自
+    /// [`AuditStore::task_chain`] 的正序会话视图，保证可按行还原任务时序；
+    /// 创建/截断目标文件，失败经 [`AuditError::Io`] 显式上抛，不静默吞掉。
+    pub fn export_task_chain_jsonl(
+        &self,
+        session_id: &str,
+        action: Option<&str>,
+        limit: u32,
+        path: &std::path::Path,
+    ) -> AuditResult<usize> {
+        use std::io::BufWriter;
+        use std::io::Write;
+
+        let records = self.task_chain(session_id, action, limit)?;
+        let file = std::fs::File::create(path)?;
+        let mut writer = BufWriter::new(file);
+        for record in &records {
+            serde_json::to_writer(&mut writer, record)?;
+            writer.write_all(b"\n")?;
+        }
+        writer.flush()?;
+        Ok(records.len())
+    }
 }
 
 /// 行映射：决策三态字符串回解析，列序与 `BASE_COLS` 对齐。
@@ -580,6 +647,142 @@ mod tests {
             .map(str::to_string)
             .collect();
         assert_eq!(lines.len(), 2);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// 直接插表造任务链数据：可控制 ts/action/decision/result/checkpoint，验证正序与全字段还原。
+    fn seed_chain_record(
+        db: &Arc<Db>,
+        id: &str,
+        ts: f64,
+        action: &str,
+        decision: &str,
+        result: &str,
+        session_id: &str,
+    ) {
+        db.with_conn(|c| {
+            c.execute(
+                "INSERT INTO audit_events \
+                 (id, ts, action, target, decision, result, session_id, checkpoint_id) \
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+                rusqlite::params![
+                    id,
+                    ts,
+                    action,
+                    format!("mcp.{id}.echo"),
+                    decision,
+                    result,
+                    session_id,
+                    Option::<String>::None,
+                ],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// 构造一个含完整工具调用链（触发→审批→结果）的两会话数据集。
+    fn chain_store() -> (Arc<Db>, AuditStore) {
+        let db = in_memory_db();
+        // s1：乱序插入，验证查询按 ts ASC 重排；覆盖 ask(pending)→allow(ok) 与 deny(denied) 两条链。
+        seed_chain_record(&db, "c3", 300.0, "tool_call.result", "allow", "ok", "s1");
+        seed_chain_record(&db, "c1", 100.0, "tool_call", "ask", "pending", "s1");
+        seed_chain_record(
+            &db,
+            "c2",
+            200.0,
+            "tool_call.approval",
+            "allow",
+            "pending",
+            "s1",
+        );
+        // s2：一条被人工拒绝的链，验证会话隔离与 deny 裁决。
+        seed_chain_record(&db, "d1", 150.0, "tool_call", "ask", "pending", "s2");
+        seed_chain_record(&db, "d2", 250.0, "tool_call.result", "deny", "denied", "s2");
+        // 无会话的全局动作（如 config_update），不应进入任何任务链。
+        seed_record(&db, "g1", 500.0, "config_update", None);
+        let store = AuditStore::new(Arc::clone(&db));
+        (db, store)
+    }
+
+    #[test]
+    fn task_chain_returns_ascending_session_only_full_fields() {
+        let (_db, store) = chain_store();
+        let chain = store.task_chain("s1", None, 100).unwrap();
+        // 正序（触发→审批→结果），且只含 s1（全局 g1 与 s2 均不混入）。
+        assert_eq!(
+            chain.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            vec!["c1", "c2", "c3"]
+        );
+        // 全字段可还原：审批人工裁决（decision）与执行结果（result）都在链上。
+        let first = &chain[0];
+        assert_eq!(first.decision, PolicyDecision::Ask);
+        assert_eq!(first.result, "pending");
+        assert_eq!(chain[2].decision, PolicyDecision::Allow);
+        assert_eq!(chain[2].result, "ok");
+        assert!(chain.iter().all(|r| r.session_id.as_deref() == Some("s1")));
+
+        // 另一会话独立成链，deny 裁决完整保留。
+        let s2 = store.task_chain("s2", None, 100).unwrap();
+        assert_eq!(s2.len(), 2);
+        assert_eq!(s2[1].decision, PolicyDecision::Deny);
+        assert_eq!(s2[1].result, "denied");
+    }
+
+    #[test]
+    fn task_chain_respects_action_prefix_and_limit() {
+        let (_db, store) = chain_store();
+        // tool_call 前缀命中同族三动作，不命中 config_update（且后者本就无会话）。
+        let only_tool = store.task_chain("s1", Some("tool_call"), 100).unwrap();
+        assert_eq!(only_tool.len(), 3);
+        assert!(only_tool.iter().all(|r| r.action.starts_with("tool_call")));
+
+        // limit 截断仍保持正序前缀。
+        let limited = store.task_chain("s1", None, 2).unwrap();
+        assert_eq!(
+            limited.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            vec!["c1", "c2"]
+        );
+
+        // 未知会话返回空链而非错误。
+        assert!(store.task_chain("nope", None, 100).unwrap().is_empty());
+    }
+
+    #[test]
+    fn export_task_chain_jsonl_round_trips_in_causal_order() {
+        let (_db, store) = chain_store();
+        let dir = std::env::temp_dir().join(format!(
+            "merak-audit-chain-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("task-s1.jsonl");
+
+        let count = store
+            .export_task_chain_jsonl("s1", None, 100, &path)
+            .unwrap();
+        assert_eq!(count, 3);
+
+        let lines: Vec<String> = std::fs::read_to_string(&path)
+            .unwrap()
+            .lines()
+            .map(str::to_string)
+            .collect();
+        assert_eq!(lines.len(), 3);
+        // 每行合法且严格因果正序：首行是触发动作，末行是结果。
+        let parsed: Vec<AuditRecord> = lines
+            .iter()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(parsed[0].id, "c1");
+        assert_eq!(parsed[0].action, "tool_call");
+        assert_eq!(parsed[2].id, "c3");
+        assert_eq!(parsed[2].result, "ok");
+        assert!(parsed.windows(2).all(|w| w[0].ts <= w[1].ts));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

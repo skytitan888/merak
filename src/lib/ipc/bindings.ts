@@ -92,6 +92,16 @@ export const commands = {
 	submitApprovalDecision: (requestId: string, decision: PolicyDecision, options?: InvokeOptions) => __TAURI_INVOKE<null>("submit_approval_decision", { requestId, decision }, options),
 	queryAuditEvents: (filter: AuditQueryFilter_Deserialize | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<AuditEvent_Serialize[]>("query_audit_events", { filter, limit }, options),
 	exportAuditJsonl: (filter: AuditQueryFilter_Deserialize | null, limit: number, path: string, options?: InvokeOptions) => __TAURI_INVOKE<AuditExportResult>("export_audit_jsonl", { filter, limit, path }, options),
+	/**
+	 *  查询一次任务（按会话归属）的完整动作链（M1S19 F10 补全）。
+	 * 
+	 *  与 [`query_audit_events`] 的倒序过滤不同，本命令固定按 `ts ASC, id ASC` 因果正序返回，
+	 *  且只含 `session_id` 精确匹配的记录；`action` 为可选前缀（空白归一为 None 取全部动作）。
+	 *  审批人工裁决经 `decision`（allow/ask/deny）、执行结果经 `result` 字段在链上完整表达。
+	 */
+	queryTaskAuditChain: (sessionId: string, action: string | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<AuditEvent_Serialize[]>("query_task_audit_chain", { sessionId, action, limit }, options),
+	/**  把一次任务的动作链导出为 JSONL（正序，每行一条 [`AuditEvent`]），复用通用导出 DTO。 */
+	exportTaskAuditJsonl: (sessionId: string, action: string | null, limit: number, path: string, options?: InvokeOptions) => __TAURI_INVOKE<AuditExportResult>("export_task_audit_jsonl", { sessionId, action, limit, path }, options),
 	storeSecret: (secret: SecretWrite, options?: InvokeOptions) => __TAURI_INVOKE<null>("store_secret", { secret }, options),
 	/**
 	 *  唤起并聚焦主窗口。前端在快捷键提示、tray 相关 UI 中可显式调用；

@@ -610,3 +610,14 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - clippy 坑：`only_used_in_recursion`——`delete_extra_files` 的 `reference` 参数只原样透传递归从不直接用；`kept` 集合已在闭包外由 reference 算出，删掉该透传参数。
 - 测试：fs_snapshot 7 例含故障注入（staging 失败无残留无行、未知快照 NotFound、坏会话 id 被拒、空目录、删源后重建、会话隔离+排序、字节对拍）；`cargo test --lib` 187 passed（基线 180+7），clippy `-D warnings`/fmt 净，bindings 防漂移通过。
 - 边界：只常规文件、符号链接跟随复制目标字节（不保留链接语义）；硬链接/ACL/大目录去重与占用基线留后；孤儿副本回收依赖 M1S7 启动对账；VSS 显式否决非永久关闭，未来块级需求另起 ADR 重过安全评审。
+
+## 47. 任务级审计链：按会话因果正序聚合与 JSONL 全链导出（M1S19，2026-11-25 落地，详见 ADR-0039）
+
+- 范围：E3S5 审计查询/导出（ADR-0018）之上补「一次任务」视角；Rust core + IPC + 设置中心「权限与安全」真实视图，无 schema 迁移（audit_events 仍 SCHEMA_V1，user_version 保持 5）、无新 DTO、无新依赖。
+- core/audit/mod.rs：新增 `AuditStore::task_chain(session_id, action: Option<&str>, limit)`，只取 session_id 精确匹配、固定 `ORDER BY ts ASC, id ASC` 因果正序（id 作同毫秒 tiebreaker），action 仍走 `substr` 可选前缀；`export_task_chain_jsonl` 复用正序结果写标准 JSONL（serde JSON + `\n`）。与既有倒序 `query`/`export_jsonl` 并存不互相改写。
+- 「审批人/结果」不臆造列：本地单用户无身份表，人工裁决由 `decision`（allow/ask/deny，ask+pending=待决）承载、执行结果由 `result`（ok/denied/error:<code>/文本）承载、`checkpoint_id` 关联回同次请求；多用户身份留未来云端协同。
+- IPC（ipc/commands.rs）：新增双标注命令 `query_task_audit_chain` / `export_task_audit_jsonl`，复用 `AuditEvent`/`AuditExportResult` DTO 与 `audit_to_app_error`；入参校验空会话 `audit.invalid_session`、空路径 `audit.invalid_export_path`、`limit>1000` 报 `audit.limit_too_large`；collect_commands! 注册，bindings 自动重生成 queryTaskAuditChain/exportTaskAuditJsonl。
+- 前端新目录 src/features/security/：`useAuditChain.ts`（listSessions 拉会话默认选最近、选中变化经微任务绕行 effect 同步 setState 后拉 task_chain、独立 exportBusy/exportError/lastExport，非 Tauri 与空路径前端拦截）；`SecuritySettingsView.tsx`（会话 Select + 动作链 ol 正序 + Badge 裁决色文字双表义 + 路径 Input + 导出 Button，五态 loading/error/无会话/无记录/ready）；`security.css` 全 design token、859px 窄档纵向堆叠、reduced-motion 归零。App.tsx 的 SettingsRoute 把 security 子路由从 SettingsPlaceholder 切到真实视图，appearance/privacy 仍占位。
+- 测试：Rust 加 3 测（正序+会话隔离+全字段、前缀+limit+未知会话空链、JSONL 因果序 round-trip），`cargo test --lib` 190 passed（基线 187+3）；clippy --all-targets -D warnings 净、fmt --check 净、bindings_export_is_representable 过。前端 useAuditChain.test.ts 3 例（默认选最近会话并拉正序链、切换会话重拉/空会话不打链查询、导出参数正确+空路径拦截不打 IPC），vitest 15 文件 69 用例全过、pnpm lint:web 绿。
+- 踩坑：exactOptionalPropertyTypes 下 ErrorState 的 `diagnostic?: string` 不能传显式 `undefined`，改条件展开 `{...(error ? { diagnostic: error } : {})}`；prettier 对两新文件首轮告警，`pnpm exec prettier --write` 后通过。
+- 边界：链完整性依赖上游敏感动作都落审计（M1S14 Deny 先落 denied、M1S16 透传真实决策已保证工具调用链），未接埋点的动作不入链；导出沿用前端传绝对路径模式不引 dialog 插件，系统文件选择器体验留后续 ADR。

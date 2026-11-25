@@ -1182,6 +1182,84 @@ pub fn export_audit_jsonl(
     })
 }
 
+/// 查询一次任务（按会话归属）的完整动作链（M1S19 F10 补全）。
+///
+/// 与 [`query_audit_events`] 的倒序过滤不同，本命令固定按 `ts ASC, id ASC` 因果正序返回，
+/// 且只含 `session_id` 精确匹配的记录；`action` 为可选前缀（空白归一为 None 取全部动作）。
+/// 审批人工裁决经 `decision`（allow/ask/deny）、执行结果经 `result` 字段在链上完整表达。
+#[tauri::command]
+#[specta::specta]
+pub fn query_task_audit_chain(
+    audit: State<'_, AuditStore>,
+    session_id: String,
+    action: Option<String>,
+    limit: u32,
+) -> Result<Vec<AuditEvent>, AppError> {
+    if session_id.trim().is_empty() {
+        return Err(AppError {
+            code: "audit.invalid_session".to_string(),
+            message: "session_id must not be empty".to_string(),
+        });
+    }
+    if limit > 1000 {
+        return Err(AppError {
+            code: "audit.limit_too_large".to_string(),
+            message: "limit must not exceed 1000".to_string(),
+        });
+    }
+    let action = action.filter(|v| !v.trim().is_empty());
+    let records = audit
+        .task_chain(&session_id, action.as_deref(), limit)
+        .map_err(audit_to_app_error)?;
+    Ok(records
+        .into_iter()
+        .map(domain_audit_record_to_dto)
+        .collect())
+}
+
+/// 把一次任务的动作链导出为 JSONL（正序，每行一条 [`AuditEvent`]），复用通用导出 DTO。
+#[tauri::command]
+#[specta::specta]
+pub fn export_task_audit_jsonl(
+    audit: State<'_, AuditStore>,
+    session_id: String,
+    action: Option<String>,
+    limit: u32,
+    path: String,
+) -> Result<AuditExportResult, AppError> {
+    if session_id.trim().is_empty() {
+        return Err(AppError {
+            code: "audit.invalid_session".to_string(),
+            message: "session_id must not be empty".to_string(),
+        });
+    }
+    if limit > 1000 {
+        return Err(AppError {
+            code: "audit.limit_too_large".to_string(),
+            message: "limit must not exceed 1000".to_string(),
+        });
+    }
+    if path.trim().is_empty() {
+        return Err(AppError {
+            code: "audit.invalid_export_path".to_string(),
+            message: "export path must not be empty".to_string(),
+        });
+    }
+    let action = action.filter(|v| !v.trim().is_empty());
+    let count = audit
+        .export_task_chain_jsonl(
+            &session_id,
+            action.as_deref(),
+            limit,
+            std::path::Path::new(&path),
+        )
+        .map_err(audit_to_app_error)?;
+    Ok(AuditExportResult {
+        path,
+        count: count as u32,
+    })
+}
+
 // ───────────────────────── vault 域 ─────────────────────────
 
 #[tauri::command]
@@ -1327,6 +1405,8 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             submit_approval_decision,
             query_audit_events,
             export_audit_jsonl,
+            query_task_audit_chain,
+            export_task_audit_jsonl,
             store_secret,
             show_main_window,
             register_hotkey,
