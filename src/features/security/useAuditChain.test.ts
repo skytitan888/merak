@@ -11,6 +11,7 @@ const sessionA: SessionSummary = {
   createdAt: 1_000,
   updatedAt: 2_000,
   messageCount: 3,
+  archived: false,
 };
 const sessionB: SessionSummary = {
   id: 's-b',
@@ -18,6 +19,7 @@ const sessionB: SessionSummary = {
   createdAt: 1_100,
   updatedAt: 1_500,
   messageCount: 1,
+  archived: false,
 };
 
 function auditEvent(overrides: Partial<AuditEvent>): AuditEvent {

@@ -384,7 +384,7 @@ pub(crate) fn validate_session_id(session_id: &str) -> CheckpointResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::session::SessionStore;
+    use crate::core::session::{SessionArchiveScope, SessionStore};
     use crate::core::storage::Db;
 
     /// 造内存库 + 一个真实 session 行（checkpoints.session_id 有外键）。
@@ -397,7 +397,7 @@ mod tests {
 
     fn seed_session_id(db: &Arc<Db>) -> String {
         SessionStore::new(Arc::clone(db))
-            .list_sessions(None)
+            .list_sessions(None, SessionArchiveScope::Active)
             .expect("list sessions")[0]
             .id
             .clone()

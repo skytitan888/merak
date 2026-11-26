@@ -333,6 +333,7 @@ mod inner {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::session::SessionArchiveScope;
     use crate::core::storage::Db;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -513,7 +514,13 @@ mod tests {
         assert_eq!(msgs[0].role, SessionRole::Assistant);
         assert_eq!(msgs[0].content, MOCK_REPLY);
         // 落库后摘要消息计数同步为 1。
-        assert_eq!(store.list_sessions(None).unwrap()[0].message_count, 1);
+        assert_eq!(
+            store
+                .list_sessions(None, SessionArchiveScope::Active)
+                .unwrap()[0]
+                .message_count,
+            1
+        );
     }
 
     /// 确定性 ChatBackend 替身：按预设结果决定回落 mock / 注入真实 provider / 报错。

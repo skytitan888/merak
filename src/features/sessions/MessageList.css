@@ -16,3 +16,34 @@
   justify-content: center;
   min-height: 60vh;
 }
+
+.mk-message-list__load-older {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-2) 0;
+}
+
+.mk-message-list__load-button {
+  font: inherit;
+  font-size: var(--font-size-xs);
+  color: var(--color-accent-fg);
+  background: transparent;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-full);
+  padding: var(--space-1) var(--space-4);
+  cursor: pointer;
+}
+
+.mk-message-list__load-button:hover {
+  border-color: var(--color-accent-border);
+}
+
+.mk-message-list__load-button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.mk-message-list__load-hint {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+}

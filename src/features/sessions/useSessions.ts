@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ipc, isTauriRuntime } from '../../lib/ipc';
-import type { SessionSummary } from '../../lib/ipc';
+import type { SessionArchiveScopeDto, SessionSummary } from '../../lib/ipc';
 
 export type SessionLoadState = 'loading' | 'ready' | 'error';
 
@@ -32,6 +32,14 @@ export interface UseSessionsResult {
   create: (title?: string) => Promise<string | null>;
   rename: (sessionId: string, title: string) => Promise<boolean>;
   remove: (sessionId: string) => Promise<boolean>;
+  /** 软删除：归档（不删数据），归档后从默认列表消失。 */
+  archive: (sessionId: string) => Promise<boolean>;
+  /** 从归档恢复为活跃会话。 */
+  restore: (sessionId: string) => Promise<boolean>;
+  /** 当前列表的归档范围（默认仅活跃会话）。 */
+  archiveScope: SessionArchiveScopeDto;
+  /** 切换归档范围并重拉。 */
+  setArchiveScope: (scope: SessionArchiveScopeDto) => void;
   /** 设置搜索词（受控于父组件，hook 内部去抖下推）。 */
   setQuery: (query: string) => void;
   query: string;
@@ -53,17 +61,20 @@ export function useSessions(): UseSessionsResult {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [busyCreate, setBusyCreate] = useState(false);
   const [query, setQueryState] = useState('');
+  const [archiveScope, setArchiveScopeState] = useState<SessionArchiveScopeDto>('active');
 
   // 并发动作守卫：仅在本 ref 仍是最新动作时回写 busy，避免慢动作覆盖新动作的按钮态。
   const actionSeq = useRef(0);
   // 搜索去抖计时器与最新查询词，避免每次按键都打一条 SQL。
   const debounceRef = useRef<number | null>(null);
   const queryRef = useRef('');
+  // 归档范围随 load 读取；切换范围立即重拉（不去抖，与搜索词分离）。
+  const scopeRef = useRef<SessionArchiveScopeDto>('active');
 
   const load = useCallback(async (search: string): Promise<void> => {
     try {
       const trimmed = search.trim();
-      const rows = await ipc.listSessions(trimmed === '' ? null : trimmed);
+      const rows = await ipc.listSessions(trimmed === '' ? null : trimmed, scopeRef.current);
       setSessions(rows);
       setState('ready');
       setError(null);
@@ -80,7 +91,7 @@ export function useSessions(): UseSessionsResult {
     let cancelled = false;
     async function initial(): Promise<void> {
       try {
-        const rows = await ipc.listSessions(null);
+        const rows = await ipc.listSessions(null, scopeRef.current);
         if (!cancelled) {
           setSessions(rows);
           setState('ready');
@@ -101,6 +112,18 @@ export function useSessions(): UseSessionsResult {
       }
     };
   }, []);
+
+  const setArchiveScope = useCallback(
+    (scope: SessionArchiveScopeDto): void => {
+      if (scopeRef.current === scope) {
+        return;
+      }
+      scopeRef.current = scope;
+      setArchiveScopeState(scope);
+      void load(queryRef.current);
+    },
+    [load]
+  );
 
   const setQuery = useCallback(
     (next: string): void => {
@@ -183,6 +206,19 @@ export function useSessions(): UseSessionsResult {
     [runAction]
   );
 
+  // 归档/恢复走同一 runAction 收敛（busy/错误/refresh），数据不删、仅切 archived 标记。
+  const archive = useCallback(
+    (sessionId: string): Promise<boolean> =>
+      runAction(sessionId, false, () => ipc.archiveSession(sessionId)),
+    [runAction]
+  );
+
+  const restore = useCallback(
+    (sessionId: string): Promise<boolean> =>
+      runAction(sessionId, false, () => ipc.restoreSession(sessionId)),
+    [runAction]
+  );
+
   const clearActionError = useCallback(() => setActionError(null), []);
 
   return {
@@ -197,6 +233,10 @@ export function useSessions(): UseSessionsResult {
     create,
     rename,
     remove,
+    archive,
+    restore,
+    archiveScope,
+    setArchiveScope,
     setQuery,
     query,
   };

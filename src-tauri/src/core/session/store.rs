@@ -98,6 +98,46 @@ pub struct SessionSummary {
     pub created_at: f64,
     pub updated_at: f64,
     pub message_count: u32,
+    /// 归档标记（M1S23）：归档不删数据，默认列表只看未归档，显式范围可查归档/全部。
+    pub archived: bool,
+}
+
+/// 列表的归档范围（M1S23）。默认 [`SessionArchiveScope::Active`]，归档视图与显式
+/// "全部"由调用方（IPC 命令）选择，避免归档会话污染日常会话列表与 FTS 搜索。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionArchiveScope {
+    /// 仅未归档（默认）。
+    #[default]
+    Active,
+    /// 仅已归档。
+    Archived,
+    /// 不按归档状态过滤。
+    All,
+}
+
+impl SessionArchiveScope {
+    /// 转成 SQL 片段需要绑定的归档值：Active→0、Archived→1、All→不过滤。
+    fn archived_filter(self) -> Option<i64> {
+        match self {
+            SessionArchiveScope::Active => Some(0),
+            SessionArchiveScope::Archived => Some(1),
+            SessionArchiveScope::All => None,
+        }
+    }
+}
+
+/// 消息分页结果（M1S23）。`messages` 始终按时间正序排列，便于前端直接渲染/前插。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MessagePage {
+    pub messages: Vec<MessageRecord>,
+    /// 该会话的消息总数（不受分页影响），前端据此判断是否还有更早的页。
+    pub total: u32,
+    pub limit: u32,
+    /// 从最新消息起算的偏移（0=最新一页），与前端"加载更早"递增一致。
+    pub offset: u32,
+    /// 是否还存在更早的消息（total > offset + 当前页条数）。
+    pub has_more: bool,
 }
 
 /// 会话仓储：持有共享 Db，对上层只暴露领域类型。
@@ -215,7 +255,14 @@ impl SessionStore {
     /// 索引（含中文/英文子串，100+ 会话 P95 <1s）；1–2 字符的短查询 trigram 无法命中
     /// （需要至少 3 字符），回退原 `instr(lower(...))` 子串匹配，保证旧 LIKE 结果零回归；
     /// None/空白串列全部。FTS MATCH 用双引号短语转义，避免查询文本被当作 FTS 语法。
-    pub fn list_sessions(&self, query: Option<&str>) -> SessionResult<Vec<SessionSummary>> {
+    ///
+    /// 归档范围（M1S23）：默认 [`SessionArchiveScope::Active`] 只看未归档；搜索同样受范围
+    /// 约束，保证归档会话不污染默认列表与 FTS 结果，显式 `Archived`/`All` 才能看到它们。
+    pub fn list_sessions(
+        &self,
+        query: Option<&str>,
+        scope: SessionArchiveScope,
+    ) -> SessionResult<Vec<SessionSummary>> {
         let needle = query.map(str::trim).filter(|q| !q.is_empty());
         let rows = self.db.with_conn(|c| {
             let map_row = |row: &rusqlite::Row<'_>| {
@@ -225,45 +272,72 @@ impl SessionStore {
                     created_at: row.get(2)?,
                     updated_at: row.get(3)?,
                     message_count: row.get::<_, i64>(4)? as u32,
+                    archived: row.get::<_, i64>(5)? != 0,
                 })
             };
             let mut out = Vec::new();
+            // 归档过滤值：None 表示 All 不加条件。
+            let archived = scope.archived_filter();
+            let scope_clause = if archived.is_some() {
+                " AND s.archived = ?"
+            } else {
+                ""
+            };
             match needle {
                 Some(q) if q.chars().count() >= 3 => {
                     // 双引号短语：内部双引号翻倍转义；trigram 分词器做大小写不敏感子串匹配。
                     let phrase = format!("\"{}\"", q.replace('"', "\"\""));
-                    let mut stmt = c.prepare(
+                    let sql = format!(
                         "SELECT s.id, s.title, s.created_at, s.updated_at, \
-                         (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count \
+                         (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count, \
+                         s.archived \
                          FROM sessions s \
                          JOIN sessions_fts f ON f.rowid = s.rowid \
-                         WHERE sessions_fts MATCH ?1 \
-                         ORDER BY s.updated_at DESC, s.id DESC",
-                    )?;
-                    for r in stmt.query_map(rusqlite::params![phrase], map_row)? {
+                         WHERE sessions_fts MATCH ?1{scope_clause} \
+                         ORDER BY s.updated_at DESC, s.id DESC"
+                    );
+                    let mut stmt = c.prepare(&sql)?;
+                    let rows = match archived {
+                        Some(v) => stmt.query_map(rusqlite::params![phrase, v], map_row)?,
+                        None => stmt.query_map(rusqlite::params![phrase], map_row)?,
+                    };
+                    for r in rows {
                         out.push(r?);
                     }
                 }
                 Some(q) => {
-                    let mut stmt = c.prepare(
+                    let sql = format!(
                         "SELECT s.id, s.title, s.created_at, s.updated_at, \
-                         (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count \
+                         (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count, \
+                         s.archived \
                          FROM sessions s \
-                         WHERE instr(lower(s.title), lower(?1)) > 0 \
-                         ORDER BY s.updated_at DESC, s.id DESC",
-                    )?;
-                    for r in stmt.query_map(rusqlite::params![q], map_row)? {
+                         WHERE instr(lower(s.title), lower(?1)) > 0{scope_clause} \
+                         ORDER BY s.updated_at DESC, s.id DESC"
+                    );
+                    let mut stmt = c.prepare(&sql)?;
+                    let rows = match archived {
+                        Some(v) => stmt.query_map(rusqlite::params![q, v], map_row)?,
+                        None => stmt.query_map(rusqlite::params![q], map_row)?,
+                    };
+                    for r in rows {
                         out.push(r?);
                     }
                 }
                 None => {
-                    let mut stmt = c.prepare(
+                    let sql = format!(
                         "SELECT s.id, s.title, s.created_at, s.updated_at, \
-                         (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count \
+                         (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count, \
+                         s.archived \
                          FROM sessions s \
-                         ORDER BY s.updated_at DESC, s.id DESC",
-                    )?;
-                    for r in stmt.query_map(rusqlite::params![], map_row)? {
+                         WHERE 1=1{scope_clause} \
+                         ORDER BY s.updated_at DESC, s.id DESC"
+                    );
+                    let mut stmt = c.prepare(&sql)?;
+                    let rows = match archived {
+                        Some(v) => stmt.query_map(rusqlite::params![v], map_row)?,
+                        None => stmt.query_map(rusqlite::params![], map_row)?,
+                    };
+                    for r in rows {
                         out.push(r?);
                     }
                 }
@@ -271,6 +345,29 @@ impl SessionStore {
             Ok(out)
         })?;
         Ok(rows)
+    }
+
+    /// 归档会话：只打标记不删数据，默认列表随即排除它；不存在返回 NotFound。
+    pub fn archive_session(&self, session_id: &str) -> SessionResult<()> {
+        self.set_archived(session_id, true)
+    }
+
+    /// 从归档恢复会话（标记回未归档）；不存在返回 NotFound。
+    pub fn restore_session(&self, session_id: &str) -> SessionResult<()> {
+        self.set_archived(session_id, false)
+    }
+
+    fn set_archived(&self, session_id: &str, archived: bool) -> SessionResult<()> {
+        let affected = self.db.with_tx(|tx| {
+            Ok(tx.execute(
+                "UPDATE sessions SET archived = ?2 WHERE id = ?1",
+                rusqlite::params![session_id, i64::from(archived)],
+            )?)
+        })?;
+        if affected == 0 {
+            return Err(SessionError::NotFound(session_id.to_string()));
+        }
+        Ok(())
     }
 
     /// 追加一条消息并刷新会话的 updated_at；会话不存在返回 NotFound。
@@ -340,25 +437,7 @@ impl SessionStore {
                 "SELECT id, session_id, role, content, created_at FROM messages \
                  WHERE session_id=?1 ORDER BY created_at ASC, rowid ASC",
             )?;
-            let rows = stmt.query_map(rusqlite::params![session_id], |row| {
-                let role_str: String = row.get(2)?;
-                Ok(MessageRecord {
-                    id: row.get(0)?,
-                    session_id: row.get(1)?,
-                    role: Role::from_str(&role_str).map_err(|_| {
-                        rusqlite::Error::FromSqlConversionFailure(
-                            2,
-                            rusqlite::types::Type::Text,
-                            Box::new(std::io::Error::new(
-                                std::io::ErrorKind::InvalidData,
-                                format!("bad role: {role_str}"),
-                            )),
-                        )
-                    })?,
-                    content: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            })?;
+            let rows = stmt.query_map(rusqlite::params![session_id], map_message_row)?;
             let mut out = Vec::new();
             for r in rows {
                 out.push(r?);
@@ -366,6 +445,57 @@ impl SessionStore {
             Ok(out)
         })?;
         Ok(rows)
+    }
+
+    /// 分页读取消息（M1S23），服务"滚动到顶加载更早"。
+    ///
+    /// `offset` 从**最新**消息起算（0=最新一页），先按时间倒序取 `LIMIT/OFFSET` 窗口，
+    /// 再翻转为正序返回，使前端拿到的每页仍可直接按渲染顺序前插/拼接；`total` 是该会话
+    /// 消息总数（不受分页影响），`has_more` 由 total 与窗口位置推导。`limit` 为 0 视为非法。
+    pub fn list_messages_page(
+        &self,
+        session_id: &str,
+        limit: u32,
+        offset: u32,
+    ) -> SessionResult<MessagePage> {
+        if limit == 0 {
+            return Err(SessionError::Invalid(
+                "message page limit must be greater than 0".into(),
+            ));
+        }
+        // 先确认会话存在：空会话返回空页（total=0），会话不存在才是 NotFound。
+        self.get_session(session_id)?;
+        let page = self.db.with_conn(|c| {
+            let total: i64 = c.query_row(
+                "SELECT COUNT(*) FROM messages WHERE session_id=?1",
+                rusqlite::params![session_id],
+                |r| r.get(0),
+            )?;
+            let mut stmt = c.prepare(
+                "SELECT id, session_id, role, content, created_at FROM messages \
+                 WHERE session_id=?1 ORDER BY created_at DESC, rowid DESC LIMIT ?2 OFFSET ?3",
+            )?;
+            let mut window: Vec<MessageRecord> = Vec::new();
+            let rows = stmt.query_map(
+                rusqlite::params![session_id, limit as i64, offset as i64],
+                map_message_row,
+            )?;
+            for r in rows {
+                window.push(r?);
+            }
+            // 倒序窗口翻转为正序，保持与 list_messages 一致的渲染顺序。
+            window.reverse();
+            let returned = window.len() as u32;
+            let total = total as u32;
+            Ok(MessagePage {
+                messages: window,
+                total,
+                limit,
+                offset,
+                has_more: u64::from(offset) + u64::from(returned) < u64::from(total),
+            })
+        })?;
+        Ok(page)
     }
 }
 
@@ -396,6 +526,27 @@ fn row_to_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRecord> {
         title: row.get(1)?,
         created_at: row.get(2)?,
         updated_at: row.get(3)?,
+    })
+}
+
+/// 行映射：messages 五列还原为领域记录（全量与分页查询共用，保证列序/角色解析单一来源）。
+fn map_message_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<MessageRecord> {
+    let role_str: String = row.get(2)?;
+    Ok(MessageRecord {
+        id: row.get(0)?,
+        session_id: row.get(1)?,
+        role: Role::from_str(&role_str).map_err(|_| {
+            rusqlite::Error::FromSqlConversionFailure(
+                2,
+                rusqlite::types::Type::Text,
+                Box::new(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("bad role: {role_str}"),
+                )),
+            )
+        })?,
+        content: row.get(3)?,
+        created_at: row.get(4)?,
     })
 }
 
@@ -534,7 +685,7 @@ mod tests {
             .unwrap();
         s.append_message(&older.id, Role::User, "only one").unwrap();
 
-        let all = s.list_sessions(None).unwrap();
+        let all = s.list_sessions(None, SessionArchiveScope::Active).unwrap();
         assert_eq!(all.len(), 2);
         // newer 有最近活动，排第一。
         assert_eq!(all[0].id, newer.id);
@@ -542,12 +693,22 @@ mod tests {
         assert_eq!(all[1].message_count, 1);
 
         // LIKE 搜索大小写不敏感、子串匹配。
-        let found = s.list_sessions(Some("NEWER")).unwrap();
+        let found = s
+            .list_sessions(Some("NEWER"), SessionArchiveScope::Active)
+            .unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].id, newer.id);
-        assert!(s.list_sessions(Some("不存在的关键词")).unwrap().is_empty());
+        assert!(s
+            .list_sessions(Some("不存在的关键词"), SessionArchiveScope::Active)
+            .unwrap()
+            .is_empty());
         // 空白查询等同全量。
-        assert_eq!(s.list_sessions(Some("   ")).unwrap().len(), 2);
+        assert_eq!(
+            s.list_sessions(Some("   "), SessionArchiveScope::Active)
+                .unwrap()
+                .len(),
+            2
+        );
     }
 
     #[test]
@@ -568,7 +729,7 @@ mod tests {
 
         // 中文 3 字 trigram 子串命中且大小写/分词边界无关。
         let hits: Vec<String> = s
-            .list_sessions(Some("设计评"))
+            .list_sessions(Some("设计评"), SessionArchiveScope::Active)
             .unwrap()
             .into_iter()
             .map(|r| r.id)
@@ -576,7 +737,7 @@ mod tests {
         assert_eq!(hits, vec![zh.id]);
         // 英文 trigram 大小写不敏感。
         let hits: Vec<String> = s
-            .list_sessions(Some("SESSION"))
+            .list_sessions(Some("SESSION"), SessionArchiveScope::Active)
             .unwrap()
             .into_iter()
             .map(|r| r.id)
@@ -591,14 +752,23 @@ mod tests {
         s.create_session(Some("完全无关的标题")).unwrap();
 
         // 2 字符与 1 字符：trigram 不命中，回退 instr+lower 子串匹配。
-        let two = s.list_sessions(Some("设计")).unwrap();
+        let two = s
+            .list_sessions(Some("设计"), SessionArchiveScope::Active)
+            .unwrap();
         assert_eq!(two.len(), 1);
         assert_eq!(two[0].id, target.id);
-        let one = s.list_sessions(Some("评")).unwrap();
+        let one = s
+            .list_sessions(Some("评"), SessionArchiveScope::Active)
+            .unwrap();
         assert_eq!(one.len(), 1);
         assert_eq!(one[0].id, target.id);
         // 空白查询等同全量。
-        assert_eq!(s.list_sessions(Some("   ")).unwrap().len(), 2);
+        assert_eq!(
+            s.list_sessions(Some("   "), SessionArchiveScope::Active)
+                .unwrap()
+                .len(),
+            2
+        );
     }
 
     #[test]
@@ -607,13 +777,21 @@ mod tests {
         let rec = s.create_session(Some("初始标题")).unwrap();
         // 重命名后旧标题不再命中，新标题经触发器同步进 FTS。
         s.rename_session(&rec.id, Some("改名后的评审")).unwrap();
-        assert!(s.list_sessions(Some("初始标题")).unwrap().is_empty());
-        let hits = s.list_sessions(Some("改名后")).unwrap();
+        assert!(s
+            .list_sessions(Some("初始标题"), SessionArchiveScope::Active)
+            .unwrap()
+            .is_empty());
+        let hits = s
+            .list_sessions(Some("改名后"), SessionArchiveScope::Active)
+            .unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].id, rec.id);
         // 删除会话连带清理 FTS 行。
         s.delete_session(&rec.id).unwrap();
-        assert!(s.list_sessions(Some("改名后")).unwrap().is_empty());
+        assert!(s
+            .list_sessions(Some("改名后"), SessionArchiveScope::Active)
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
@@ -627,7 +805,9 @@ mod tests {
         // 3 字符走 FTS trigram；重复测量，每次都应远低于 1s（P95 预算）。
         for _ in 0..20 {
             let start = Instant::now();
-            let hits = s.list_sessions(Some("设计评")).unwrap();
+            let hits = s
+                .list_sessions(Some("设计评"), SessionArchiveScope::Active)
+                .unwrap();
             let elapsed = start.elapsed();
             assert_eq!(hits.len(), 120);
             assert!(
@@ -637,7 +817,7 @@ mod tests {
         }
         // FTS 结果与旧 instr+lower 子串语义对拍（同一 3 字关键词，命中集合一致）。
         let fts: std::collections::HashSet<String> = s
-            .list_sessions(Some("设计评"))
+            .list_sessions(Some("设计评"), SessionArchiveScope::Active)
             .unwrap()
             .into_iter()
             .map(|r| r.id)
@@ -654,5 +834,114 @@ mod tests {
             })
             .unwrap();
         assert_eq!(fts, like, "FTS 与旧 LIKE 子串结果必须一致");
+    }
+
+    #[test]
+    fn archived_sessions_hide_from_default_list_and_search() {
+        let s = store();
+        let active = s.create_session(Some("活跃会话设计")).unwrap();
+        let archived = s.create_session(Some("归档会话设计")).unwrap();
+        s.archive_session(&archived.id).unwrap();
+
+        // 默认 Active 范围只看未归档。
+        let visible: Vec<String> = s
+            .list_sessions(None, SessionArchiveScope::Active)
+            .unwrap()
+            .into_iter()
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(visible, vec![active.id]);
+        // 摘要带上归档标记。
+        assert!(!s.list_sessions(None, SessionArchiveScope::Active).unwrap()[0].archived);
+
+        // 显式 Archived 范围只看归档，且 FTS 搜索同样受范围约束。
+        let archived_hits = s
+            .list_sessions(Some("设计"), SessionArchiveScope::Archived)
+            .unwrap();
+        assert_eq!(archived_hits.len(), 1);
+        assert_eq!(archived_hits[0].id, archived.id);
+        assert!(archived_hits[0].archived);
+
+        // All 范围两者都返回；短查询（LIKE 回退）也尊重范围。
+        assert_eq!(
+            s.list_sessions(Some("设计"), SessionArchiveScope::All)
+                .unwrap()
+                .len(),
+            2
+        );
+        assert!(s
+            .list_sessions(Some("归档"), SessionArchiveScope::Active)
+            .unwrap()
+            .is_empty());
+
+        // 恢复后重新出现在默认列表，数据未删。
+        s.restore_session(&archived.id).unwrap();
+        assert_eq!(
+            s.list_sessions(None, SessionArchiveScope::Active)
+                .unwrap()
+                .len(),
+            2
+        );
+        // 不存在的会话归档/恢复报 NotFound。
+        assert!(matches!(
+            s.archive_session("ghost"),
+            Err(SessionError::NotFound(_))
+        ));
+    }
+
+    #[test]
+    fn message_pagination_returns_ascending_windows_with_total_and_has_more() {
+        let s = store();
+        let rec = s.create_session(None).unwrap();
+        // 造 5 条消息，created_at 递增以固定排序（同毫秒用 rowid 兜底）。
+        for i in 0..5 {
+            s.append_message(&rec.id, Role::User, &format!("msg-{i}"))
+                .unwrap();
+        }
+
+        // limit=0 非法。
+        assert!(matches!(
+            s.list_messages_page(&rec.id, 0, 0),
+            Err(SessionError::Invalid(_))
+        ));
+
+        // 最新一页（offset 0，limit 2）：倒序取末两条再翻正，故为 msg-3,msg-4。
+        let page0 = s.list_messages_page(&rec.id, 2, 0).unwrap();
+        assert_eq!(page0.total, 5);
+        assert_eq!(page0.limit, 2);
+        assert_eq!(page0.offset, 0);
+        assert!(page0.has_more);
+        assert_eq!(page0.messages.len(), 2);
+        assert_eq!(page0.messages[0].content, "msg-3");
+        assert_eq!(page0.messages[1].content, "msg-4");
+
+        // 更早一页（offset 2）：msg-1,msg-2，仍有更早。
+        let page1 = s.list_messages_page(&rec.id, 2, 2).unwrap();
+        assert!(page1.has_more);
+        assert_eq!(page1.messages.len(), 2);
+        assert_eq!(page1.messages[0].content, "msg-1");
+        assert_eq!(page1.messages[1].content, "msg-2");
+
+        // 最后一页（offset 4）：只剩 msg-0，has_more 转 false。
+        let page2 = s.list_messages_page(&rec.id, 2, 4).unwrap();
+        assert!(!page2.has_more);
+        assert_eq!(page2.messages.len(), 1);
+        assert_eq!(page2.messages[0].content, "msg-0");
+
+        // 全量分页与 list_messages 内容一致（同正序）。
+        let full = s.list_messages_page(&rec.id, 50, 0).unwrap();
+        assert!(!full.has_more);
+        assert_eq!(full.messages, s.list_messages(&rec.id).unwrap());
+
+        // 不存在的会话分页报 NotFound；空会话返回空页而非错误。
+        assert!(matches!(
+            s.list_messages_page("ghost", 10, 0),
+            Err(SessionError::NotFound(_))
+        ));
+        let empty = s.create_session(None).unwrap();
+        let empty_page = s.list_messages_page(&empty.id, 10, 0).unwrap();
+        assert_eq!(empty_page.total, 0);
+        assert!(empty_page.messages.is_empty());
+        assert!(!empty_page.has_more);
     }
 }

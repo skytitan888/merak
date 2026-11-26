@@ -163,6 +163,43 @@ pub struct SessionSummary {
     /// Unix epoch ms（f64，见模块头说明）。
     pub updated_at: f64,
     pub message_count: u32,
+    /// 归档标记（M1S23）：默认列表只看未归档，显式范围可查归档/全部。
+    pub archived: bool,
+}
+
+/// 列表的归档范围（M1S23），线值与领域枚举一致。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionArchiveScopeDto {
+    /// 仅未归档（默认）。
+    #[default]
+    Active,
+    /// 仅已归档。
+    Archived,
+    /// 不按归档状态过滤。
+    All,
+}
+
+/// 消息分页结果（M1S23），messages 始终按时间正序，服务前端"滚动到顶加载更早"。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MessagePage {
+    pub messages: Vec<ChatMessage>,
+    /// 该会话消息总数（不受分页影响）。
+    pub total: u32,
+    pub limit: u32,
+    /// 从最新消息起算的偏移（0=最新一页）。
+    pub offset: u32,
+    /// 是否还有更早的消息。
+    pub has_more: bool,
+}
+
+/// 消息分页入参（M1S23），offset 从最新消息起算。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MessagePageInput {
+    pub limit: u32,
+    pub offset: u32,
 }
 
 // ───────────────────────── mcp 域 ─────────────────────────

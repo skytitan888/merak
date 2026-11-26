@@ -32,7 +32,8 @@ use crate::core::provider::{
     ProviderConfig as DomainProviderConfig, ProviderConfigError, ProviderKind as DomainProviderKind,
 };
 use crate::core::session::{
-    MessageRecord as DomainMessage, Role as DomainMessageRole, SessionError, SessionStore,
+    MessagePage as DomainMessagePage, MessageRecord as DomainMessage, Role as DomainMessageRole,
+    SessionArchiveScope as DomainArchiveScope, SessionError, SessionStore,
     SessionSummary as DomainSessionSummary,
 };
 use std::sync::Arc;
@@ -52,9 +53,9 @@ use super::types::{
     AuditQueryFilter, ChatMessage, CheckpointDetail, CheckpointSummary, ConnectionTestResult,
     DirectoryRollbackResult, DirectorySnapshotSummary, LocalGrantInput, LocalGrantView,
     McpServerConfig, McpServerInput, McpServerStatus, McpServerView, McpStatusItem, McpTool,
-    McpToolCallResult, MessageRole, PendingApproval, PolicyDecision, ProviderInfo, ProviderInput,
-    ProviderKind, ProviderModel, RollbackResult, SecretWrite, SessionSummary, ThemePreference,
-    TrustedToolGrant,
+    McpToolCallResult, MessagePage, MessagePageInput, MessageRole, PendingApproval, PolicyDecision,
+    ProviderInfo, ProviderInput, ProviderKind, ProviderModel, RollbackResult, SecretWrite,
+    SessionArchiveScopeDto, SessionSummary, ThemePreference, TrustedToolGrant,
 };
 
 /// E3S1 阶段未实现命令的统一错误码；实现落地后替换为领域错误。
@@ -511,6 +512,31 @@ fn domain_session_summary_to_dto(summary: DomainSessionSummary) -> SessionSummar
         created_at: summary.created_at,
         updated_at: summary.updated_at,
         message_count: summary.message_count,
+        archived: summary.archived,
+    }
+}
+
+/// IPC 归档范围 → 领域归档范围（线值一致，match 保证新增变体编译期暴露）。
+fn domain_archive_scope(scope: SessionArchiveScopeDto) -> DomainArchiveScope {
+    match scope {
+        SessionArchiveScopeDto::Active => DomainArchiveScope::Active,
+        SessionArchiveScopeDto::Archived => DomainArchiveScope::Archived,
+        SessionArchiveScopeDto::All => DomainArchiveScope::All,
+    }
+}
+
+/// 领域消息分页 → IPC 分页（消息逐条转 DTO，正序不变）。
+fn domain_message_page_to_dto(page: DomainMessagePage) -> MessagePage {
+    MessagePage {
+        messages: page
+            .messages
+            .into_iter()
+            .map(domain_message_to_dto)
+            .collect(),
+        total: page.total,
+        limit: page.limit,
+        offset: page.offset,
+        has_more: page.has_more,
     }
 }
 
@@ -544,13 +570,14 @@ pub fn create_session(
     let record = store
         .create_session(title.as_deref())
         .map_err(session_to_app_error)?;
-    // 新建会话消息数恒为 0，摘要在领域记录上补齐。
+    // 新建会话消息数恒为 0、未归档，摘要在领域记录上补齐。
     Ok(SessionSummary {
         id: record.id,
         title: record.title,
         created_at: record.created_at,
         updated_at: record.updated_at,
         message_count: 0,
+        archived: false,
     })
 }
 
@@ -558,15 +585,34 @@ pub fn create_session(
 #[specta::specta]
 pub fn list_sessions(
     query: Option<String>,
+    scope: Option<SessionArchiveScopeDto>,
     store: State<'_, SessionStore>,
 ) -> Result<Vec<SessionSummary>, AppError> {
+    // 缺省按 Active 范围返回，归档会话不污染默认列表与搜索（M1S23）。
+    let scope = domain_archive_scope(scope.unwrap_or_default());
     let rows = store
-        .list_sessions(query.as_deref())
+        .list_sessions(query.as_deref(), scope)
         .map_err(session_to_app_error)?;
     Ok(rows
         .into_iter()
         .map(domain_session_summary_to_dto)
         .collect())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn archive_session(session_id: String, store: State<'_, SessionStore>) -> Result<(), AppError> {
+    store
+        .archive_session(&session_id)
+        .map_err(session_to_app_error)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn restore_session(session_id: String, store: State<'_, SessionStore>) -> Result<(), AppError> {
+    store
+        .restore_session(&session_id)
+        .map_err(session_to_app_error)
 }
 
 #[tauri::command]
@@ -599,6 +645,20 @@ pub fn get_session_messages(
         .list_messages(&session_id)
         .map_err(session_to_app_error)?;
     Ok(rows.into_iter().map(domain_message_to_dto).collect())
+}
+
+/// 分页拉取消息（M1S23）：offset 从最新消息起算，返回正序窗口，供前端滚动到顶加载更早。
+#[tauri::command]
+#[specta::specta]
+pub fn get_session_messages_page(
+    session_id: String,
+    page: MessagePageInput,
+    store: State<'_, SessionStore>,
+) -> Result<MessagePage, AppError> {
+    let result = store
+        .list_messages_page(&session_id, page.limit, page.offset)
+        .map_err(session_to_app_error)?;
+    Ok(domain_message_page_to_dto(result))
 }
 
 #[tauri::command]
@@ -1452,9 +1512,12 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             test_provider_connection,
             create_session,
             list_sessions,
+            archive_session,
+            restore_session,
             rename_session,
             delete_session,
             get_session_messages,
+            get_session_messages_page,
             list_timeline_nodes,
             create_checkpoint,
             list_checkpoints,

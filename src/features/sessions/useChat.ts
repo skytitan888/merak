@@ -17,6 +17,9 @@ import { useEvent } from '../../lib/events/useEvent';
 import { ipc, isTauriRuntime } from '../../lib/ipc';
 import type { ChatMessage } from '../../lib/ipc';
 
+/** 单页历史消息条数（M1S23）：首载拉最新一页，滚动到顶再按 offset 向更早翻页。 */
+const PAGE_SIZE = 20;
+
 export type UiMessageStatus = 'streaming' | 'done' | 'error';
 
 export interface UiMessage {
@@ -45,6 +48,12 @@ export interface UseChatResult {
   error: string | null;
   /** 历史挂载状态：切换会话时给 MessageList 一个可访问的忙碌指示。 */
   loadingHistory: boolean;
+  /** 是否还有更早的历史消息可翻页。 */
+  hasMoreHistory: boolean;
+  /** 正在向更早的历史翻页（滚动到顶触发）。 */
+  loadingOlder: boolean;
+  /** 加载更早一页并前插到消息列表。 */
+  loadOlder: () => Promise<void>;
   send: (content: string) => Promise<void>;
   cancel: () => void;
   retry: () => Promise<void>;
@@ -72,6 +81,10 @@ export function useChat({ sessionId, onMessagesSettled }: UseChatOptions): UseCh
   const [status, setStatus] = useState<ChatStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [hasMoreHistory, setHasMoreHistory] = useState(false);
+  // 已加载历史的最新偏移（offset 从最新消息起算），翻页时累加；切会话随 effect 重置。
+  const loadedCountRef = useRef(0);
 
   // 事件处理器里需要定位"当前流式 assistant 消息"，用 ref 而非 state，避免监听 effect 重建。
   // 注意：ref 只在事件回调/命令（渲染期之外）读写，禁止在组件体直接赋值（react-hooks 规则）。
@@ -98,7 +111,7 @@ export function useChat({ sessionId, onMessagesSettled }: UseChatOptions): UseCh
     settledRef.current?.();
   }, []);
 
-  // 会话切换：挂载持久化历史（异步 effect，setState 全在 await 之后并配 cancelled 清理）。
+  // 会话切换：挂载最新一页持久化历史（异步 effect，setState 全在 await 之后并配 cancelled 清理）。
   useEffect(() => {
     let cancelled = false;
     if (!isTauriRuntime()) {
@@ -107,10 +120,13 @@ export function useChat({ sessionId, onMessagesSettled }: UseChatOptions): UseCh
       void Promise.resolve().then(() => {
         if (cancelled) return;
         streamingIdRef.current = null;
+        loadedCountRef.current = 0;
         setMessages([]);
         setError(null);
         setStatus('idle');
         setLoadingHistory(false);
+        setLoadingOlder(false);
+        setHasMoreHistory(false);
       });
       return () => {
         cancelled = true;
@@ -120,13 +136,20 @@ export function useChat({ sessionId, onMessagesSettled }: UseChatOptions): UseCh
       // 切换会话先置加载态并清空上一轮的渲染态（在异步函数体内，非 effect 同步路径）。
       setLoadingHistory(true);
       streamingIdRef.current = null;
+      loadedCountRef.current = 0;
       setMessages([]);
       setError(null);
       setStatus('idle');
+      setLoadingOlder(false);
       try {
-        const persisted = await ipc.getSessionMessages(sessionId);
+        const page = await ipc.getSessionMessagesPage(sessionId, {
+          limit: PAGE_SIZE,
+          offset: 0,
+        });
         if (cancelled) return;
-        setMessages(persisted.map(toUiMessage).filter((m): m is UiMessage => m !== null));
+        loadedCountRef.current = page.messages.length;
+        setHasMoreHistory(page.hasMore);
+        setMessages(page.messages.map(toUiMessage).filter((m): m is UiMessage => m !== null));
       } catch (e) {
         if (!cancelled) {
           const appError = e as { code?: string; message?: string };
@@ -143,6 +166,31 @@ export function useChat({ sessionId, onMessagesSettled }: UseChatOptions): UseCh
       cancelled = true;
     };
   }, [sessionId]);
+
+  // 滚动到顶时加载更早一页并前插（offset 从最新消息起算，已加载条数即下一页偏移）。
+  const loadOlder = useCallback(async (): Promise<void> => {
+    if (!isTauriRuntime() || loadingOlder || !hasMoreHistory) {
+      return;
+    }
+    setLoadingOlder(true);
+    try {
+      const offset = loadedCountRef.current;
+      const page = await ipc.getSessionMessagesPage(sessionId, {
+        limit: PAGE_SIZE,
+        offset,
+      });
+      const older = page.messages.map(toUiMessage).filter((m): m is UiMessage => m !== null);
+      loadedCountRef.current = offset + page.messages.length;
+      setHasMoreHistory(page.hasMore);
+      // 后端按正序窗口返回，更早一页整体前插到当前列表之前。
+      setMessages((prev) => [...older, ...prev]);
+    } catch (e) {
+      const appError = e as { code?: string; message?: string };
+      setError(appError.message ?? appError.code ?? String(e));
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [hasMoreHistory, loadingOlder, sessionId]);
 
   // ───────────────────────── 事件总线订阅（频道名来自生成绑定） ─────────────────────────
 
@@ -256,5 +304,17 @@ export function useChat({ sessionId, onMessagesSettled }: UseChatOptions): UseCh
     [messages, status]
   );
 
-  return { messages, status, error, loadingHistory, send, cancel, retry, canRetry };
+  return {
+    messages,
+    status,
+    error,
+    loadingHistory,
+    hasMoreHistory,
+    loadingOlder,
+    loadOlder,
+    send,
+    cancel,
+    retry,
+    canRetry,
+  };
 }

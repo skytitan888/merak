@@ -422,7 +422,7 @@ fn io_to_snapshot(err: std::io::Error) -> CheckpointError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::session::SessionStore;
+    use crate::core::session::{SessionArchiveScope, SessionStore};
     use crate::core::storage::Db;
 
     fn seeded_db() -> Arc<Db> {
@@ -435,7 +435,7 @@ mod tests {
 
     fn seed_session_id(db: &Arc<Db>) -> String {
         SessionStore::new(Arc::clone(db))
-            .list_sessions(None)
+            .list_sessions(None, SessionArchiveScope::Active)
             .expect("list sessions")[0]
             .id
             .clone()

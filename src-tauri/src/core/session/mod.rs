@@ -8,5 +8,6 @@ mod store;
 
 pub use error::{SessionError, SessionResult};
 pub use store::{
-    MessageRecord, Role, SessionRecord, SessionStore, SessionSummary, DEFAULT_SESSION_TITLE,
+    MessagePage, MessageRecord, Role, SessionArchiveScope, SessionRecord, SessionStore,
+    SessionSummary, DEFAULT_SESSION_TITLE,
 };

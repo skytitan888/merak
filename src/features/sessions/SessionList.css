@@ -23,6 +23,43 @@
   justify-content: center;
 }
 
+.mk-sessions__scope {
+  flex: 0 0 auto;
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.mk-sessions__scope-btn {
+  flex: 1 1 0;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  background: transparent;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-full);
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+}
+
+.mk-sessions__scope-btn--active {
+  color: var(--color-accent-fg);
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg);
+  font-weight: 600;
+}
+
+.mk-sessions__scope-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.mk-sessions__archived-badge {
+  margin-left: var(--space-2);
+  vertical-align: middle;
+}
+
 .mk-sessions__list {
   flex: 1 1 auto;
   min-height: 0;

@@ -668,3 +668,17 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 测试 206→210：新增中文/英文 trigram 命中、短查询 LIKE 回退、触发器重命名/删除同步、120 会话 ×20 次 <1s 且 FTS 与 LIKE 命中集合 HashSet 对拍四例；迁移两测试与 storage 版本断言更新到 7、期望表数组加 `sessions_fts`。
 - 门禁：cargo check/clippy --all-targets -D warnings 净、cargo fmt --check 净、`cargo test --lib` 210 passed/0 failed；无 specta 类型变更故 bindings.ts 无 diff。
 - 已知边界：只索引会话标题，消息内容全文检索留后续（同 contentful+触发器+回填模式，勿对普通 FTS 表用 'delete' 命令）；性能断言基于 in-memory 库，CI Windows runner 持续复跑。
+
+## 52. 历史消息分页与会话软归档（M1S23，2026-11-26 落地，详见 ADR-0044）
+
+- 范围：历史消息滚动分页 + 会话归档/恢复，Rust 后端（SCHEMA_V8）+ IPC + 前端，零新依赖。
+- 版本澄清：卡面写 user_version 3→4 是过期文字，落地时 schema 在 v7（M1S22 FTS5），实际 SQLite user_version 7→8；与 M1S15 的 AppConfig JSON schema 1→2 是两套独立版本号。
+- 迁移：SCHEMA_V8 仅 `ALTER TABLE sessions ADD COLUMN archived INTEGER NOT NULL DEFAULT 0` + 部分索引 `idx_sessions_active_recent ... WHERE archived = 0`；加列非新表，期望表数组不变，FTS 触发器只同步标题无需改。
+- core/session：SessionSummary 加 archived；新枚举 SessionArchiveScope{Active,Archived,All}（默认 Active）；list_sessions(query, scope) 三分支（FTS/LIKE/全量）统一叠加 archived 过滤；新 archive/restore（私有 set_archived，affected==0 报 NotFound）；新 list_messages_page（倒序取窗再 reverse 翻正序，total+has_more，u64 防溢出，limit==0 报 Invalid）；原 list_messages 保留。
+- 机械改动：list_sessions 签名加 scope 后约 20 处调用点补 SessionArchiveScope::Active（store 测试/ipc/chat.rs/checkpoint 两文件），PowerShell 正则改后人工 grep 核对；chat.rs 的 use 放 #[cfg(test)] 内避免生产 unused import clippy。
+- IPC：types 加 SessionArchiveScopeDto/MessagePage/MessagePageInput，SessionSummary 加 archived；命令 list_sessions 加 scope:Option（缺省 Active）、archive_session/restore_session、get_session_messages_page（原 get_session_messages 全量保留）；bindings 自动重生成，index.ts 补类型再导出。
+- 前端 useChat：PAGE_SIZE=20，首载 getSessionMessagesPage(offset 0)，loadedCountRef 累计偏移，loadOlder 前插更早页；MessageList onScroll 触顶（24px）或显式按钮触发，前插前记滚动几何、useLayoutEffect 按 scrollHeight 差还原 scrollTop 防跳动。
+- 前端 useSessions/SessionList：archive/restore/archiveScope/setArchiveScope，侧栏活跃/已归档/全部分段按钮（aria-pressed）+ 每行归档/恢复按钮（归档可逆不弹确认，硬删除仍走 Modal）；归档项带「已归档」Badge，空态文案随范围切换。
+- 踩坑：clippy E0063 create_session DTO 漏 archived、chat.rs unused import（移测试模块）；tsc 既有测试 SessionSummary 字面量补 archived；eslint array-type 禁 ReadonlyArray 改 readonly T[]、require-await（无 await 的 act 去 async）；useAuditChain 拉会话用 listSessions(null,'all') 避免漏掉归档任务。
+- 门禁：cargo test --lib 212 passed（基线 210 + 归档/分页 2 测试组）、clippy -D warnings 净、fmt 净；pnpm lint:web exit 0、pnpm test 18 文件 86 例全过（新增 useChat 分页 4 例、useSessions 归档 1 例）。
+- 边界：归档不级联消息、不删 FTS 行，All/Archived 范围仍可标题搜索；offset 深翻性能留后（keyset 游标）；jsdom 不做真实滚动，触顶几何还原靠逻辑测，真机滚动留 M1S2 WebView E2E。

@@ -53,6 +53,10 @@ export function useChatSlots(): ChatSlots {
     create,
     rename,
     remove,
+    archive,
+    restore,
+    archiveScope,
+    setArchiveScope,
     setQuery,
   } = useSessions();
 
@@ -126,6 +130,29 @@ export function useChatSlots(): ChatSlots {
     [activeId, create, remove, sessions]
   );
 
+  // 归档（软删除）：成功后若归档的是当前会话，切到剩余最近会话（不自动新建，归档列表可恢复）。
+  const handleArchive = useCallback(
+    (sessionId: string): void => {
+      void archive(sessionId).then((ok) => {
+        if (!ok) return;
+        setSuccess({ key: Date.now(), text: '已归档会话' });
+        if (sessionId !== activeId) return;
+        const remaining = sessions.filter((s) => s.id !== sessionId);
+        setActiveId(remaining[0]?.id ?? null);
+      });
+    },
+    [activeId, archive, sessions]
+  );
+
+  const handleRestore = useCallback(
+    (sessionId: string): void => {
+      void restore(sessionId).then((ok) => {
+        if (ok) setSuccess({ key: Date.now(), text: '已恢复会话' });
+      });
+    },
+    [restore]
+  );
+
   // 流收尾后重拉摘要（自动标题/计数/排序）。useChat 在 done/error/命令失败时统一回调。
   const handleMessagesSettled = useCallback(() => {
     void refresh();
@@ -153,6 +180,10 @@ export function useChatSlots(): ChatSlots {
       onSelect={setActiveId}
       onRename={handleRename}
       onDelete={handleDelete}
+      onArchive={handleArchive}
+      onRestore={handleRestore}
+      archiveScope={archiveScope}
+      onScopeChange={setArchiveScope}
     />
   );
 
@@ -200,7 +231,13 @@ export function useChatSlots(): ChatSlots {
               正在加载历史消息…
             </div>
           ) : null}
-          <MessageList messages={chat.messages} onRetry={() => void chat.retry()} />
+          <MessageList
+            messages={chat.messages}
+            onRetry={() => void chat.retry()}
+            hasMoreHistory={chat.hasMoreHistory}
+            loadingOlder={chat.loadingOlder}
+            onLoadOlder={() => void chat.loadOlder()}
+          />
         </div>
 
         <footer className="mk-chat__footer">

@@ -186,6 +186,17 @@ INSERT INTO sessions_fts(rowid, title, session_id)
 SELECT rowid, title, id FROM sessions;
 ";
 
+/// schema v8：会话归档标记与消息分页支撑（M1S23）。
+///
+/// - `archived` 用 INTEGER 0/1 表达布尔（SQLite 无原生布尔），`DEFAULT 0` 让既有会话与
+///   全新安装的 V1 建表经本迁移后全部落在未归档态；归档只打标记不删数据，可随时恢复。
+/// - 部分索引只覆盖未归档会话，配合 `updated_at` 支撑默认列表（绝大多数查询只看活跃会话）；
+///   归档视图/显式全量范围由仓储层的 WHERE 分支承担，不改变 V7 FTS 触发器（其只同步标题）。
+const SCHEMA_V8: &str = "
+ALTER TABLE sessions ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX idx_sessions_active_recent ON sessions(updated_at DESC) WHERE archived = 0;
+";
+
 /// 构建全量迁移序列。新增 schema 版本时向 Vec 末尾追加 `M::up(...)`，禁止改动既有项。
 #[must_use]
 pub fn migrations() -> Migrations<'static> {
@@ -197,6 +208,7 @@ pub fn migrations() -> Migrations<'static> {
         M::up(SCHEMA_V5),
         M::up(SCHEMA_V6),
         M::up(SCHEMA_V7),
+        M::up(SCHEMA_V8),
     ])
 }
 
@@ -237,11 +249,11 @@ mod tests {
             );
         }
 
-        // 迁移版本停在 7。
+        // 迁移版本停在 8。
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 7);
+        assert_eq!(user_version, 8);
     }
 
     #[test]
@@ -253,6 +265,6 @@ mod tests {
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 7);
+        assert_eq!(user_version, 8);
     }
 }

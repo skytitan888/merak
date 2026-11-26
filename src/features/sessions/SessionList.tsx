@@ -16,7 +16,7 @@ import {
   Skeleton,
   VirtualList,
 } from '../../components/ui';
-import type { SessionSummary } from '../../lib/ipc';
+import type { SessionArchiveScopeDto, SessionSummary } from '../../lib/ipc';
 import type { SessionLoadState } from './useSessions';
 
 /**
@@ -43,7 +43,21 @@ export interface SessionListProps {
   onSelect: (sessionId: string) => void;
   onRename: (sessionId: string, title: string) => void;
   onDelete: (sessionId: string) => void;
+  /** 归档（软删除，不删数据）。 */
+  onArchive: (sessionId: string) => void;
+  /** 从归档恢复。 */
+  onRestore: (sessionId: string) => void;
+  /** 当前列表的归档范围。 */
+  archiveScope: SessionArchiveScopeDto;
+  /** 切换活跃/归档/全部范围。 */
+  onScopeChange: (scope: SessionArchiveScopeDto) => void;
 }
+
+const SCOPE_OPTIONS: readonly { value: SessionArchiveScopeDto; label: string }[] = [
+  { value: 'active', label: '活跃' },
+  { value: 'archived', label: '已归档' },
+  { value: 'all', label: '全部' },
+];
 
 export function SessionList({
   sessions,
@@ -59,6 +73,10 @@ export function SessionList({
   onSelect,
   onRename,
   onDelete,
+  onArchive,
+  onRestore,
+  archiveScope,
+  onScopeChange,
 }: SessionListProps): React.JSX.Element {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
@@ -141,6 +159,11 @@ export function SessionList({
             >
               <span className="mk-sessions__title" title={session.title}>
                 {session.title}
+                {session.archived ? (
+                  <Badge tone="neutral" className="mk-sessions__archived-badge">
+                    已归档
+                  </Badge>
+                ) : null}
               </span>
               <span className="mk-sessions__meta">
                 <Badge tone="neutral">{session.messageCount} 条消息</Badge>
@@ -156,6 +179,27 @@ export function SessionList({
               >
                 重命名
               </button>
+              {session.archived ? (
+                <button
+                  type="button"
+                  className="mk-sessions__icon-btn"
+                  onClick={() => onRestore(session.id)}
+                  aria-label={`恢复 ${session.title}`}
+                  disabled={isBusy}
+                >
+                  恢复
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="mk-sessions__icon-btn"
+                  onClick={() => onArchive(session.id)}
+                  aria-label={`归档 ${session.title}`}
+                  disabled={isBusy}
+                >
+                  归档
+                </button>
+              )}
               <button
                 type="button"
                 className="mk-sessions__icon-btn mk-sessions__icon-btn--danger"
@@ -196,6 +240,23 @@ export function SessionList({
         />
       </div>
 
+      <div className="mk-sessions__scope" role="group" aria-label="会话归档范围">
+        {SCOPE_OPTIONS.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            className={[
+              'mk-sessions__scope-btn',
+              archiveScope === option.value ? 'mk-sessions__scope-btn--active' : '',
+            ].join(' ')}
+            aria-pressed={archiveScope === option.value}
+            onClick={() => onScopeChange(option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+
       <div className="mk-sessions__list" role="list">
         {state === 'loading' ? (
           <div className="mk-sessions__skeletons" aria-busy="true" aria-label="加载会话列表">
@@ -211,14 +272,22 @@ export function SessionList({
           />
         ) : sessions.length === 0 ? (
           <EmptyState
-            title={query.trim() !== '' ? '没有匹配的会话' : '还没有会话'}
+            title={
+              query.trim() !== ''
+                ? '没有匹配的会话'
+                : archiveScope === 'archived'
+                  ? '没有已归档会话'
+                  : '还没有会话'
+            }
             description={
               query.trim() !== ''
                 ? '换个关键词试试，或清空搜索查看全部会话。'
-                : '新建一个会话开始对话；首条消息会自动生成标题，重启后完整恢复。'
+                : archiveScope === 'archived'
+                  ? '归档会话会集中显示在这里，可随时恢复为活跃会话。'
+                  : '新建一个会话开始对话；首条消息会自动生成标题，重启后完整恢复。'
             }
             action={
-              query.trim() === '' ? (
+              query.trim() === '' && archiveScope !== 'archived' ? (
                 <Button size="sm" onClick={onCreate}>
                   新建第一个会话
                 </Button>

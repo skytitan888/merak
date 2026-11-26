@@ -40,10 +40,14 @@ export const commands = {
 	 */
 	testProviderConnection: (providerId: string, options?: InvokeOptions) => __TAURI_INVOKE<ConnectionTestResult_Serialize>("test_provider_connection", { providerId }, options),
 	createSession: (title: string | null, options?: InvokeOptions) => __TAURI_INVOKE<SessionSummary>("create_session", { title }, options),
-	listSessions: (query: string | null, options?: InvokeOptions) => __TAURI_INVOKE<SessionSummary[]>("list_sessions", { query }, options),
+	listSessions: (query: string | null, scope: SessionArchiveScopeDto | null, options?: InvokeOptions) => __TAURI_INVOKE<SessionSummary[]>("list_sessions", { query, scope }, options),
+	archiveSession: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("archive_session", { sessionId }, options),
+	restoreSession: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_session", { sessionId }, options),
 	renameSession: (sessionId: string, title: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_session", { sessionId, title }, options),
 	deleteSession: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_session", { sessionId }, options),
 	getSessionMessages: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatMessage[]>("get_session_messages", { sessionId }, options),
+	/**  分页拉取消息（M1S23）：offset 从最新消息起算，返回正序窗口，供前端滚动到顶加载更早。 */
+	getSessionMessagesPage: (sessionId: string, page: MessagePageInput, options?: InvokeOptions) => __TAURI_INVOKE<MessagePage>("get_session_messages_page", { sessionId, page }, options),
 	listTimelineNodes: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("list_timeline_nodes", { sessionId }, options),
 	/**  动作前创建检查点；返回含快照 commit 的详情，供前端发起 diff/回滚。 */
 	createCheckpoint: (sessionId: string, label: string, options?: InvokeOptions) => __TAURI_INVOKE<CheckpointDetail>("create_checkpoint", { sessionId, label }, options),
@@ -473,6 +477,24 @@ export type McpTool_Serialize = {
 	inputSchema: string,
 };
 
+/**  消息分页结果（M1S23），messages 始终按时间正序，服务前端"滚动到顶加载更早"。 */
+export type MessagePage = {
+	messages: ChatMessage[],
+	/**  该会话消息总数（不受分页影响）。 */
+	total: number,
+	limit: number,
+	/**  从最新消息起算的偏移（0=最新一页）。 */
+	offset: number,
+	/**  是否还有更早的消息。 */
+	hasMore: boolean,
+};
+
+/**  消息分页入参（M1S23），offset 从最新消息起算。 */
+export type MessagePageInput = {
+	limit: number,
+	offset: number,
+};
+
 export type MessageRole = "user" | "assistant" | "system" | "tool";
 
 /**
@@ -626,6 +648,15 @@ export type SecretWrite = {
 	value: string,
 };
 
+/**  列表的归档范围（M1S23），线值与领域枚举一致。 */
+export type SessionArchiveScopeDto = 
+/**  仅未归档（默认）。 */
+"active" | 
+/**  仅已归档。 */
+"archived" | 
+/**  不按归档状态过滤。 */
+"all";
+
 export type SessionSummary = {
 	id: string,
 	title: string,
@@ -634,6 +665,8 @@ export type SessionSummary = {
 	/**  Unix epoch ms（f64，见模块头说明）。 */
 	updatedAt: number | null,
 	messageCount: number,
+	/**  归档标记（M1S23）：默认列表只看未归档，显式范围可查归档/全部。 */
+	archived: boolean,
 };
 
 /**

@@ -59,7 +59,7 @@ export function useAuditChain(): UseAuditChainResult {
     let cancelled = false;
     async function initial(): Promise<void> {
       try {
-        const rows = await ipc.listSessions(null);
+        const rows = await ipc.listSessions(null, 'all');
         if (!cancelled) {
           setSessions(rows);
           // 默认选最近一个会话（listSessions 已按最近活动倒序），无会话则留空。
