@@ -725,3 +725,13 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - feature 门踩坑（读 registry 源码核实非猜）：windows 0.62.2 中 IsProcessInJob 在 Win32::System::JobObjects（非 Threading），新增最小 feature Win32_System_JobObjects 零新 crate；BOOL 在 windows::core 非 Foundation；GetCurrentProcess 已在 Threading；clippy useless_conversion 去掉 HANDLE::from 包裹直传伪句柄。
 - 门禁：cargo check 零错、clippy --all-targets -D warnings 净（含跨平台测试 normalize 用 cfg(not(windows)) 收敛未用变量）、fmt 净；cargo test --lib 239 passed/0（基线 226+13：sandbox 策略 8/Windows 探测 3/桩 2/error 码扩展），无 IPC/schema/bindings/前端变更。
 - 文档：ADR-0048（6 决策含 OS 拦截证据分层、M2 接入点 require_os_boundary）。真机 Job 嵌套/AppContainer 越界拦截移非沙箱/CI（M1S28/M2），本卡不虚构系统级证据。
+
+## 57. M1S28 受控跨应用 computer-use 演示（Top7#3，2026-11-26，详见 ADR-0049）
+
+- 范围：把 M1S25 执行器、M1S14 审批、M1S17 检查点、M1S8 timeline、审计与 M1S27 沙箱策略串成 Top7 场景 #3 的端到端演示；平台无关编排 `core::computeruse::demo`（`run_demo` + `DemoPlan`/`DemoObserver`/审批/检查点端口，6 单测）+ Windows in-process example `examples/computeruse_demo.rs`。真机跨进程与录屏显式移交非沙箱/CI，不虚构系统证据（ADR-0028 的 Job Object 限制）。
+- 五保险顺序：审批闸（非 Allow 即 fail-closed）→ 动作前检查点 → `SandboxPolicy::gate_actions` 预闸 → `run_plan` 失败停机 → `DemoObserver` 单端口桥 timeline（同 id/seq 的 running→done/error）与审计（ask/pending→allow/ok 或 deny/error:码），写入失败只 warn 不阻断；非 Completed 回填最后检查点为 rollbackCheckpoint。
+- 坑 1：`cargo check --lib` 不编译 `#[cfg(test)]`，测试模块缺导入（ComputerUseResult）只在 `clippy --all-targets`/test 暴露；测试专用 use 放 `mod tests` 内，顶层导入会触发生产 unused。
+- 坑 2：`Db::open_in_memory` 是 `#[cfg(test)]` 门控，example 非测试 target 用不了；改用公开 `Db::open(path)` + `TempDb` RAII（temp 目录建一次性 sqlite，Drop 删目录）。
+- 坑 3：example 触发 tauri-winres/embed-resource 编资源，rc.exe 必须在 PATH（仅设 `$env:RC` 不够，0.3.7 最终靠 PATH 搜索）；把 Windows Kits `bin\<sdk>\x64` 前置到 PATH，cargo-e2e-rc.bat 已内置该链路。
+- 坑 4：新建 exe 首次运行可能被安全软件即时扫描短暂锁定（os error 5，重试即恢复），与历史 ring rlib 被破坏同源；既有 `uia_selftest.exe` 同环境可跑作对照，证明非沙箱拦截、非代码缺陷。
+- 门禁：cargo test --lib 239→245（demo 编排 6 例）；`clippy --all-targets -D warnings`（含 example）与 fmt 净；example 真实运行输出 succeededSteps 2/2、stopReason completed、检查点 cp-demo-0、审计链 ask→allow 成对。本 Story 无 IPC/schema/bindings/前端变更（纯 core + example + docs/demos + ADR）。

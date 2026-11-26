@@ -13,9 +13,14 @@
 //! - timeline（M1S8）/审计（M1S14 审批链）/hub 装配是 M1S28 跨应用演示的集成缝，
 //!   本模块只定义 [`ActionObserver`] 端口，集成层实现该端口即可零改动复用运行器。
 
+pub mod demo;
 pub mod error;
 pub mod sandbox;
 
+pub use demo::{
+    run_demo, AlwaysAllow, AlwaysDeny, CheckpointRecorder, DemoApp, DemoObserver, DemoPlan,
+    DemoReport, DemoStep, DemoStopReason, MemoryCheckpointRecorder,
+};
 pub use error::{ComputerUseError, ComputerUseResult};
 pub use sandbox::{
     is_within as is_path_within, normalize_absolute, IsolationLevel, ResourceKind, ResourceRequest,
