@@ -705,3 +705,13 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 踩坑：①首版扫描误用 readFileSync 致扫 0 文件，改 readdirSync 递归②JSDoc 注释里写 `**/` 序列会提前终止块注释（SyntaxError strict reserved word），改措辞避开 `*/`③eslint no-unused-vars 报 headerFor(file) 未用参（所有语言头相同），重构为无参 licenseHeader()④pwsh 控制台 GBK 显示生成的 md 乱码是代码页问题，Node 写文件是 UTF-8，须用 read 工具核实。
 - 门禁：pnpm lint:web 净、pnpm test 18 文件 86 例全过（补头不破坏测试）、cargo check --lib 净、license:check OK 164。
 - 边界：Rust crate 具体 SPDX 待 cargo deny；FSL 正式文本+CLA bot 留 M2 外部贡献前；新增源码目录/语言要更新检查器 SCAN_ROOTS/INCLUDE_EXT；依赖报告是生成产物，升级后手动重跑。
+
+## 55. M1S31 合规路线图底座（SOC2/ISO Gap + 隐私开关，2026-11-26）
+
+- 范围：AppConfig 加数据出境/模型训练两开关（默认全关）+ 设置中心 privacy 层真实视图 + SOC2/ISO27001 gap 清单；不做正式认证（M3）。
+- 版本号澄清（同 M1S15/M1S22 卡面错误模式）：本卡是 AppConfig JSON schema `2→3`（`CURRENT_SCHEMA_VERSION=3`），不是 SQLite `user_version`（后者当前 8，M1S23 SCHEMA_V8）；两套版本号独立，`migrate` 加 2→3 分支并备份 `config.v2.bak.json`。
+- Rust：`core/config` 加 `data_egress_enabled`/`model_training_enabled`（`#[serde(default)]`+Default false）与 `set_privacy_toggles` 单写入口；IPC 新增窄入参 `PrivacyToggleInput` 与命令 `update_privacy_toggles`，仅值真实变化才写 `config_update` 审计（任一开=Ask，全关=Allow），审计失败 warn 不回滚。
+- 前端：自研零依赖 `Toggle`（role=switch/aria-checked，位移+aria 双表义，全 token）；`usePrivacySettings` 经专用窄命令写、以后端返回为权威、失败回退旧值；`PrivacySettingsView` 接 E2S4 privacy 占位（现 providers/mcp/security/privacy 四层真实，仅 appearance 占位）。
+- 门禁：cargo test --lib 226 passed（基线 224+config 隐私用例，bindings_export_is_representable 过，bindings 自动重导出 updatePrivacyToggles/PrivacyToggleInput）；clippy/fmt 净；pnpm lint:web 净；pnpm test 21 文件 95 例全过（基线 18/86 + Toggle3/usePrivacySettings3/PrivacyView3）。
+- 踩坑：①CSS 首版虚构 token 名，按 tokens.css 实际变量修正（--color-bg-subtle/--border-strong/--text-inverse/--accent-bg 等）②tsc 报 AppConfig 字段 boolean|undefined（生成绑定可选），hook 内 `?? false` 收敛③mockTauri 的调用记录形态是 `{cmd,args}` 不是直接 `.input`，测试改 `calls[0]?.args?.input`；`config()` helper 加默认空参④后台推送 job 禁用 Test-NetConnection（Write-Progress 在无控制台 job 抛 0x5），改用 .NET TcpClient 探活。
+- 文档：ADR-0047（schema 2→3/安全默认/窄入参/审计分级/自研 Toggle/gap 非认证）；docs/compliance/soc2-iso27001-gap.md（CC/A.5 控制项映射现状/缺口/责任/阶段）。

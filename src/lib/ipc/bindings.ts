@@ -9,6 +9,14 @@ export const commands = {
 	getConfig: (options?: InvokeOptions) => __TAURI_INVOKE<AppConfig_Serialize>("get_config", undefined, options),
 	updateConfig: (config: AppConfig_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<AppConfig_Serialize>("update_config", { config }, options),
 	/**
+	 *  更新两个隐私合规开关（M1S31）：数据出境 / 用于训练，默认全关。
+	 * 
+	 *  走领域 `set_privacy_toggles` 单写入口；每次写都落一条 `config_update` 审计（decision 按
+	 *  是否任一开关打开取 Ask/Allow，result 记录两开关终态，不记录敏感数据）。审计失败不回滚配置，
+	 *  与 `McpHub::record_audit` 同策略（审计是旁路可观测性，不能让合规设置本身不可写）。
+	 */
+	updatePrivacyToggles: (input: PrivacyToggleInput, options?: InvokeOptions) => __TAURI_INVOKE<AppConfig_Serialize>("update_privacy_toggles", { input }, options),
+	/**
 	 *  设置/清除当前激活的对话 provider。
 	 * 
 	 *  `provider_id` 为 None 或空串 → 清除激活，对话回落内置 mock；非空时必须能在运行时
@@ -154,6 +162,10 @@ export type AppConfig_Deserialize = {
 	theme: ThemePreference,
 	/**  「始终允许」工具授权列表（M1S15，schema v2 新增）；默认空=最小权限。 */
 	trustedTools?: TrustedToolGrant[],
+	/**  允许数据出境（M1S31，schema v3 新增）：默认 false=本地优先，跨境/出站同步关闭。 */
+	dataEgressEnabled?: boolean,
+	/**  允许本地数据用于模型训练/改进（M1S31，schema v3 新增）：默认 false=默认不进训练。 */
+	modelTrainingEnabled?: boolean,
 };
 
 export type AppConfig_Serialize = {
@@ -169,6 +181,10 @@ export type AppConfig_Serialize = {
 	theme: ThemePreference,
 	/**  「始终允许」工具授权列表（M1S15，schema v2 新增）；默认空=最小权限。 */
 	trustedTools: TrustedToolGrant[],
+	/**  允许数据出境（M1S31，schema v3 新增）：默认 false=本地优先，跨境/出站同步关闭。 */
+	dataEgressEnabled: boolean,
+	/**  允许本地数据用于模型训练/改进（M1S31，schema v3 新增）：默认 false=默认不进训练。 */
+	modelTrainingEnabled: boolean,
 };
 
 /**
@@ -540,6 +556,14 @@ export type PendingApproval_Serialize = {
 };
 
 export type PolicyDecision = "allow" | "ask" | "deny";
+
+/**  隐私开关写请求（M1S31）：只承载两个合规开关，禁止前端整体替换 AppConfig 伪造版本号。 */
+export type PrivacyToggleInput = {
+	/**  允许数据出境（默认安全值 false）。 */
+	dataEgressEnabled: boolean,
+	/**  允许本地数据用于模型训练/改进（默认安全值 false）。 */
+	modelTrainingEnabled: boolean,
+};
 
 export type ProviderInfo = ProviderInfo_Serialize | ProviderInfo_Deserialize;
 

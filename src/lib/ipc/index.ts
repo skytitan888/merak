@@ -21,6 +21,7 @@ export type {
   ApprovalMode,
   ThemePreference,
   TrustedToolGrant,
+  PrivacyToggleInput,
   ProviderKind,
   ProviderInfo,
   ProviderInput,

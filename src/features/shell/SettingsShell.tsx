@@ -25,7 +25,7 @@ const SECTION_DESCRIPTIONS: Record<SettingsSub, string> = {
   mcp: '管理本地 Model Context Protocol server 与工具调用。',
   security: '工具审批、权限策略与安全边界将在后续里程碑落地。',
   appearance: '主题、密度与界面偏好将在后续里程碑落地。',
-  privacy: '本地数据、遥测与导出/清除策略将在后续里程碑落地。',
+  privacy: '数据出境与模型训练开关，默认全关，变更写入审计。',
 };
 
 export function settingsSectionLabel(sub: SettingsSub): string {

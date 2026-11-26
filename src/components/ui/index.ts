@@ -25,6 +25,9 @@ export type { TooltipProps } from './Tooltip/Tooltip';
 export { computeTooltipPlacement } from './Tooltip/computeTooltipPlacement';
 export type { PlacementInput, TooltipPlacement } from './Tooltip/computeTooltipPlacement';
 
+export { Toggle } from './Toggle/Toggle';
+export type { ToggleProps } from './Toggle/Toggle';
+
 export { Toast, ToastViewport } from './Toast/Toast';
 export type { ToastProps, ToastTone } from './Toast/Toast';
 

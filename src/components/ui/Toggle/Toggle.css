@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Toggle（M1S31）：ARIA switch，全 design token，状态靠位移+aria-checked 双表义。 */
+.mk-toggle {
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--space-8);
+  height: var(--space-6);
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-subtle);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease;
+}
+
+.mk-toggle__thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--space-1);
+  width: calc(var(--space-6) - var(--space-2));
+  height: calc(var(--space-6) - var(--space-2));
+  border-radius: var(--radius-full);
+  background: var(--color-text-inverse);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-50%) translateX(0);
+  transition: transform var(--motion-fast) ease;
+}
+
+.mk-toggle--on {
+  background: var(--color-accent-bg);
+  border-color: var(--color-accent-border);
+}
+
+.mk-toggle--on .mk-toggle__thumb {
+  transform: translateY(-50%) translateX(calc(var(--space-8) - var(--space-6)));
+}
+
+.mk-toggle--disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mk-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-toggle,
+  .mk-toggle__thumb {
+    transition: none;
+  }
+}

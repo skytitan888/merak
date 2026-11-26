@@ -15,6 +15,7 @@ import { SettingsPlaceholder } from '../features/shell/SettingsPlaceholder';
 import { SettingsShell } from '../features/shell/SettingsShell';
 import { StyleGuide } from '../features/shell/StyleGuide';
 import '../features/shell/style-guide.css';
+import { PrivacySettingsView } from '../features/privacy/PrivacySettingsView';
 import { useRoute, type RouteId, type SettingsSub } from '../features/shell/router';
 import './app.css';
 
@@ -54,7 +55,7 @@ function ChatRoute(): React.JSX.Element {
   );
 }
 
-/** 设置路由：五层骨架固定顺序，providers/mcp/security 接真实视图，其余两层静态占位。 */
+/** 设置路由：五层骨架固定顺序，providers/mcp/security/privacy 接真实视图，外观静态占位。 */
 function SettingsRoute({ sub }: { sub: SettingsSub }): React.JSX.Element {
   return (
     <ShellRoute activeNav="settings">
@@ -65,6 +66,8 @@ function SettingsRoute({ sub }: { sub: SettingsSub }): React.JSX.Element {
           <McpSettingsView />
         ) : sub === 'security' ? (
           <SecuritySettingsView />
+        ) : sub === 'privacy' ? (
+          <PrivacySettingsView />
         ) : (
           <SettingsPlaceholder sub={sub} />
         )}

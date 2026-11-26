@@ -57,6 +57,12 @@ pub struct AppConfig {
     /// 「始终允许」工具授权列表（M1S15，schema v2 新增）；默认空=最小权限。
     #[serde(default)]
     pub trusted_tools: Vec<TrustedToolGrant>,
+    /// 允许数据出境（M1S31，schema v3 新增）：默认 false=本地优先，跨境/出站同步关闭。
+    #[serde(default)]
+    pub data_egress_enabled: bool,
+    /// 允许本地数据用于模型训练/改进（M1S31，schema v3 新增）：默认 false=默认不进训练。
+    #[serde(default)]
+    pub model_training_enabled: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -65,6 +71,16 @@ pub enum ThemePreference {
     Dark,
     Light,
     System,
+}
+
+/// 隐私开关写请求（M1S31）：只承载两个合规开关，禁止前端整体替换 AppConfig 伪造版本号。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PrivacyToggleInput {
+    /// 允许数据出境（默认安全值 false）。
+    pub data_egress_enabled: bool,
+    /// 允许本地数据用于模型训练/改进（默认安全值 false）。
+    pub model_training_enabled: bool,
 }
 
 // ───────────────────────── provider 域 ─────────────────────────

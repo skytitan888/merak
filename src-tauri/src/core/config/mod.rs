@@ -23,10 +23,11 @@ use serde::{Deserialize, Serialize};
 
 /// 当前配置 schema 版本。新增破坏性字段时 +1 并在 [`ConfigStore::migrate`] 补分支。
 ///
-/// 历史：v1（E3S2 初版五字段）→ v2（M1S15 新增 `trusted_tools` 始终允许授权列表）。
-/// 注意这是 AppConfig **JSON 文件**的 schema 版本，与 SQLite 的 `user_version`（当前 3）
-/// 是两套独立版本号——M1S15 不新增表，不动数据库迁移。
-pub const CURRENT_SCHEMA_VERSION: u32 = 2;
+/// 历史：v1（E3S2 初版五字段）→ v2（M1S15 新增 `trusted_tools` 始终允许授权列表）
+/// → v3（M1S31 新增 `data_egress_enabled`/`model_training_enabled` 两个隐私开关，默认关）。
+/// 注意这是 AppConfig **JSON 文件**的 schema 版本，与 SQLite 的 `user_version`（当前 8）
+/// 是两套独立版本号——本模块不碰数据库迁移。
+pub const CURRENT_SCHEMA_VERSION: u32 = 3;
 
 /// 审批档位（与 `ipc::types::ApprovalMode` 同形，值域一致）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +96,12 @@ pub struct AppConfig {
     /// 「始终允许」工具授权列表（M1S15，schema v2 新增）；默认空=最小权限。
     #[serde(default)]
     pub trusted_tools: Vec<TrustedToolGrant>,
+    /// 允许数据出境（M1S31，schema v3 新增）：默认 false=本地优先，任何跨境/出站同步关闭。
+    #[serde(default)]
+    pub data_egress_enabled: bool,
+    /// 允许将本地数据用于模型训练/改进（M1S31，schema v3 新增）：默认 false=默认不进训练。
+    #[serde(default)]
+    pub model_training_enabled: bool,
 }
 
 impl Default for AppConfig {
@@ -107,6 +114,8 @@ impl Default for AppConfig {
             active_provider_id: None,
             theme: ThemePreference::System,
             trusted_tools: Vec::new(),
+            data_egress_enabled: false,
+            model_training_enabled: false,
         }
     }
 }
@@ -173,7 +182,8 @@ impl ConfigStore {
         }
     }
 
-    /// 版本迁移入口。v1→v2（M1S15）补 `trustedTools: []`；`#[serde(default)]` 已能容忍缺字段，
+    /// 版本迁移入口。v1→v2（M1S15）补 `trustedTools: []`；v2→v3（M1S31）补两个隐私开关，
+    /// 均显式落安全默认值 false（本地优先、不进训练）；`#[serde(default)]` 已能容忍缺字段，
     /// 这里仍显式落字段并抬版本号，保证落盘后的 JSON 形态与当前 schema 完全对齐。
     fn migrate(mut value: serde_json::Value, from: u32) -> ConfigResult<serde_json::Value> {
         let mut version = from;
@@ -184,6 +194,15 @@ impl ConfigStore {
                         obj.entry("trustedTools").or_insert(serde_json::json!([]));
                     }
                     version = 2;
+                }
+                2 => {
+                    if let Some(obj) = value.as_object_mut() {
+                        obj.entry("dataEgressEnabled")
+                            .or_insert(serde_json::json!(false));
+                        obj.entry("modelTrainingEnabled")
+                            .or_insert(serde_json::json!(false));
+                    }
+                    version = 3;
                 }
                 other => {
                     return Err(ConfigError::Migration(format!(
@@ -268,6 +287,22 @@ impl ConfigStore {
     pub fn path(&self) -> &Path {
         &self.path
     }
+
+    /// 更新两个隐私开关（M1S31）。任一开关被显式打开都属于可审计的合规事件，调用方
+    /// （IPC 层）负责在写成功后落 `config_update` 审计；本方法只保证读-改-原子落盘。
+    /// 返回更新后的完整配置。
+    pub fn set_privacy_toggles(
+        &self,
+        data_egress_enabled: bool,
+        model_training_enabled: bool,
+    ) -> ConfigResult<AppConfig> {
+        self.update(|config| {
+            config.data_egress_enabled = data_egress_enabled;
+            config.model_training_enabled = model_training_enabled;
+            Ok(())
+        })?;
+        self.load()
+    }
 }
 
 #[cfg(test)]
@@ -288,6 +323,9 @@ mod tests {
         assert_eq!(cfg.active_provider_id, None);
         assert_eq!(cfg.theme, ThemePreference::System);
         assert_eq!(cfg.schema_version, CURRENT_SCHEMA_VERSION);
+        // M1S31：隐私开关默认全关（本地优先、默认不进训练）。
+        assert!(!cfg.data_egress_enabled);
+        assert!(!cfg.model_training_enabled);
     }
 
     #[test]
@@ -342,11 +380,13 @@ mod tests {
             })
             .unwrap();
         let raw = fs::read_to_string(dir.path().join("config.json")).unwrap();
-        assert!(raw.contains("\"schemaVersion\": 2"), "raw: {raw}");
+        assert!(raw.contains("\"schemaVersion\": 3"), "raw: {raw}");
         assert!(raw.contains("\"telemetryEnabled\": false"));
         assert!(raw.contains("\"approvalMode\": \"strict\""));
         assert!(raw.contains("\"theme\": \"dark\""));
         assert!(raw.contains("\"trustedTools\": []"));
+        assert!(raw.contains("\"dataEgressEnabled\": false"));
+        assert!(raw.contains("\"modelTrainingEnabled\": false"));
     }
 
     #[test]
@@ -380,12 +420,15 @@ mod tests {
         let config = store.load().unwrap();
 
         // 迁移后版本抬升、旧字段保留、新字段补空。
-        assert_eq!(config.schema_version, 2);
+        assert_eq!(config.schema_version, 3);
         assert!(config.telemetry_enabled);
         assert_eq!(config.approval_mode, ApprovalMode::Balanced);
         assert_eq!(config.active_provider_id.as_deref(), Some("p1"));
         assert_eq!(config.theme, ThemePreference::Light);
         assert!(config.trusted_tools.is_empty());
+        // v1 一路迁移到 v3：隐私开关落安全默认值 false。
+        assert!(!config.data_egress_enabled);
+        assert!(!config.model_training_enabled);
 
         // 迁移前自动备份，备份保留 v1 原文。
         let backup = dir.path().join("config.v1.bak.json");
@@ -393,10 +436,60 @@ mod tests {
         let backup_raw = fs::read_to_string(&backup).unwrap();
         assert!(backup_raw.contains("\"schemaVersion\": 1"));
 
-        // 第二次 load 不再重复备份（同名已存在则保留最早一份），且稳定读到 v2。
+        // 第二次 load 不再重复备份（同名已存在则保留最早一份），且稳定读到 v3。
         let again = store.load().unwrap();
-        assert_eq!(again.schema_version, 2);
+        assert_eq!(again.schema_version, 3);
         assert_eq!(again, config);
+    }
+
+    #[test]
+    fn v2_config_migrates_to_v3_with_safe_privacy_defaults_and_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        // 真实的 v2 形态：含 trustedTools、无两个隐私字段、schemaVersion=2。
+        fs::write(
+            &path,
+            r#"{"schemaVersion": 2, "telemetryEnabled": false,
+                "approvalMode": "strict", "activeProviderId": null, "theme": "system",
+                "trustedTools": []}"#,
+        )
+        .unwrap();
+
+        let store = ConfigStore::new(&path);
+        let config = store.load().unwrap();
+
+        assert_eq!(config.schema_version, 3);
+        assert!(!config.data_egress_enabled);
+        assert!(!config.model_training_enabled);
+        // 既有 v2 字段不丢。
+        assert!(config.trusted_tools.is_empty());
+        assert_eq!(config.approval_mode, ApprovalMode::Strict);
+
+        let backup = dir.path().join("config.v2.bak.json");
+        assert!(backup.exists(), "v2 pre-migration backup must be created");
+        assert!(fs::read_to_string(&backup)
+            .unwrap()
+            .contains("\"schemaVersion\": 2"));
+    }
+
+    #[test]
+    fn privacy_toggles_persist_through_restart_and_are_independent() {
+        let (store, _dir) = temp_store();
+        let updated = store.set_privacy_toggles(true, false).unwrap();
+        assert!(updated.data_egress_enabled);
+        assert!(!updated.model_training_enabled);
+
+        let reloaded = store.load().unwrap();
+        assert!(reloaded.data_egress_enabled);
+        assert!(!reloaded.model_training_enabled);
+        assert_eq!(reloaded.schema_version, CURRENT_SCHEMA_VERSION);
+
+        let both = store.set_privacy_toggles(true, true).unwrap();
+        assert!(both.data_egress_enabled && both.model_training_enabled);
+
+        // 可重新关回安全默认。
+        let closed = store.set_privacy_toggles(false, false).unwrap();
+        assert!(!closed.data_egress_enabled && !closed.model_training_enabled);
     }
 
     #[test]

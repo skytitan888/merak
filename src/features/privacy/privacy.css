@@ -1,0 +1,138 @@
+/* SPDX-License-Identifier: MIT */
+
+/* 数据与隐私设置（M1S31）：全 design token，859px 单列收紧，reduced-motion 关动画。 */
+.mk-privacy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.mk-privacy__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mk-privacy__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  color: var(--color-text-primary);
+}
+
+.mk-privacy__subtitle {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-base);
+  color: var(--color-text-secondary);
+}
+
+.mk-privacy__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md, var(--space-2));
+  background: var(--color-bg-surface);
+}
+
+.mk-privacy__group:disabled {
+  opacity: 0.7;
+}
+
+.mk-privacy__legend {
+  padding: 0 var(--space-1);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.mk-privacy__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.mk-privacy__row-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mk-privacy__row-title {
+  margin: 0;
+  font-size: var(--font-size-base);
+  color: var(--color-text-primary);
+}
+
+.mk-privacy__row-desc {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-base);
+  color: var(--color-text-tertiary);
+}
+
+.mk-privacy__status {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.mk-privacy__error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-danger-fg);
+}
+
+.mk-privacy__dismiss {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-sm, var(--space-1));
+  background: transparent;
+  color: var(--color-danger-fg);
+  cursor: pointer;
+}
+
+.mk-privacy__dismiss:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.mk-privacy__audit-note {
+  padding: var(--space-3);
+  border-left: 2px solid var(--color-accent-border);
+  background: var(--color-accent-subtle);
+  border-radius: var(--radius-sm, var(--space-1));
+}
+
+.mk-privacy__audit-note p {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-base);
+  color: var(--color-text-secondary);
+}
+
+.mk-privacy__audit-note code {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+
+@media (max-width: 859px) {
+  .mk-privacy__row {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-privacy * {
+    transition: none;
+  }
+}

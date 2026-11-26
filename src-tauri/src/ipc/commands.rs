@@ -13,7 +13,7 @@ use tauri::State;
 use tauri_specta::{collect_commands, collect_events, Builder, Event};
 
 use crate::core::audit::{
-    AuditFilter as DomainAuditFilter, AuditRecord as DomainAuditRecord, AuditStore,
+    AuditEntry, AuditFilter as DomainAuditFilter, AuditRecord as DomainAuditRecord, AuditStore,
     PolicyDecision as DomainDecision,
 };
 use crate::core::checkpoint::{
@@ -56,12 +56,21 @@ use super::types::{
     DirectoryRollbackResult, DirectorySnapshotSummary, LocalGrantInput, LocalGrantView,
     McpServerConfig, McpServerInput, McpServerStatus, McpServerView, McpStatusItem, McpTool,
     McpToolCallResult, MessagePage, MessagePageInput, MessageRole, PendingApproval, PolicyDecision,
-    ProviderInfo, ProviderInput, ProviderKind, ProviderModel, RollbackResult, SecretWrite,
-    SessionArchiveScopeDto, SessionSummary, ThemePreference, TrustedToolGrant,
+    PrivacyToggleInput, ProviderInfo, ProviderInput, ProviderKind, ProviderModel, RollbackResult,
+    SecretWrite, SessionArchiveScopeDto, SessionSummary, ThemePreference, TrustedToolGrant,
 };
 
 /// E3S1 阶段未实现命令的统一错误码；实现落地后替换为领域错误。
 const NOT_IMPLEMENTED: &str = "system.not_implemented";
+
+/// IPC 层审计 id 的时间戳（Unix epoch 毫秒）；与 core 审计仓储时钟同源口径，仅用于生成
+/// `AuditEntry.id`，记录本身的 `ts` 仍由 [`AuditStore`] 时钟统一填充。
+fn now_audit_ms() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
+}
 
 fn placeholder_error(what: &str) -> AppError {
     AppError {
@@ -105,6 +114,8 @@ fn domain_config_to_dto(config: DomainAppConfig) -> AppConfig {
             .into_iter()
             .map(domain_grant_to_dto)
             .collect(),
+        data_egress_enabled: config.data_egress_enabled,
+        model_training_enabled: config.model_training_enabled,
     }
 }
 
@@ -137,6 +148,8 @@ fn dto_config_to_domain(config: AppConfig) -> DomainAppConfig {
             .into_iter()
             .map(dto_grant_to_domain)
             .collect(),
+        data_egress_enabled: config.data_egress_enabled,
+        model_training_enabled: config.model_training_enabled,
     }
 }
 
@@ -172,6 +185,51 @@ pub fn update_config(
         })
         .map_err(config_to_app_error)?;
     Ok(domain_config_to_dto(domain))
+}
+
+/// 更新两个隐私合规开关（M1S31）：数据出境 / 用于训练，默认全关。
+///
+/// 走领域 `set_privacy_toggles` 单写入口；每次写都落一条 `config_update` 审计（decision 按
+/// 是否任一开关打开取 Ask/Allow，result 记录两开关终态，不记录敏感数据）。审计失败不回滚配置，
+/// 与 `McpHub::record_audit` 同策略（审计是旁路可观测性，不能让合规设置本身不可写）。
+#[tauri::command]
+#[specta::specta]
+pub fn update_privacy_toggles(
+    input: PrivacyToggleInput,
+    store: State<'_, ConfigStore>,
+    audit: State<'_, AuditStore>,
+) -> Result<AppConfig, AppError> {
+    let before = store.load().map_err(config_to_app_error)?;
+    let updated = store
+        .set_privacy_toggles(input.data_egress_enabled, input.model_training_enabled)
+        .map_err(config_to_app_error)?;
+
+    // 仅当值真实变化时落审计，避免无意义重复记录。
+    let changed = before.data_egress_enabled != updated.data_egress_enabled
+        || before.model_training_enabled != updated.model_training_enabled;
+    if changed {
+        let decision = if updated.data_egress_enabled || updated.model_training_enabled {
+            DomainDecision::Ask
+        } else {
+            DomainDecision::Allow
+        };
+        let entry = AuditEntry {
+            id: format!("privacy-{}", now_audit_ms()),
+            action: "config_update".to_string(),
+            target: "privacy.data_egress_and_model_training".to_string(),
+            decision,
+            result: format!(
+                "dataEgress={},modelTraining={}",
+                updated.data_egress_enabled, updated.model_training_enabled
+            ),
+            session_id: None,
+            checkpoint_id: None,
+        };
+        if let Err(err) = audit.record(entry) {
+            tracing::warn!(error = %err, "privacy toggle audit failed; config write kept");
+        }
+    }
+    Ok(domain_config_to_dto(updated))
 }
 
 /// 设置/清除当前激活的对话 provider。
@@ -1503,6 +1561,7 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
         .commands(collect_commands![
             get_config,
             update_config,
+            update_privacy_toggles,
             set_active_provider,
             grant_trusted_tool,
             revoke_trusted_tool,
