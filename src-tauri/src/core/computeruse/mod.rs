@@ -14,8 +14,13 @@
 //!   本模块只定义 [`ActionObserver`] 端口，集成层实现该端口即可零改动复用运行器。
 
 pub mod error;
+pub mod sandbox;
 
 pub use error::{ComputerUseError, ComputerUseResult};
+pub use sandbox::{
+    is_within as is_path_within, normalize_absolute, IsolationLevel, ResourceKind, ResourceRequest,
+    SandboxPolicy,
+};
 
 #[cfg(windows)]
 mod win;
@@ -26,6 +31,21 @@ pub use win::WindowsUiaExecutor;
 mod stub;
 #[cfg(not(windows))]
 pub use stub::StubUiaExecutor;
+
+// 沙箱可行性探测：Windows 只读 Job 查询，其他平台同 API 桩（M1S27）。
+#[cfg(windows)]
+mod sandbox_win;
+#[cfg(windows)]
+pub use sandbox_win::{
+    current_process_in_job, probe_isolation_support, require_os_boundary, IsolationProbe,
+};
+
+#[cfg(not(windows))]
+mod sandbox_stub;
+#[cfg(not(windows))]
+pub use sandbox_stub::{
+    current_process_in_job, probe_isolation_support, require_os_boundary, IsolationProbe,
+};
 
 /// 元素定位选择器：所有字段可选，平台执行器按“全部给出的字段都匹配”过滤。
 ///

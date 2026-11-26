@@ -715,3 +715,13 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 门禁：cargo test --lib 226 passed（基线 224+config 隐私用例，bindings_export_is_representable 过，bindings 自动重导出 updatePrivacyToggles/PrivacyToggleInput）；clippy/fmt 净；pnpm lint:web 净；pnpm test 21 文件 95 例全过（基线 18/86 + Toggle3/usePrivacySettings3/PrivacyView3）。
 - 踩坑：①CSS 首版虚构 token 名，按 tokens.css 实际变量修正（--color-bg-subtle/--border-strong/--text-inverse/--accent-bg 等）②tsc 报 AppConfig 字段 boolean|undefined（生成绑定可选），hook 内 `?? false` 收敛③mockTauri 的调用记录形态是 `{cmd,args}` 不是直接 `.input`，测试改 `calls[0]?.args?.input`；`config()` helper 加默认空参④后台推送 job 禁用 Test-NetConnection（Write-Progress 在无控制台 job 抛 0x5），改用 .NET TcpClient 探活。
 - 文档：ADR-0047（schema 2→3/安全默认/窄入参/审计分级/自研 Toggle/gap 非认证）；docs/compliance/soc2-iso27001-gap.md（CC/A.5 控制项映射现状/缺口/责任/阶段）。
+
+## 56. M1S27 沙箱衔接（隔离策略层 + 只读 Job 探测，2026-11-26）
+
+- 范围：brief F18「不自造虚拟化」，完整 AppContainer/Windows Sandbox 编排明确留 M2；本卡只做隔离边界与可行性。DSH Job Object 沙箱内无法真机建容器，故分平台无关策略层 + Windows 只读探测两层。
+- 新模块 `core/computeruse/sandbox.rs`（纯逻辑三平台可测）：IsolationLevel（in_process/job_object/app_container/windows_sandbox，has_os_boundary）、ResourceKind 六类 snake_case 稳定线值、ResourceRequest、SandboxPolicy（strict 仅授 UIA/零文件根，with_grants 非法根 fail-closed）、authorize 类别+词法路径双重校验、gate_actions 执行前预闸带动作下标。
+- 默认拒绝：未授类别/缺路径/相对路径/`..` 越界/超出授权根一律 computeruse.sandbox_denied；策略构造失败 computeruse.sandbox_unavailable；故障注入测试证明零授权策略连 UIA 主动作都拒。normalize_absolute 不 canonicalize（同 local_capability 取舍），is_within 按路径组件避 data/data2 误纳。
+- Windows `sandbox_win.rs`（模块级 allow(unsafe_code) 只读）：IsProcessInJob(GetCurrentProcess,NULL) 查当前是否在 Job，不创建内核对象；probe_isolation_support 报 JobObject/InProcess；require_os_boundary 无真实边界稳定返 sandbox_unavailable 拒绝裸跑。非 Windows `sandbox_stub.rs` 同 API 表面。
+- feature 门踩坑（读 registry 源码核实非猜）：windows 0.62.2 中 IsProcessInJob 在 Win32::System::JobObjects（非 Threading），新增最小 feature Win32_System_JobObjects 零新 crate；BOOL 在 windows::core 非 Foundation；GetCurrentProcess 已在 Threading；clippy useless_conversion 去掉 HANDLE::from 包裹直传伪句柄。
+- 门禁：cargo check 零错、clippy --all-targets -D warnings 净（含跨平台测试 normalize 用 cfg(not(windows)) 收敛未用变量）、fmt 净；cargo test --lib 239 passed/0（基线 226+13：sandbox 策略 8/Windows 探测 3/桩 2/error 码扩展），无 IPC/schema/bindings/前端变更。
+- 文档：ADR-0048（6 决策含 OS 拦截证据分层、M2 接入点 require_os_boundary）。真机 Job 嵌套/AppContainer 越界拦截移非沙箱/CI（M1S28/M2），本卡不虚构系统级证据。

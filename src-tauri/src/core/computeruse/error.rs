@@ -29,6 +29,14 @@ pub enum ComputerUseError {
     /// 当前平台不支持 UIA（非 Windows 桩执行器）。
     #[error("computer-use not supported on this platform: {0}")]
     NotSupported(String),
+
+    /// 动作请求的资源超出当前隔离上下文的授权边界（预闸拒绝，fail-closed）。
+    #[error("computer-use sandbox denied {resource}: {reason}")]
+    SandboxDenied { resource: String, reason: String },
+
+    /// 隔离运行时在当前环境不可用（无法进入受限上下文，拒绝降级裸跑）。
+    #[error("computer-use sandbox unavailable: {0}")]
+    SandboxUnavailable(String),
 }
 
 impl ComputerUseError {
@@ -49,6 +57,8 @@ impl ComputerUseError {
             ComputerUseError::PatternUnsupported(_) => "computeruse.pattern_unsupported",
             ComputerUseError::Uia(_) => "computeruse.uia_failure",
             ComputerUseError::NotSupported(_) => "computeruse.not_supported",
+            ComputerUseError::SandboxDenied { .. } => "computeruse.sandbox_denied",
+            ComputerUseError::SandboxUnavailable(_) => "computeruse.sandbox_unavailable",
         }
     }
 }
@@ -82,6 +92,17 @@ mod tests {
             (
                 ComputerUseError::NotSupported("linux".into()),
                 "computeruse.not_supported",
+            ),
+            (
+                ComputerUseError::SandboxDenied {
+                    resource: "fs".into(),
+                    reason: "outside boundary".into(),
+                },
+                "computeruse.sandbox_denied",
+            ),
+            (
+                ComputerUseError::SandboxUnavailable("appcontainer".into()),
+                "computeruse.sandbox_unavailable",
             ),
         ];
         for (err, expected) in cases {

@@ -144,6 +144,8 @@ windows = { version = "0.62.2", features = [
   "Win32_UI_Shell",
   "Win32_System_Com",
   "Win32_System_Threading",
+  # M1S27：只读 Job 探测（IsProcessInJob），不创建 Job/AppContainer（F18 完整编排留 M2）。
+  "Win32_System_JobObjects",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
