@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 检查点 diff 同屏视图（M1S12，F4 前端）。
  *

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 待决审批 hook（M1S16）。
  *

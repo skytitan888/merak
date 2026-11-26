@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! MCP 配置域错误（E5S2）。
 //!
 //! 错误消息只携带 server id / 变量名等标识，绝不携带密钥值；

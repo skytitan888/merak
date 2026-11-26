@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! SQLite 连接单例与迁移入口（E3S3）。
 //!
 //! - [`Db`] 内部用 `Mutex<Connection>` 串行化访问，可作为 Tauri `State<Db>` 共享（Send + Sync）。

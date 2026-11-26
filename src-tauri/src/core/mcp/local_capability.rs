@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 本地 MCP server 能力白名单与工具目录（M1S20 / F6）。
 //!
 //! 安全模型（最小权限默认开，见 ADR-0041）：

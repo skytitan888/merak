@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // E2S5 组件库统一 barrel。导入路径：import { Button, Input } from '../../components/ui';
 // 样式经 styles.ts 的 glob eager 侧效应统一加载，组件文件自身不 import CSS。
 import './styles';

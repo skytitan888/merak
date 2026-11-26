@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 全局审批中心（M1S11）：把 M1S16 的待决审批数据流接到硬暂停弹窗。
  *

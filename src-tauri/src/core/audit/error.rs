@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 审计模块错误类型（E5S3 最小集，E3S5 再扩展策略面）。
 
 /// 审计写入/查询失败。

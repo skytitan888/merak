@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 纯函数 unified diff 解析（M1S12，F4 前端）。
  *

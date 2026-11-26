@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 一级导航路由（E2S3）。
  *

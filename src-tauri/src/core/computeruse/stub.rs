@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 非 Windows 平台的 UIA 执行器桩。
 //!
 //! UIA 是 Windows 专属能力；macOS（AX）/Linux（AT-SPI）在路线图上另立模块。

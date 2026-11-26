@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 流式请求取消令牌（E4S1）。
 //!
 //! 设计为可廉价 Clone 的共享句柄（内部 Arc<AtomicBool>）：命令层每个会话持有一份，

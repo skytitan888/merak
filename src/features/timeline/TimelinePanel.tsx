@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * timeline 折叠面板（E4S6 建 / M1S8 接真实发射点）。
  *

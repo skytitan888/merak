@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 对话状态 hook（E4S4 流式 + E4S5 持久化）。
  *

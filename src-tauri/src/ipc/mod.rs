@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! IPC 契约层（E3S1）。
 //!
 //! 所有跨 Rust ↔ TypeScript 边界的类型与命令在此登记，由 tauri-specta 生成

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // M1S13：通用焦点陷阱。打开期间把 Tab/Shift+Tab 循环限制在容器内，关闭时还原触发元素焦点。
 // 从 ApprovalDialog 的局部实现上移为通用 hook，供 Modal 内置使用；容器由调用方以 ref 提供，
 // 不再依赖 document.querySelector，避免多弹层时选错节点。

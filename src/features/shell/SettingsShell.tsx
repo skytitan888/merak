@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 设置中心五层骨架（E2S4）。
  *

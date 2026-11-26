@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 事件订阅 hook（E3S6）。
  *

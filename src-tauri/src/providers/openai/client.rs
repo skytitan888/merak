@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! OpenAI 兼容 Chat Completions adapter（E4S2）。
 //!
 //! 同一个 [`OpenAiChatProvider`] 同时承载三种厂商形态，差异只在 base URL 与鉴权：

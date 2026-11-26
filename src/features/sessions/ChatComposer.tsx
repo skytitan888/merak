@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 对话输入区（E4S4）。
  *

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 全局快捷键（E2S7）。
 //!
 //! 设计见 ADR-0023：M0 不引入 `tauri-plugin-global-shortcut`（本机离线拉取有 TLS/安全软件

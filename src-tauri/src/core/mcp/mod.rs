@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! MCP 配置领域（E5S2）：server 配置的持久化与密钥注入，纯 Rust、tauri 无关。
 //!
 //! - [`config`]：`McpServerConfig` 领域类型、`McpConfigStore` 仓储（SQLite + SecretStore 组合）。

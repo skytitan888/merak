@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 结构化日志底座（E1S6）。
 //!
 //! 设计约束（见 ADR-0016）：

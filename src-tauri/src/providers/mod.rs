@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! Provider 抽象层（E4S1）。
 //!
 //! tauri-free 的模型接入接缝：[`provider::ChatProvider`] trait 定义流式对话能力，

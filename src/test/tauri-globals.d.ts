@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * Tauri 2 注入到 WebView 的运行时全局（仅测试路径使用）。
  *

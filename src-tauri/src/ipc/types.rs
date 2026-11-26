@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 跨 IPC 边界的共享 DTO（E3S1 代表性定型集）。
 //!
 //! 设计约束：

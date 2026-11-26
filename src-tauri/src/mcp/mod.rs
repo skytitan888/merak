@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! MCP（Model Context Protocol）client 子系统。
 //!
 //! 落地进度：

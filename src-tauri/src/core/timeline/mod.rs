@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! timeline 步骤节点强类型与真实发射（M1S8 / F2）。
 //!
 //! M0（E4S6）只在前端用 mock 固定了节点形状，`timeline-event` 频道在 core 侧是占位。

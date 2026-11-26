@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 未交付一级入口的占位视图（E2S3）。
  *

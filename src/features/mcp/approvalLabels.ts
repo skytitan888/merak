@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 硬暂停动作线值 → 中文展示元数据（M1S11）。
  *

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 任务级审计链数据 hook（M1S19，F10 补全）。
  *

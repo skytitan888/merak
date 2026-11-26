@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // 生成 Merak M0 占位图标源图（1024x1024 PNG），零外部依赖（仅 node:zlib/node:fs）。
 // M1 品牌设计定稿后用真实 1024 源图替换，再跑 `pnpm tauri icon` 重新生成全套。
 // 设计：indigo-600 底（#4f46e5，与 --color-accent-bg 同源）+ 居中白色圆环（抽象"工作台/聚焦"标记）。

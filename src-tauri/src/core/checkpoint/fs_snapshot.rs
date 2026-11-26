@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 非 git 目录的通用快照与回滚（M1S18，F4 通用场景）。
 //!
 //! 设计基线（详见 ADR-0038）：

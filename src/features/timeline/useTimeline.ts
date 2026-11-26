@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * timeline 状态 hook（M1S8 起接真实 Rust 发射点，M1S9 起挂载即重放历史）。
  *

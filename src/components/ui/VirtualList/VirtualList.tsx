@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // M1S13：定高虚拟列表。容器滚动时只渲染视口附近窗口内的行，外层撑出完整高度，
 // 保证滚动条与真实长列表一致。窗口计算抽到 computeVirtualWindow 纯函数便于单测。
 import { useEffect, useRef, useState, type ReactNode } from 'react';

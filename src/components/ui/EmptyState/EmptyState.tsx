@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // E2S5 基础组件：EmptyState（空数据态）。图标可选、标题+描述+可选动作。
 import type { ReactNode } from 'react';
 

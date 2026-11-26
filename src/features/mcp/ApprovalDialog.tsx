@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 分级审批硬暂停弹窗（M1S11，F3 前端）。
  *

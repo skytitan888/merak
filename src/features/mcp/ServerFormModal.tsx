@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * MCP server 创建/编辑对话框（E5S4）。
  * 受控 Modal：open/onClose 由父级管理；提交成功后父级刷新列表并关闭。

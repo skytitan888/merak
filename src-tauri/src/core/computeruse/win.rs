@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! Windows UIA 动作执行器（M1S25）。
 //!
 //! 承接 ADR-0028 spike 结论：in-process UIA（CoCreateInstance→ElementFromHandle→

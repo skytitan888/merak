@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 权限与安全设置视图（M1S19，F10 补全）：任务级审计链查询与 JSONL 导出。
  *

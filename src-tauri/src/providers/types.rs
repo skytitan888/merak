@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! Provider 领域类型（E4S1）。
 //!
 //! 分层约定（与 core 一致）：这些是**领域层类型**，只服务 Rust 内部，不 derive serde/specta，

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! Merak core library（M0 骨架）。
 //!
 //! E1S2：Tauri Builder 入口。core/ 下各模块（config/storage/vault/audit/policy）、

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! timeline 节点的 SQLite 仓储（M1S9 / F2 持久化重放）。
 //!
 //! 职责：

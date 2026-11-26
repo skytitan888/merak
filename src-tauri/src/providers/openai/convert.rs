@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 领域类型 ↔ OpenAI wire DTO 的纯函数转换，以及 SSE 分片到 [`StreamEvent`] 的映射。
 //!
 //! 本模块不做任何网络 IO，全部是确定性纯函数，单测可无 mock 完整覆盖。HTTP 薄层

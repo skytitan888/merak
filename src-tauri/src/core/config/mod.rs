@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 应用配置持久化（E3S2）。
 //!
 //! 职责：

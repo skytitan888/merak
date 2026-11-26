@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 配置层错误。E1S6 起与 storage 同策略，用 `thiserror` 派生，替代手写 From/Display。
 
 /// 配置读写/迁移错误。

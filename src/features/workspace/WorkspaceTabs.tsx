@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 主工作区标签容器（M1S10）。
  *

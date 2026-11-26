@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 本地 MCP server 的 in-process 工具后端（M1S20 / F6）。
 //!
 //! 设计定位（见 ADR-0041）：不拉起 rmcp loopback 子进程（rmcp `server` feature 仅测试用），

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! Provider 配置领域（E4S2）：模型 provider 配置的持久化与密钥注入，纯 Rust、tauri 无关。
 //!
 //! - [`config`]：[`ProviderConfig`] 领域类型、[`ProviderKind`] 厂商枚举、

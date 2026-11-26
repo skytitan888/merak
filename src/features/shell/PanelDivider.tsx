@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 中栏宽度拖拽分隔条（E2S2 自研 ResizablePanels，无第三方库）。
  *

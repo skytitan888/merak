@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! Anthropic Messages API adapter（E4S2）。
 //!
 //! - [`client::AnthropicChatProvider`]：实现 [`crate::providers::ChatProvider`]，走官方

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 会话管理领域模块（E4S5）：会话与消息的 SQLite 仓储、领域类型与错误。
 //!
 //! - [`SessionStore`] 承载新建/列表/重命名/删除/追加消息/读历史，重启后由 SQLite 完整恢复。

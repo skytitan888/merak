@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! worktree 检查点与回滚（M1S17，F4 编码场景）。
 //!
 //! 设计基线（详见 ADR-0037）：

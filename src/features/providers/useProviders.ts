@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * Provider 数据 hook（E4S2）。
  *

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // E2S5 基础组件：Select。基于原生 <select> 保证键盘与读屏行为，仅做视觉与状态封装。
 import { forwardRef, useId, type SelectHTMLAttributes } from 'react';
 

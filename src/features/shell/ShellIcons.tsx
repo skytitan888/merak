@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * AppShell 线性图标集（E2S2）。统一 24×24 viewBox、1.5px 描边、currentColor，
  * 符合 DESIGN.md「线性图标统一 1.5px 描边」。仅承载导航/外壳所需的最小集合，不引图标库。

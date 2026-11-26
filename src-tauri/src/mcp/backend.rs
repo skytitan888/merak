@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 工具后端抽象（E5S3）。
 //!
 //! 把"向某个 MCP server 列工具/调工具"抽象成 trait，使 [`super::McpRuntime`] 的

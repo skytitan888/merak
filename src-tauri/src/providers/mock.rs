@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 内存 MockProvider（E4S1 测试与后续 UI 联调的离线后端）。
 //!
 //! 不做任何网络 IO：把一段固定回复按词切成 TextDelta，再发 Done。

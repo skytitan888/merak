@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * MCP 错误码 → 中文可诊断文案（M1S16 起）。
  *

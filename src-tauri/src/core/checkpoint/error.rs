@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 检查点域错误（M1S17）。
 //!
 //! 与 `core::session::error` 同一纪律：底层存储/进程错误归一为稳定字符串，

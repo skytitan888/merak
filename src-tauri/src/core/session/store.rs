@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 会话与消息的 SQLite 仓储（E4S5）。
 //!
 //! 职责（验收：新建/列表/重命名/删除/持久化，重启完整恢复）：

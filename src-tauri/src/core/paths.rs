@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 文件系统路径守卫（E1S5）。
 //!
 //! 只放与 Tauri/IPC 无关的纯路径判定，供测试基建与后续「工作区根定位」复用。

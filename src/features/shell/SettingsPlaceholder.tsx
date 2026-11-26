@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 设置中心未交付分区的静态占位（E2S4）。
  *

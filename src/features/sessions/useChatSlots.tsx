@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 对话区编排 hook（E4S4 流式 + E4S5 会话管理 + E2S2 外壳 + E2S3 路由）。
  *

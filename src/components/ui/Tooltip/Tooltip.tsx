@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // E2S5 基础组件：Tooltip。hover 与键盘 focus 都触发，role="tooltip"。
 // M1S13：打开前按视口空间做碰撞翻转（上方放不下且下方更宽裕则翻到下方），
 // 定位决策抽到 computeTooltipPlacement 纯函数，组件只负责测量与接线。

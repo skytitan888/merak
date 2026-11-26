@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // E2S3 一级导航与路由：App 是路由 + 外壳（AppShell）的唯一装配点。
 // 生产构建剔除 style-guide：import.meta.env.DEV 保证路由与 chunk 不进 release。
 import type { ReactNode } from 'react';

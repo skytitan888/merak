@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * IPC 唯一入口（E3S1）。
  *

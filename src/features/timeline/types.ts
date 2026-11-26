@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * timeline 步骤节点类型与解析（E4S6）。
  *

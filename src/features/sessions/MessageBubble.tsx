@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 单条消息气泡（E4S4）。
  *

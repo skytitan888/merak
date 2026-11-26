@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * AppShell 布局常量与 token 读取（E2S2）。
  *

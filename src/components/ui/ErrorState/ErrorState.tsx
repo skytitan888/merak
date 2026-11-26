@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // E2S5 基础组件：ErrorState（错误态）。含标题、可诊断信息（错误码）、重试与复制按钮。
 // 对齐 DESIGN.md：error = 可重试 + 诊断复制；错误色只作强调，语义同时由文字与图标承载。
 import type { ReactNode } from 'react';

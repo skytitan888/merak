@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! Provider 层结构化错误（E4S1）。
 //!
 //! 错误码是跨层稳定契约：ipc 层后续把它映射成 `AppError`，前端据码映射文案与文档链接。

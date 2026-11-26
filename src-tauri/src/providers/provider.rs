@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! Provider 抽象 trait（E4S1）。
 //!
 //! 这是 M0 所有模型接入的接缝：E4S2 的 OpenAI / Anthropic / OpenAI-compatible adapter

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 共享 TLS/HTTP 装配（E4S2）。
 //!
 //! # 为什么不用 reqwest 默认 TLS

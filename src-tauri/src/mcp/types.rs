@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! MCP 运行时领域类型（E5S3）。
 //!
 //! 与 IPC DTO 分离：本模块类型不 derive specta/tauri，仅描述运行时内部数据流；

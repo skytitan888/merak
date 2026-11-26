@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // M1S13：定高虚拟列表的窗口计算（纯函数，无 DOM 依赖，jsdom 可直接单测）。
 // 只渲染视口附近 [startIndex, endIndex) 的行，用总高占位 + 偏移保证滚动条与真实长列表一致。
 

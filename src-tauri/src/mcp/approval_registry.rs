@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 跨进程审批注册表与 IPC 人工通道（M1S16，F3）。
 //!
 //! M1S14 的 [`super::approval::ApprovalPrompter`] 只提供测试替身与失败关闭默认实现；

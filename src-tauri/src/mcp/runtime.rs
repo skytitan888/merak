@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! MCP 工具调用运行时（E5S3）。
 //!
 //! 编排 LLM `tool_call` 的完整链路：

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! Anthropic Messages API adapter（E4S2）。
 //!
 //! 与 [`crate::providers::openai::client::OpenAiChatProvider`] 同构，差异只在：

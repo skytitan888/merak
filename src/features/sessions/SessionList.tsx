@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 会话侧栏（E4S5）：搜索 + 新建 + 会话列表（重命名/删除）。
  *

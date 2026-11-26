@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 会话列表数据 hook（E4S5）。
  *

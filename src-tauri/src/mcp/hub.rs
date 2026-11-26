@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! MCP 应用服务（E5S4）：IPC 层与 MCP 子系统之间的唯一门面。
 //!
 //! 职责：

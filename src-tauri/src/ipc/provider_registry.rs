@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! Provider 运行时注册表（E4S2）。
 //!
 //! 把 core 侧的 [`ProviderConfigStore`]（SQLite + vault）装配成可实际发请求的

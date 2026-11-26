@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 密钥保险库（E3S4）。
 //!
 //! 分层：

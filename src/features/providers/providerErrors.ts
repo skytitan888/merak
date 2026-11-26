@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * Provider 错误码 → 中文可诊断文案 + 文档锚点（E4S3）。
  *

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 权限策略引擎骨架（E3S7）。
 //!
 //! 职责（M0 只建模型与纯函数求值，不接执行面、不做 IPC 暴露）：

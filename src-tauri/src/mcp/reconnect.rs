@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 可重连后端与故障隔离包装（E5S4）。
 //!
 //! 设计：

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // E2S5 基础组件：Modal。受控开关，Esc 关闭、点遮罩关闭、role=dialog + aria-modal。
 // M1S13：焦点陷阱（Tab/Shift+Tab 循环、打开移入/关闭还原焦点）内建进 Modal，
 // 经共享 useFocusTrap 实现，业务弹窗（如审批硬暂停）不再各自补陷阱。

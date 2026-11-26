@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // E2S5 基础组件：Toast + ToastViewport。
 // ToastViewport 是全局 aria-live 容器（E2S6 全局 live region 的落点）；Toast 为单条消息。
 // 队列/自动消失编排由调用方或后续 Story 负责，本组件只保证语义与五态外观。

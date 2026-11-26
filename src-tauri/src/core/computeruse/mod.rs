@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! computer-use 动作执行器核心（M1S25）。
 //!
 //! 本模块是平台无关层：定义受控动作、统一结果/错误模型、执行器与观察者端口，

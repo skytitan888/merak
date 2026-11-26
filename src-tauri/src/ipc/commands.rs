@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! IPC 命令与事件登记集（E3S1 代表性切片）。
 //!
 //! E3S1 只定型契约与调用链，不接真实存储/网络：命令体返回占位数据或 `NotImplemented`，

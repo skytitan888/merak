@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // M1S13：Tooltip 碰撞翻转的纯定位决策（无 DOM 依赖，便于在 jsdom 单测）。
 // 默认在锚点上方居中；上方空间不足且下方更宽裕时翻到下方，避免气泡被视口顶部裁切。
 

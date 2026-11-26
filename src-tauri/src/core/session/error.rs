@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 会话域错误（E4S5）。
 //!
 //! 错误消息只携带 session id 等标识，不携带消息正文等用户内容；

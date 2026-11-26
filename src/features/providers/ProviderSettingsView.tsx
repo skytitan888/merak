@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * Provider 设置主视图（E4S2）：provider 列表的五态组装层（loading/error/empty/ready + 动作反馈）。
  * 结构对齐 McpSettingsView 的全屏三段式：header（导航+全局动作）/ 滚动列表 / 无 footer。

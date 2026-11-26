@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 领域类型 ↔ Anthropic wire DTO 的纯函数转换，以及有状态的流式事件解析器。
 //!
 //! 与 OpenAI adapter 一样，本模块不做任何网络 IO。差异点：

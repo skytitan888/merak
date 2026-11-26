@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // E2S5 基础组件：Button。五态通过 props 显式表达（default/loading/disabled 为主，
 // success/error 走 variant；empty 不属于按钮，由 EmptyState 组件承载）。
 // 颜色/间距/圆角只引用 design token，禁止硬编码（DESIGN.md Components 纪律）。

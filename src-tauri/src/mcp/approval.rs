@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 真实审批拦截器（M1S14，F3 核心）。
 //!
 //! 把 [`crate::core::policy::PolicyEngine`] 的硬暂停求值接进 [`super::ApprovalGate`]，

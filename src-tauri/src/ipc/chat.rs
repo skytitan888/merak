@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 对话运行时（E4S4/E4S2）：把 [`ChatProvider`] 的流式输出经 [`EventBus`] 桥接成领域事件。
 //!
 //! 本模块是 IPC 层的**应用服务**：它持有一个 [`ChatProvider`] trait object（离线

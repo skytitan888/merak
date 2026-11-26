@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! tauri-specta 构建器装配（E3S1）。
 //!
 //! 单一收集点：命令/事件的宏登记在 [`crate::ipc::commands::register`] 内完成

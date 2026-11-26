@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! OpenAI 兼容 adapter（E4S2）。
 //!
 //! - [`client::OpenAiChatProvider`]：实现 [`crate::providers::ChatProvider`]，承载官方 OpenAI

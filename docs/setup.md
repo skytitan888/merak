@@ -694,3 +694,14 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 三个测试坑：①clippy cmp_owned/op_ref——BSTR 与 `name.as_str()` 直接比较，勿 to_string 分配也勿多余取引用②并行测试重复 RegisterClassW 返 atom=0+ERROR_CLASS_ALREADY_EXISTS(1410)，按“已存在则复用”处理，非该错误才 panic③UIA Client STA 亲和致并行 CUIAutomation 间歇 E_FAIL(0x80004005)，进程内 `UIA_TEST_LOCK` 让集成测试串行（纯逻辑测试不持锁）；空选择器在 execute_action 入口先校验，错误码不被下游环境错误掩盖。
 - 门禁：cargo check/clippy --all-targets -D warnings/fmt 净；`cargo test --lib` 224 passed/0 failed（基线 212 + computeruse 12：平台无关 7 + error 2 + Windows UIA 集成 3，其中真实 ValuePattern/InvokePattern in-process 验证）。
 - 边界：跨应用 Store/XAML 与 Job Object 隔离验收移 M1S28 非沙箱真机/CI；M1S26 VLM 兜底无树场景；物理键鼠合成不在本卡。
+
+## 54. 双许可治理与 SPDX 仓库治理（M1S29，2026-11-26 落地，详见 ADR-0046）
+
+- 范围：开源发布前置（F16/ADR-0002）——根 LICENSE（MIT 全文）+ LICENSE-FSL.md（FSL-1.1-MIT 轨道占位，不凭记忆复刻法律文本，指向 fsl.software/trycua）；CONTRIBUTING.md（双许可/SPDX/门禁/conventional commit/CLA 预告）；.github/ISSUE_TEMPLATE（bug/feat + config.yml blank_issues_enabled=false）、pull_request_template.md（测试证据+许可确认+依赖兼容）。
+- SPDX 检查器 scripts/check-license-headers.mjs（零依赖 Node ESM）：扫 src-tauri/src、src、scripts 的 .rs/.ts/.tsx/.js/.mjs/.cjs，排除 node_modules/target/dist/.toolchain/gen 与生成物 bindings.ts；缺头或缺 LICENSE 文件 exit 1；--fix 自动补 `// SPDX-License-Identifier: MIT`（shebang 插其后）；package.json 加 license:check/license:fix。
+- 存量一次性补头 162 个自有源；Rust 内层属性 `#![...]` 必须在 item 前，SPDX 是普通 `//` 注释放属性前合法，cargo check --lib 验证零影响；负向测试（建无头探针文件）确认 exit1 拦截后删除。
+- 依赖报告 scripts/gen-license-report.mjs（零依赖）：离线解析 Cargo.lock（547 crate，因 lock 无 license 字段统一 NOASSERTION，注明 cargo deny 复核，绝不臆造）+ pnpm store package.json（401 npm 包按真实字段统计：MIT341/ISC21/Apache-2.0 19 等，缺省 NOASSERTION），输出 docs/third-party-licenses.md（988 行）。
+- CI 接线：.github/workflows/ci.yml 在 Windows full-gate 的 Web gate 前加 License header gate（pnpm license:check），不引第三方 action。
+- 踩坑：①首版扫描误用 readFileSync 致扫 0 文件，改 readdirSync 递归②JSDoc 注释里写 `**/` 序列会提前终止块注释（SyntaxError strict reserved word），改措辞避开 `*/`③eslint no-unused-vars 报 headerFor(file) 未用参（所有语言头相同），重构为无参 licenseHeader()④pwsh 控制台 GBK 显示生成的 md 乱码是代码页问题，Node 写文件是 UTF-8，须用 read 工具核实。
+- 门禁：pnpm lint:web 净、pnpm test 18 文件 86 例全过（补头不破坏测试）、cargo check --lib 净、license:check OK 164。
+- 边界：Rust crate 具体 SPDX 待 cargo deny；FSL 正式文本+CLA bot 留 M2 外部贡献前；新增源码目录/语言要更新检查器 SCAN_ROOTS/INCLUDE_EXT；依赖报告是生成产物，升级后手动重跑。

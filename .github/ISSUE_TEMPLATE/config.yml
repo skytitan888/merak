@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 架构决策记录（ADR）
+    url: https://github.com/skytitan888/merak/tree/main/docs/adr
+    about: 提 issue 前先查 ADR，许多设计取舍已有定论。
+  - name: 安全漏洞
+    url: https://github.com/skytitan888/merak/security/advisories/new
+    about: 安全问题请走私有安全公告，不要在公开 issue 披露细节。

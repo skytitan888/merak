@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * Vitest 全局测试装配（E1S5）。
  *

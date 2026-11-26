@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 数据库 schema 与版本迁移。
 //!
 //! 设计：

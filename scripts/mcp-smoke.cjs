@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // E5S5 MCP stdio 冒烟（NDJSON 分帧）——社区 MCP server 的免编译秒级连通性/排障脚本。
 //
 // 关键线协议：MCP TS SDK v2（@modelcontextprotocol/server 2.x）的 stdio transport 已弃用

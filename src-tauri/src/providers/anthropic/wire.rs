@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! Anthropic Messages API 线协议 DTO（E4S2）。
 //!
 //! 仅用于 adapter 边界的序列化/反序列化，与厂商无关的领域类型

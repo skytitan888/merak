@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! MCP 运行时错误类型（E5S3）。
 //!
 //! 稳定错误码前缀 `mcp.runtime.*`，与配置域的 `mcp.invalid_config` 等区分；

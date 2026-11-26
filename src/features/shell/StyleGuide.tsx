@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // E2S1 dev-only Style guide（拆解文档 §5 验收：Style guide 路由，仅 dev 可见）。
 // E2S5 起追加基础组件库展示区（10 组件 × 五态）。
 // 零路由依赖：通过 location.hash 切换（#/style-guide）；E2S3 起由 App 的 useRoute 保留该未识别 hash。

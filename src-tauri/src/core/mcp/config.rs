@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! MCP server 配置领域类型与 SQLite 仓储（E5S2）。
 //!
 //! 安全模型（见 ADR-0012）：

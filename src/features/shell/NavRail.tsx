@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 左侧窄导航栏（E2S2 结构 / E2S3 接正式路由）。DESIGN.md IA 的 7 入口：
  * 会话/智能体/看板/知识库/市场/设备配对/设置。

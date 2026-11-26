@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 单个 provider 卡片（E4S2）：厂商徽章 + 密钥状态 + 连接测试 + 可展开模型列表。
  *

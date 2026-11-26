@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! Provider 配置领域类型与 SQLite 仓储（E4S2）。
 //!
 //! 安全模型（与 `core::mcp::config` 同一纪律，见 ADR-0012）：

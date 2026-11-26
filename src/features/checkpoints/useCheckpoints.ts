@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 检查点与目录快照的数据 hook（M1S12，F4 前端）。
  *

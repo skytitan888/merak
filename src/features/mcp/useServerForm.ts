@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * MCP server 表单状态 hook（E5S4）。
  *

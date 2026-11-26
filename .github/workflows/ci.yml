@@ -118,6 +118,11 @@ jobs:
           TEST_TMPDIR: ${{ runner.temp }}
         run: cargo test --no-fail-fast
 
+      # SPDX 许可头与许可文件存在性门禁（M1S29）：缺头/缺 LICENSE 即 fail，不引第三方 action。
+      - name: License header gate
+        if: matrix.full-gate
+        run: pnpm license:check
+
       - name: Web type/lint/format gate
         if: matrix.full-gate
         run: pnpm lint:web

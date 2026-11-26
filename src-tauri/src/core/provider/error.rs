@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! Provider 配置域错误（E4S2）。
 //!
 //! 错误消息只携带 provider id 等标识，绝不携带密钥值；底层存储/保险库错误经

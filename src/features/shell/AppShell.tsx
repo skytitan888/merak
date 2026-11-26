@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 应用外壳 AppShell（E2S2）：窄导航 rail ｜ 可拖拽中栏（会话列表）｜ 主工作区。
  *

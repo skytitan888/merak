@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // E2S5 基础组件：Badge。语义色调 + 中性/accent；颜色不单独承载信息，文案同时表义。
 import type { HTMLAttributes, ReactNode } from 'react';
 

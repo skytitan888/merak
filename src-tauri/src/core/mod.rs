@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! Merak 领域核心层：与 Tauri / IPC 传输解耦的纯 Rust 业务能力。
 //!
 //! 分层约定：

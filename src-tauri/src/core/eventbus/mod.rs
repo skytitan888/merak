@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 进程内事件总线（E3S6）。
 //!
 //! 设计约束：

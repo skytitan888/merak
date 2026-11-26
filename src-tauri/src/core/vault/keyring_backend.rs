@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! keyring 生产后端（E3S4）：把 [`SecretStore`] 接到操作系统原生凭据库。
 //!
 //! - Windows：Credential Manager（windows-native-keyring-store）

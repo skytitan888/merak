@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * Tauri 运行时测试替身（E1S5「Tauri 测试模式」）。
  *

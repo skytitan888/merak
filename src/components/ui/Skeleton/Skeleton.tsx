@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // E2S5 基础组件：Skeleton（loading 态骨架屏）。aria-busy + aria-label 让读屏播报加载中。
 // reduced-motion 由 tokens.css 全局把动画时长归零，无需组件内处理。
 export interface SkeletonProps {

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 持久化层错误。E1S6 起用 `thiserror` 派生 `Display`/`Error`/`From`，
 //! 替代早期手写样板；稳定错误码仍由 IPC 层映射为 `AppError`（本层不依赖 tauri）。
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // E2S5 基础组件：Input。受控/非受控皆可，label 与提示文本经 aria-* 与输入框关联。
 // 状态：default / disabled / error（红框+提示）/ success（绿框+提示）；loading 由调用方
 // 配合 Skeleton 表达，输入框本身不内置 spinner。

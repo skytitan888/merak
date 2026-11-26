@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 纯 SSE（Server-Sent Events）帧解码器（E4S1）。
 //!
 //! 只负责把任意切分的字节流还原成 SSE 事件，不做任何 IO、不绑定具体厂商 JSON。

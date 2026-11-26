@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! computer-use 动作执行器的统一错误模型（M1S25）。
 //!
 //! 稳定错误码（[`ComputerUseError::code`]）是跨 IPC/前端的契约：前端按码本地化，

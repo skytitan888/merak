@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 密钥存储抽象（E3S4）。
 //!
 //! Merak 自身只依赖这个 trait，不直接耦合 keyring/平台 API：

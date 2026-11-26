@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 //! 生产用 rmcp stdio 工具后端（E5S3）。
 //!
 //! 每个配置的 MCP server 拉起一个 stdio 子进程，经 `TokioChildProcess` 建立 rmcp 连接，

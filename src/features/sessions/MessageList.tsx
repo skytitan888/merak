@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 /**
  * 消息列表（E4S4）。
  *

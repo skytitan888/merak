@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import { useEffect, useRef, useState } from 'react';
 
 import { BREAKPOINT_NARROW, BREAKPOINT_WIDE, tierFromWidth, type ShellTier } from './layout';
