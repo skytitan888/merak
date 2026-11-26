@@ -682,3 +682,15 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 踩坑：clippy E0063 create_session DTO 漏 archived、chat.rs unused import（移测试模块）；tsc 既有测试 SessionSummary 字面量补 archived；eslint array-type 禁 ReadonlyArray 改 readonly T[]、require-await（无 await 的 act 去 async）；useAuditChain 拉会话用 listSessions(null,'all') 避免漏掉归档任务。
 - 门禁：cargo test --lib 212 passed（基线 210 + 归档/分页 2 测试组）、clippy -D warnings 净、fmt 净；pnpm lint:web exit 0、pnpm test 18 文件 86 例全过（新增 useChat 分页 4 例、useSessions 归档 1 例）。
 - 边界：归档不级联消息、不删 FTS 行，All/Archived 范围仍可标题搜索；offset 深翻性能留后（keyset 游标）；jsdom 不做真实滚动，触顶几何还原靠逻辑测，真机滚动留 M1S2 WebView E2E。
+
+## 53. M1S25 UIA 动作执行器（失败安全停机）
+
+- 范围：`core::computeruse` 平台无关层（动作/选择器/结果/错误模型、`UiaActionExecutor` trait、`run_plan` 失败停机、`ActionObserver` 端口）+ Windows UIA 实现 `win.rs` + 非 Windows `stub.rs`；纯 Rust，无 IPC/bindings/schema/前端变更，零新依赖（windows 0.62.2 特性已在 M1S24 就位）。
+- 动作枚举 `ComputerAction`（serde tag=snake_case）：`invoke`（InvokePattern 后台点击）、`input_text`（ValuePattern 后台写入+回读校验）；`ElementSelector` 用逻辑控件名（edit/button）映射 UIA ControlTypeId，不泄漏 Win32 常量。
+- 失败停机：`run_plan` 逐动作执行，任一 Err 立即返回、后续动作绝不调用执行器；开始/成功/失败经 `ActionObserver` 三回调上报（默认 NoopObserver），已完成动作必有事件，不留无记录半完成；timeline/审计接缝留 M1S28 实现 observer 接入。
+- 焦点缓解（ADR-0028 移交项）：InputText 前后采样 GetForegroundWindow，SetValue 激活宿主则 best-effort SetForegroundWindow 还原；写入强制 CurrentValue 回读比对，不一致按 `computeruse.uia_failure` 失败关闭。
+- unsafe 纪律：仅 win.rs 模块级 `#![allow(unsafe_code)]`，每 unsafe 块就近 SAFETY；HWND 裸指针不 Send，newtype `SendHwnd(isize)` + unsafe impl Send/Sync（句柄是内核对象可跨线程）满足执行器 Send+Sync；非 Windows stub 任何动作返 `computeruse.not_supported` 失败关闭。
+- 错误码稳定契约：`computeruse.invalid_argument/element_not_found/pattern_unsupported/uia_failure/not_supported`，前端按码本地化不解析 message。
+- 三个测试坑：①clippy cmp_owned/op_ref——BSTR 与 `name.as_str()` 直接比较，勿 to_string 分配也勿多余取引用②并行测试重复 RegisterClassW 返 atom=0+ERROR_CLASS_ALREADY_EXISTS(1410)，按“已存在则复用”处理，非该错误才 panic③UIA Client STA 亲和致并行 CUIAutomation 间歇 E_FAIL(0x80004005)，进程内 `UIA_TEST_LOCK` 让集成测试串行（纯逻辑测试不持锁）；空选择器在 execute_action 入口先校验，错误码不被下游环境错误掩盖。
+- 门禁：cargo check/clippy --all-targets -D warnings/fmt 净；`cargo test --lib` 224 passed/0 failed（基线 212 + computeruse 12：平台无关 7 + error 2 + Windows UIA 集成 3，其中真实 ValuePattern/InvokePattern in-process 验证）。
+- 边界：跨应用 Store/XAML 与 Job Object 隔离验收移 M1S28 非沙箱真机/CI；M1S26 VLM 兜底无树场景；物理键鼠合成不在本卡。

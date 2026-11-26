@@ -14,6 +14,7 @@
 
 pub mod audit;
 pub mod checkpoint;
+pub mod computeruse;
 pub mod config;
 pub mod eventbus;
 pub mod logging;
