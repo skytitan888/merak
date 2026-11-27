@@ -78,7 +78,14 @@ export function NavRail({ expanded, activeId, onToggleCollapse }: NavRailProps):
               <li key={item.id} className="mk-shell__rail-li">
                 <Tooltip content={item.disabledReason}>
                   <span className="mk-shell__rail-tooltip-host">
-                    <button type="button" className={className} disabled aria-disabled="true">
+                    <button
+                      type="button"
+                      className={className}
+                      disabled
+                      aria-disabled="true"
+                      // 收起态仅图标无文本节点，显式可访问名避免 focusable-no-name。
+                      aria-label={item.label}
+                    >
                       {inner}
                     </button>
                   </span>
@@ -93,6 +100,8 @@ export function NavRail({ expanded, activeId, onToggleCollapse }: NavRailProps):
                 className={className}
                 href={item.href}
                 aria-current={item.id === activeId ? 'page' : undefined}
+                // 收起态仅图标无文本节点，显式可访问名（与展开态可见文本一致）。
+                aria-label={item.label}
               >
                 {inner}
               </a>

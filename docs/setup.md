@@ -775,3 +775,19 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 坑 3：编辑测试块时一度覆盖掉 mod tests 的闭合 } 致 unclosed delimiter，补回。
 - 坑 4：全局 set_global_default 只能一次，subscriber 集成测试改用 tracing::dispatcher::with_default(&Dispatch::new(subscriber),..) 局部 dispatch 驱动完整 new_span/enter/event/exit/drop，不污染全局。
 - 门禁：cargo check/clippy --all-targets -D warnings/fmt 净；cargo test --lib 268 passed（基线 262+logging 新增 6：format 解析、text/JSON 渲染、双格式 redact、span 链覆盖、局部 dispatch 集成，logging 模块 8→14 测试）；bindings 无 diff 故不跑前端门禁。
+
+## 61. M1S2 Playwright + Tauri shim 无头 E2E 与 axe 门禁（2026-11-27，详见 ADR-0053）
+
+- 范围：纯前端测试工具链（Playwright + @axe-core/playwright，仅 devDependency）+ CI，零生产依赖、零 IPC/schema/bindings/Rust 变更；验收=登录外主流程 CI 无头通过 + axe 零 critical/serious。
+- 装包（用户授权联网）：@playwright/test@1.65.1 + @axe-core/playwright@4.14.1；pnpm .cmd 绕开 npm.ps1 的 PowerShell 执行策略拦截；`pnpm exec playwright install chromium` 落 ms-playwright（headless shell 159），沙箱未拦，本地可真跑无头，不全推 CI。
+- 架构：否决 Tauri WebDriver（要编译 Rust+平台 webdriver 太重）。Playwright 起 Vite dev(1420)，每个 page 用 context.addInitScript 注入自包含 e2e/support/tauriShim.ts（无 Node 闭包、可序列化），挂 window.**TAURI_INTERNALS** 复刻 src/test/mockTauri.ts 的 invoke+plugin:event 契约，纯 React SPA 走真实 ipc/useEvent 路径。
+- 坑1（localhost vs 127.0.0.1）：Vite 绑 localhost，playwright.config 的 baseURL/webServer.url 若写 127.0.0.1 会致 webServer 探活 120s 超时；统一 http://localhost:1420 后通。
+- 坑2（NavRail 折叠选择器撞车）：headless 下 getByRole link 名匹配会命中对话头 .mk-chat__nav 的「MCP 设置」而非一级导航，且收起态链接无文本名；改用结构化定位 nav[aria-label="一级导航"] a[href="#/providers"] / a[href="#/"]，不依赖展开态文本。
+- 坑3（全角 ＋）：新建按钮可访问名是「＋ 新建会话」，精确名匹配不到，正则 /新建会话/。
+- 坑4（事件频道名）：bindings makeEvent 真实频道是 kebab-case（stream-chunk-event/stream-done-event/stream-error-event），shim 初版 emit camelCase 致流式事件全丢，对齐 kebab 后通。
+- 坑5（assistant 落库）：shim 初版 send_message 只 emit 事件不写内存，落库断言失败；补 pushMessage(sessionId,'assistant',reply) 同步落库（事件仍 setTimeout 异步）。
+- 坑6（evaluate 函数剥离）：page.evaluate 跨边界只传结构化克隆，函数被剥；fixtures 的 shim() 改返纯数据快照，另加 shimMessages(page,id) 按 id 求值，spec 不内联 window.__merakE2E 函数调用。
+- 坑7（axe focusable-no-name）：NavRail 收起态 <a>/disabled <button> 内仅 SVG 无文本节点，被判 serious；给两者都补 aria-label={item.label}（与展开态可见文本一致），axe 两视图全绿，不靠放宽门禁。
+- 工具链隔离：e2e/ 与 playwright.config.ts 进 eslint ignore（Prettier 仍格式化），不进主 tsc，Playwright 自带转译；playwright-report/test-results 进 .gitignore；package.json 加 e2e/e2e:install/e2e:report。
+- CI：ci.yml 在 Vitest 后 tauri:build 前插三步（if matrix.full-gate）：cache ms-playwright（key 绑 pnpm-lock）、playwright install --with-deps chromium（Windows 无系统 deps）、pnpm e2e。
+- 门禁：pnpm lint:web 净（tsc+eslint+prettier）、pnpm test 25 文件 110 例零回归（NavRail aria-label）、pnpm exec playwright test 4 spec 8 测试约 18s 全绿（建会话/流式收发/设置导航/两视图 axe）。

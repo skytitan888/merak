@@ -16,6 +16,12 @@ export default tseslint.config(
       'src-tauri/icons/**',
       // tauri-specta 生成的绑定：内部含 specta 固定输出（type 别名/断言），不手改也不参与 lint。
       'src/lib/ipc/bindings.ts',
+      // Playwright E2E：独立工具链（自带类型检查），不纳入主 tsc/eslint 严格门禁，仅 Prettier 格式化。
+      'e2e/**',
+      'playwright.config.ts',
+      // Playwright 产物
+      'playwright-report/**',
+      'test-results/**',
     ],
   },
   js.configs.recommended,

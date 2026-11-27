@@ -10,6 +10,10 @@ node_modules
 /dist
 /dist-ssr
 *.local
+# Playwright 运行产物（trace/screenshot/video/html 报告），配置与 spec 入库
+/playwright-report
+/test-results
+/blob-report
 
 # ---- Tauri 生成物 ----
 src-tauri/gen/schemas

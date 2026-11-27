@@ -131,6 +131,23 @@ jobs:
         if: matrix.full-gate
         run: pnpm test
 
+      # ---- 浏览器端到端（M1S2）：Playwright + axe，仅 Windows 完整门禁 ----
+      # 浏览器落 GHA 缓存目录，跨 run 复用；Windows 无系统级依赖，不需要 --with-deps。
+      - name: Cache Playwright browsers
+        if: matrix.full-gate
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install Playwright Chromium
+        if: matrix.full-gate
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Playwright E2E + axe accessibility
+        if: matrix.full-gate
+        run: pnpm e2e
+
       # beforeBuildCommand 会先跑 root 的 `pnpm build`（tsc + vite），再打 msi/nsis（bundle.targets=all）。
       - name: Build Tauri app and Windows installer
         if: matrix.full-gate
