@@ -88,6 +88,14 @@ export const zhCN: Record<EnMessageKey, string> = {
   'privacy.auditNote':
     '开关的每次变更都会记录为 config_update 审计事件，可在「权限与安全」的任务审计链中追溯；默认安全值为全部关闭。',
   'privacy.auditNoteLabel': '审计说明',
+  'privacy.badge.group': '隐私姿态',
+  'privacy.badge.sectionTitle': '隐私承诺',
+  'privacy.badge.telemetryOff': '无遥测',
+  'privacy.badge.telemetryOn': '遥测已开启',
+  'privacy.badge.egressOff': '本地优先，数据不出本机',
+  'privacy.badge.egressOn': '已允许数据出境',
+  'privacy.badge.trainingOff': '不用于模型训练',
+  'privacy.badge.trainingOn': '已授权训练用途',
 
   // ── 会话 / 对话 ───────────────────────────────────────────────────
   'sessions.composer.placeholder': '给 Merak 发消息…',

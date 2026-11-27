@@ -29,6 +29,8 @@ function describeError(e: unknown): string {
 export interface UsePrivacySettingsResult {
   state: PrivacyLoadState;
   error: string | null;
+  /** 遥测开关（默认 false，只读暴露给隐私徽章，本视图不提供切换）。 */
+  telemetryEnabled: boolean;
   /** 允许数据出境（默认 false）。 */
   dataEgressEnabled: boolean;
   /** 允许本地数据用于模型训练/改进（默认 false）。 */
@@ -44,6 +46,7 @@ export interface UsePrivacySettingsResult {
 export function usePrivacySettings(): UsePrivacySettingsResult {
   const [state, setState] = useState<PrivacyLoadState>('loading');
   const [error, setError] = useState<string | null>(null);
+  const [telemetryEnabled, setTelemetryEnabled] = useState(false);
   const [dataEgressEnabled, setDataEgressEnabled] = useState(false);
   const [modelTrainingEnabled, setModelTrainingEnabled] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -56,6 +59,7 @@ export function usePrivacySettings(): UsePrivacySettingsResult {
       try {
         const config: AppConfig = await ipc.getConfig();
         if (cancelled) return;
+        setTelemetryEnabled(config.telemetryEnabled ?? false);
         setDataEgressEnabled(config.dataEgressEnabled ?? false);
         setModelTrainingEnabled(config.modelTrainingEnabled ?? false);
         setState('ready');
@@ -109,6 +113,7 @@ export function usePrivacySettings(): UsePrivacySettingsResult {
   return {
     state,
     error,
+    telemetryEnabled,
     dataEgressEnabled,
     modelTrainingEnabled,
     saving,

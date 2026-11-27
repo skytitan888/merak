@@ -804,3 +804,17 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - **E2E 同步**：tauriShim defaultConfig 升 schemaVersion 5 + language:'en'（让 I18nProvider 读到 en 与 vitest 一致），seed/默认标题/回复前缀与 4 spec 共 14 处中文断言全改英文；Playwright **8/8 全绿**。残留 CJK 仅注释、测试名与一处 fill 输入数据 '你好，E2E'（非 UI 文案）。
 - **产出**：英文 README.md（定位/特性/技术栈/布局/开发命令/i18n 章节/双许可/M1 状态）；ADR-0054（零依赖选型/扁平字典/三级回落/schema 4→5/不译边界/硬编码门禁；复数规则、日期货币本地化、RTL、超 en+zh-CN 留后）。
 - **踩坑**：①eslint no-floating-promises 要求微任务前加 void ②array-type 禁 `Array<T>`/ReadonlyArray 用 `T[]` ③mockTauriCommand handler 收整个 args 不可窄标参数类型 ④字典重复插入同 key 段需手动去重 ⑤脚本块注释混入 U+200B 零宽空格触发 no-irregular-whitespace，改写注释消除 ⑥testing-library rerender 整树替换会丢 Provider。
+
+## 63. M1S30 F16 隐私徽章与海外冷启动发布包（2026-11-27 落地，详见 ADR-0055）
+
+- 范围：两件独立工作——F16 隐私承诺徽章（brief F16：离线/零遥测/记忆本地显性化）落应用设置页与 README，以及海外冷启动发布包（英文技术博客 + PH/HN/Reddit 文案 + 截图清单）。发布动作全部留人工，无任何自动发帖。
+- 隐私徽章组件 `src/features/privacy/PrivacyBadge.tsx`：纯展示，不读 IPC，props 收 `telemetryEnabled/dataEgressEnabled/modelTrainingEnabled` 三布尔，全部来自 `usePrivacySettings` 读取的真实 AppConfig，不写死"我们很私密"静态承诺，杜绝未来默认值翻转后徽章撒谎。
+- 视觉语义：三信号全关统一 `success` tone，任一开启仅该徽章降级 `warning` 如实说明；Badge 文字+颜色双表义（WCAG 1.4.1，不靠颜色单通道），文案全走 i18n 字典 `privacy.badge.*` 不硬编码（M1S6 硬编码门禁覆盖）。
+- ARIA 踩坑：初版用 `<section aria-label>`，但 section+aria-label 的隐式 role 是 `region` 地标，会在每个设置视图制造导航地标噪音；测试 `getByRole('group')` 也找不到。改为 `<div role="group" aria-label="…">`，屏幕阅读器仍播报带名分组但不污染地标列表。
+- 数据接线：`usePrivacySettings.ts` 增加只读 `telemetryEnabled`（本视图不提供切换，遥测开关仍是默认 false 的 ADR-0016 纪律）；`PrivacySettingsView.tsx` 在 header 后 fieldset 前插入徽章簇；`privacy.css` 加 `.mk-privacy-badges` 全 design token BEM。
+- 字典：en.ts/zh-CN.ts 同步加 8 个 `privacy.badge.*` key（group/sectionTitle/三对 Off/On），zh 为 `Record<EnMessageKey,string>` 编译期 parity。
+- README.md 新增 `## Privacy posture` 小节：三个 shields.io 静态徽章（telemetry-none/local-first/model training-not used，全 success 色）+ 指向设置页与 docs/launch/ 的说明；静态图片只在文档不进应用包、不产生运行时依赖或终端用户网络请求，不违反离线纪律。
+- 发布包 `docs/launch/` 六文件（subagent 产出，全英文无 CJK/emoji，仅 en/em dash，prettier 格式化）：README 索引+人工 runbook、technical-blog（约1600词，引用 ADR-0001/0016/0029-0034/0037-0045/0051/0052/0054）、product-hunt（55字符 tagline+164词 maker comment+精确素材尺寸 1270x790/1200x630）、hacker-news（3 标题+336词 body+尖锐评论回复）、reddit（r/rust 与 r/LocalLLaMA 两独立帖）、screenshot-shotlist（18 个有序截图/GIF，含 4 个 F16 徽章镜头）。
+- 诚实边界：≤30MB/≤2s 标为 target 非实测（仅 FTS5 搜索有 ADR-0043 的120会话自动化背书）；未签名 release/VLM/广泛跨应用 computer-use/外部 provider CI 一律表述为 roadmap；公开仓 URL/反馈渠道留占位不编造；截图/GIF 待人工按 shotlist 制作；标题栏徽章集成留后。
+- 测试：新增 `PrivacyBadge.test.tsx` 3 例（全关三 success/全开三 warning/混合独立反映），render 包 I18nProvider；全量 vitest 28 文件 124 例全绿（首跑 role group 3 失败、一次偶发时序失败，重跑归零）；pnpm lint:web 与 check-i18n-hardcode（70 源文件零命中）双净。
+- 本卡零 Rust/零 IPC/零新生产依赖；标题栏 F16 徽章面、真实发帖与截图资产制作明确移交人工/后续。

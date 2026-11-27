@@ -21,6 +21,22 @@ telemetry, no cloud VM, and explicit gates before an agent can take high-impact 
 - **Trust through visibility** — a typed step timeline, per-task audit chains, and (on Windows)
   background UI Automation computer-use with fail-safe stopping.
 
+## Privacy posture
+
+Merak shows its privacy commitments as explicit badges in **Settings → Data & privacy**. The
+safe defaults are all on the local side; turning a capability on changes the badge honestly
+instead of hiding the shift:
+
+- ![No telemetry](https://img.shields.io/badge/telemetry-none-success) — no mandatory
+  telemetry; `telemetry_enabled` defaults to off.
+- ![Local-first](https://img.shields.io/badge/data-local--first-success) — no outbound data
+  sync while data egress is off (the default).
+- ![Not for training](https://img.shields.io/badge/model%20training-not%20used-success) — your
+  content is never used for model training or improvement unless you explicitly opt in.
+
+Every toggle change is written to the auditable `config_update` log. The same promises power
+the launch kit under [`docs/launch/`](docs/launch).
+
 ## Features
 
 | Area                   | What it does                                                                                                                                                                      |

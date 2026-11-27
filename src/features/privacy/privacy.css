@@ -125,6 +125,37 @@
   font-size: var(--font-size-xs);
 }
 
+/* 隐私承诺徽章（M1S30 / F16）：文字 + 语义色调双表义，全 token。 */
+.mk-privacy-badges {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md, var(--space-2));
+  background: var(--color-bg-surface);
+}
+
+.mk-privacy-badges__title {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.mk-privacy-badges__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-privacy-badges__item {
+  display: inline-flex;
+}
+
 @media (max-width: 859px) {
   .mk-privacy__row {
     flex-direction: column;

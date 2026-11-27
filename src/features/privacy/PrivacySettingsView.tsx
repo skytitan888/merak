@@ -10,6 +10,7 @@
  */
 import { ErrorState, SkeletonText, Toggle } from '../../components/ui';
 import { useI18n } from '../../lib/i18n';
+import { PrivacyBadge } from './PrivacyBadge';
 import { usePrivacySettings } from './usePrivacySettings';
 import './privacy.css';
 
@@ -56,6 +57,7 @@ export function PrivacySettingsView(): React.JSX.Element {
   const {
     state,
     error,
+    telemetryEnabled,
     dataEgressEnabled,
     modelTrainingEnabled,
     saving,
@@ -86,6 +88,12 @@ export function PrivacySettingsView(): React.JSX.Element {
         <h2 className="mk-privacy__title">{t('privacy.title')}</h2>
         <p className="mk-privacy__subtitle">{t('privacy.subtitle')}</p>
       </header>
+
+      <PrivacyBadge
+        telemetryEnabled={telemetryEnabled}
+        dataEgressEnabled={dataEgressEnabled}
+        modelTrainingEnabled={modelTrainingEnabled}
+      />
 
       <fieldset className="mk-privacy__group" disabled={saving}>
         <legend className="mk-privacy__legend">{t('privacy.groupLegend')}</legend>

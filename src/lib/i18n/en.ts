@@ -95,6 +95,14 @@ export const en = {
   'privacy.auditNote':
     'Every toggle change is recorded as a config_update audit event and can be traced in the task audit chain under Permissions & security; the safe default is all off.',
   'privacy.auditNoteLabel': 'Audit note',
+  'privacy.badge.group': 'Privacy posture',
+  'privacy.badge.sectionTitle': 'Privacy commitments',
+  'privacy.badge.telemetryOff': 'No telemetry',
+  'privacy.badge.telemetryOn': 'Telemetry on',
+  'privacy.badge.egressOff': 'Local-first, no outbound data',
+  'privacy.badge.egressOn': 'Data egress enabled',
+  'privacy.badge.trainingOff': 'Not used for model training',
+  'privacy.badge.trainingOn': 'Training use enabled',
 
   // ── sessions / chat ────────────────────────────────────────────────
   'sessions.composer.placeholder': 'Message Merak…',
