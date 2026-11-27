@@ -24,10 +24,15 @@ use serde::{Deserialize, Serialize};
 /// 当前配置 schema 版本。新增破坏性字段时 +1 并在 [`ConfigStore::migrate`] 补分支。
 ///
 /// 历史：v1（E3S2 初版五字段）→ v2（M1S15 新增 `trusted_tools` 始终允许授权列表）
-/// → v3（M1S31 新增 `data_egress_enabled`/`model_training_enabled` 两个隐私开关，默认关）。
+/// → v3（M1S31 新增 `data_egress_enabled`/`model_training_enabled` 两个隐私开关，默认关）
+/// → v4（M1S7 新增可自定义全局快捷键 `hotkey`，默认 Ctrl+Shift+M）。
 /// 注意这是 AppConfig **JSON 文件**的 schema 版本，与 SQLite 的 `user_version`（当前 8）
 /// 是两套独立版本号——本模块不碰数据库迁移。
-pub const CURRENT_SCHEMA_VERSION: u32 = 3;
+pub const CURRENT_SCHEMA_VERSION: u32 = 4;
+
+/// 默认全局快捷键（M1S7）：与 `ipc::system::DEFAULT_HOTKEY` 同值，在 core 内独立定义避免
+/// core 反向依赖 ipc；解析/校验在 ipc 层的 HotkeySpec 完成，这里只存线格式字符串。
+pub const DEFAULT_HOTKEY: &str = "Ctrl+Shift+M";
 
 /// 审批档位（与 `ipc::types::ApprovalMode` 同形，值域一致）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,6 +107,14 @@ pub struct AppConfig {
     /// 允许将本地数据用于模型训练/改进（M1S31，schema v3 新增）：默认 false=默认不进训练。
     #[serde(default)]
     pub model_training_enabled: bool,
+    /// 全局快捷键线格式（M1S7，schema v4 新增），默认 Ctrl+Shift+M；非法值由 ipc 层回退默认。
+    #[serde(default = "default_hotkey")]
+    pub hotkey: String,
+}
+
+/// serde `default` 需要函数路径而非 const，提供默认快捷键。
+fn default_hotkey() -> String {
+    DEFAULT_HOTKEY.to_string()
 }
 
 impl Default for AppConfig {
@@ -116,6 +129,7 @@ impl Default for AppConfig {
             trusted_tools: Vec::new(),
             data_egress_enabled: false,
             model_training_enabled: false,
+            hotkey: DEFAULT_HOTKEY.to_string(),
         }
     }
 }
@@ -203,6 +217,14 @@ impl ConfigStore {
                             .or_insert(serde_json::json!(false));
                     }
                     version = 3;
+                }
+                3 => {
+                    // M1S7：补自定义快捷键，落默认线格式（与 ipc DEFAULT_HOTKEY 同值）。
+                    if let Some(obj) = value.as_object_mut() {
+                        obj.entry("hotkey")
+                            .or_insert(serde_json::json!(DEFAULT_HOTKEY));
+                    }
+                    version = 4;
                 }
                 other => {
                     return Err(ConfigError::Migration(format!(
@@ -303,6 +325,21 @@ impl ConfigStore {
         })?;
         self.load()
     }
+
+    /// 更新自定义全局快捷键线格式（M1S7）。仅负责读-改-原子落盘；快捷键语法校验在
+    /// IPC 层经 `HotkeySpec::parse` 完成（core 不反向依赖 ipc），调用方须先校验再写入。
+    /// 返回更新后的完整配置。
+    pub fn set_hotkey(&self, hotkey: &str) -> ConfigResult<AppConfig> {
+        let trimmed = hotkey.trim();
+        if trimmed.is_empty() {
+            return Err(ConfigError::Invalid("hotkey must not be empty".into()));
+        }
+        self.update(|config| {
+            config.hotkey = trimmed.to_string();
+            Ok(())
+        })?;
+        self.load()
+    }
 }
 
 #[cfg(test)]
@@ -380,13 +417,14 @@ mod tests {
             })
             .unwrap();
         let raw = fs::read_to_string(dir.path().join("config.json")).unwrap();
-        assert!(raw.contains("\"schemaVersion\": 3"), "raw: {raw}");
+        assert!(raw.contains("\"schemaVersion\": 4"), "raw: {raw}");
         assert!(raw.contains("\"telemetryEnabled\": false"));
         assert!(raw.contains("\"approvalMode\": \"strict\""));
         assert!(raw.contains("\"theme\": \"dark\""));
         assert!(raw.contains("\"trustedTools\": []"));
         assert!(raw.contains("\"dataEgressEnabled\": false"));
         assert!(raw.contains("\"modelTrainingEnabled\": false"));
+        assert!(raw.contains("\"hotkey\": \"Ctrl+Shift+M\""));
     }
 
     #[test]
@@ -420,15 +458,17 @@ mod tests {
         let config = store.load().unwrap();
 
         // 迁移后版本抬升、旧字段保留、新字段补空。
-        assert_eq!(config.schema_version, 3);
+        assert_eq!(config.schema_version, 4);
         assert!(config.telemetry_enabled);
         assert_eq!(config.approval_mode, ApprovalMode::Balanced);
         assert_eq!(config.active_provider_id.as_deref(), Some("p1"));
         assert_eq!(config.theme, ThemePreference::Light);
         assert!(config.trusted_tools.is_empty());
-        // v1 一路迁移到 v3：隐私开关落安全默认值 false。
+        // v1 一路迁移到 v4：隐私开关落安全默认值 false。
         assert!(!config.data_egress_enabled);
         assert!(!config.model_training_enabled);
+        // v4 快捷键落默认线格式。
+        assert_eq!(config.hotkey, DEFAULT_HOTKEY);
 
         // 迁移前自动备份，备份保留 v1 原文。
         let backup = dir.path().join("config.v1.bak.json");
@@ -436,9 +476,9 @@ mod tests {
         let backup_raw = fs::read_to_string(&backup).unwrap();
         assert!(backup_raw.contains("\"schemaVersion\": 1"));
 
-        // 第二次 load 不再重复备份（同名已存在则保留最早一份），且稳定读到 v3。
+        // 第二次 load 不再重复备份（同名已存在则保留最早一份），且稳定读到 v4。
         let again = store.load().unwrap();
-        assert_eq!(again.schema_version, 3);
+        assert_eq!(again.schema_version, 4);
         assert_eq!(again, config);
     }
 
@@ -458,18 +498,62 @@ mod tests {
         let store = ConfigStore::new(&path);
         let config = store.load().unwrap();
 
-        assert_eq!(config.schema_version, 3);
+        assert_eq!(config.schema_version, 4);
         assert!(!config.data_egress_enabled);
         assert!(!config.model_training_enabled);
         // 既有 v2 字段不丢。
         assert!(config.trusted_tools.is_empty());
         assert_eq!(config.approval_mode, ApprovalMode::Strict);
+        // 跨 v3→v4 补默认快捷键。
+        assert_eq!(config.hotkey, DEFAULT_HOTKEY);
 
         let backup = dir.path().join("config.v2.bak.json");
         assert!(backup.exists(), "v2 pre-migration backup must be created");
         assert!(fs::read_to_string(&backup)
             .unwrap()
             .contains("\"schemaVersion\": 2"));
+    }
+
+    #[test]
+    fn v3_config_migrates_to_v4_with_default_hotkey_and_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        // 真实的 v3 形态：含两个隐私开关、无 hotkey、schemaVersion=3。
+        fs::write(
+            &path,
+            r#"{"schemaVersion": 3, "telemetryEnabled": false,
+                "approvalMode": "strict", "activeProviderId": null, "theme": "system",
+                "trustedTools": [], "dataEgressEnabled": false,
+                "modelTrainingEnabled": false}"#,
+        )
+        .unwrap();
+
+        let store = ConfigStore::new(&path);
+        let config = store.load().unwrap();
+
+        assert_eq!(config.schema_version, 4);
+        assert_eq!(config.hotkey, DEFAULT_HOTKEY);
+        // 既有 v3 字段原样保留。
+        assert!(!config.data_egress_enabled && !config.model_training_enabled);
+
+        let backup = dir.path().join("config.v3.bak.json");
+        assert!(backup.exists(), "v3 pre-migration backup must be created");
+        assert!(fs::read_to_string(&backup)
+            .unwrap()
+            .contains("\"schemaVersion\": 3"));
+    }
+
+    #[test]
+    fn hotkey_persists_through_restart_and_falls_back_to_default_when_absent() {
+        let (store, _dir) = temp_store();
+        // 默认配置带默认快捷键。
+        assert_eq!(store.load().unwrap().hotkey, DEFAULT_HOTKEY);
+
+        let updated = store.set_hotkey("Ctrl+Alt+P").unwrap();
+        assert_eq!(updated.hotkey, "Ctrl+Alt+P");
+        let reloaded = store.load().unwrap();
+        assert_eq!(reloaded.hotkey, "Ctrl+Alt+P");
+        assert_eq!(reloaded.schema_version, CURRENT_SCHEMA_VERSION);
     }
 
     #[test]

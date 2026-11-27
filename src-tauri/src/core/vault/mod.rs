@@ -12,6 +12,7 @@
 
 mod error;
 mod memory;
+mod reconcile;
 mod store;
 
 #[cfg(any(target_os = "windows", target_os = "macos", unix))]
@@ -19,6 +20,10 @@ mod keyring_backend;
 
 pub use error::{VaultError, VaultResult};
 pub use memory::InMemorySecretStore;
+pub use reconcile::{
+    purge_orphans, reconcile, ListableSecretStore, MissingSecret, OrphanSecret, ReconcileReport,
+    ServerSecretDeclaration,
+};
 pub use store::SecretStore;
 
 #[cfg(any(target_os = "windows", target_os = "macos", unix))]

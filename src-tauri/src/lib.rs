@@ -16,10 +16,11 @@ use crate::core::audit::AuditStore;
 use crate::core::checkpoint::{CheckpointStore, DirectorySnapshotStore};
 use crate::core::config::ConfigStore;
 use crate::core::eventbus::EventBus;
+use crate::core::mcp::McpConfigStore;
 use crate::core::session::SessionStore;
 use crate::core::storage::Db;
 use crate::core::timeline::TimelineStore;
-use crate::core::vault::{KeyringSecretStore, SecretStore};
+use crate::core::vault::{reconcile, KeyringSecretStore, SecretStore, ServerSecretDeclaration};
 use crate::ipc::provider_registry::{ActiveProviderBackend, ProviderRegistry};
 use crate::ipc::ChatRuntime;
 use crate::mcp::{ApprovalRegistry, IpcApprovalPrompter, McpHub, PolicyApprovalGate};
@@ -157,9 +158,6 @@ pub fn run() {
             crate::ipc::system::build_tray(&handle)
                 .map_err(|err| format!("build system tray failed: {err}"))?;
 
-            // E2S7：全局快捷键（Win32 RegisterHotKey，独立线程消息循环）。失败只记日志不阻断启动。
-            crate::ipc::hotkey::register_global_hotkey(handle.clone());
-
             // E5S4：生产持久化装配——文件 SQLite + 平台保险库 + 审计仓储 + MCP 门面。
             // 全部以 Arc 持有的 `'static + Send + Sync` 服务挂为 managed state，覆盖进程生命周期。
             let db = Arc::new(
@@ -170,6 +168,21 @@ pub fn run() {
             // 应用配置 JSON 存储（E3S2 领域层就绪，M0 集成起真正实例化落盘）：
             // 承载 active_provider_id/审批档位/主题/遥测开关，单写入口 ConfigStore::update。
             let config_store = Arc::new(ConfigStore::new(data_dir.join("config.json")));
+
+            // M1S7：全局快捷键托管——读持久化的 config.hotkey（脏数据回落默认），
+            // 作为 managed state 供 set_hotkey 命令运行期换绑；FFI 注册失败只记日志不阻断启动。
+            let initial_hotkey = config_store
+                .load()
+                .map(|cfg| cfg.hotkey)
+                .unwrap_or_else(|err| {
+                    tracing::warn!(error = %err, "load hotkey config failed; using default");
+                    crate::ipc::system::DEFAULT_HOTKEY.to_string()
+                });
+            let hotkey_manager = Arc::new(crate::ipc::hotkey::HotkeyManager::new(
+                handle.clone(),
+                &initial_hotkey,
+            ));
+            handle.manage(Arc::clone(&hotkey_manager));
 
             // E4S5：会话/消息仓储（用户消息在命令层落库、assistant 回复在流收尾落库）。
             let session_store = Arc::new(SessionStore::new(Arc::clone(&db)));
@@ -198,6 +211,34 @@ pub fn run() {
                 Arc::clone(&db),
                 Arc::clone(&event_bus),
             ));
+
+            // M1S7（ADR-0013 启动期对账）：扫 mcp_servers 声明密钥 vs vault 实际键。
+            // 生产 keyring 非 Listable（跨平台无法安全枚举），lister 传 None → 只做缺失检测，
+            // 报告 orphan_check_skipped；发现缺失仅警告不阻断启动（resolved_env 调用点会显式 Vault 错）。
+            let mcp_config_store = McpConfigStore::new(&db, vault.as_ref());
+            let declarations = mcp_config_store
+                .list()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|server| ServerSecretDeclaration {
+                    server_id: server.id,
+                    secret_env_keys: server.secret_env_keys,
+                })
+                .collect::<Vec<_>>();
+            match reconcile(&declarations, vault.as_ref(), None) {
+                Ok(report) => {
+                    if report.has_issues() {
+                        tracing::warn!(
+                            missing = report.missing.len(),
+                            orphan_check_skipped = report.orphan_check_skipped,
+                            "startup vault reconcile found missing secrets"
+                        );
+                    } else {
+                        tracing::info!("startup vault reconcile consistent");
+                    }
+                }
+                Err(err) => tracing::warn!(error = %err, "startup vault reconcile failed"),
+            }
 
             // M1S16：跨进程审批注册表 + IPC 人工通道（失败关闭），接成真实策略门注入 McpHub。
             // M1S15：策略门改走 ConfigStore 热加载（Live），档位切换与「始终允许」授权运行期即时生效，

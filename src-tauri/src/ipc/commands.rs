@@ -42,6 +42,7 @@ use std::sync::Arc;
 
 use crate::core::storage::{Db, StorageError};
 use crate::core::timeline::TimelineStore;
+use crate::ipc::hotkey::HotkeyManager;
 use crate::ipc::provider_registry::ProviderRegistry;
 use crate::ipc::ChatRuntime;
 use crate::mcp::{
@@ -53,11 +54,12 @@ use crate::providers::error::ProviderError;
 use super::types::{
     AppConfig, AppError, ApprovalMode, AuditAction, AuditEvent, AuditExportResult,
     AuditQueryFilter, ChatMessage, CheckpointDetail, CheckpointSummary, ConnectionTestResult,
-    DirectoryRollbackResult, DirectorySnapshotSummary, LocalGrantInput, LocalGrantView,
-    McpServerConfig, McpServerInput, McpServerStatus, McpServerView, McpStatusItem, McpTool,
-    McpToolCallResult, MessagePage, MessagePageInput, MessageRole, PendingApproval, PolicyDecision,
-    PrivacyToggleInput, ProviderInfo, ProviderInput, ProviderKind, ProviderModel, RollbackResult,
-    SecretWrite, SessionArchiveScopeDto, SessionSummary, ThemePreference, TrustedToolGrant,
+    DirectoryRollbackResult, DirectorySnapshotSummary, HotkeyInput, LocalGrantInput,
+    LocalGrantView, McpServerConfig, McpServerInput, McpServerStatus, McpServerView, McpStatusItem,
+    McpTool, McpToolCallResult, MessagePage, MessagePageInput, MessageRole, PendingApproval,
+    PolicyDecision, PrivacyToggleInput, ProviderInfo, ProviderInput, ProviderKind, ProviderModel,
+    RollbackResult, SecretWrite, SessionArchiveScopeDto, SessionSummary, ThemePreference,
+    TrustedToolGrant,
 };
 
 /// E3S1 阶段未实现命令的统一错误码；实现落地后替换为领域错误。
@@ -87,6 +89,7 @@ fn config_to_app_error(err: ConfigError) -> AppError {
         ConfigError::Io(_) => "config.io_error",
         ConfigError::Json(_) => "config.serde_error",
         ConfigError::Migration(_) => "config.migration_error",
+        ConfigError::Invalid(_) => "config.invalid_argument",
     };
     AppError {
         code: code.to_string(),
@@ -116,6 +119,7 @@ fn domain_config_to_dto(config: DomainAppConfig) -> AppConfig {
             .collect(),
         data_egress_enabled: config.data_egress_enabled,
         model_training_enabled: config.model_training_enabled,
+        hotkey: config.hotkey,
     }
 }
 
@@ -150,6 +154,7 @@ fn dto_config_to_domain(config: AppConfig) -> DomainAppConfig {
             .collect(),
         data_egress_enabled: config.data_egress_enabled,
         model_training_enabled: config.model_training_enabled,
+        hotkey: config.hotkey,
     }
 }
 
@@ -228,6 +233,39 @@ pub fn update_privacy_toggles(
         if let Err(err) = audit.record(entry) {
             tracing::warn!(error = %err, "privacy toggle audit failed; config write kept");
         }
+    }
+    Ok(domain_config_to_dto(updated))
+}
+
+/// 更新全局快捷键（M1S7）：先经 HotkeyManager 解析校验并运行期换绑（反注册旧句柄+注册新句柄），
+/// 通过才持久化到 AppConfig（JSON schema v4），并落一条 `config_update` 审计。非法语法在换绑前被拒，
+/// 旧快捷键与旧配置都保持不变；审计失败不回滚配置（同隐私开关的旁路策略）。
+#[tauri::command]
+#[specta::specta]
+pub fn set_hotkey(
+    input: HotkeyInput,
+    store: State<'_, ConfigStore>,
+    manager: State<'_, HotkeyManager>,
+    audit: State<'_, AuditStore>,
+) -> Result<AppConfig, AppError> {
+    let normalized = manager.apply(&input.hotkey).map_err(|err| AppError {
+        code: "config.invalid_argument".to_string(),
+        message: err.to_string(),
+    })?;
+
+    let updated = store.set_hotkey(&normalized).map_err(config_to_app_error)?;
+
+    let entry = AuditEntry {
+        id: format!("hotkey-{}", now_audit_ms()),
+        action: "config_update".to_string(),
+        target: "hotkey".to_string(),
+        decision: DomainDecision::Allow,
+        result: format!("hotkey={normalized}"),
+        session_id: None,
+        checkpoint_id: None,
+    };
+    if let Err(err) = audit.record(entry) {
+        tracing::warn!(error = %err, "hotkey audit failed; config write kept");
     }
     Ok(domain_config_to_dto(updated))
 }
@@ -1541,14 +1579,14 @@ pub fn show_main_window(app: tauri::AppHandle) -> Result<(), AppError> {
     Ok(())
 }
 
-/// 注册全局快捷键的契约占位。
+/// 返回当前生效的全局快捷键（M1S7 起读 HotkeyManager 运行态，可被 set_hotkey 换绑）。
 ///
-/// M0 先定型 IPC 面与默认线值（`Ctrl+Shift+M`），平台原生注册在本 Story 的 Rust 接线中完成；
-/// 返回当前生效的快捷键字符串，让前端可展示「可配置位」而无需自定义持久化（随设置中心接入再迁移）。
+/// M0 时期只回默认线值 `Ctrl+Shift+M`；M1S7 接入 HotkeyManager 后返回运行期实际生效的
+/// 规范化线格式（FFI 注册失败时仍返回配置值），供前端设置页回显。
 #[tauri::command]
 #[specta::specta]
-pub fn register_hotkey() -> Result<String, AppError> {
-    Ok(crate::ipc::system::DEFAULT_HOTKEY.to_string())
+pub fn register_hotkey(manager: State<'_, HotkeyManager>) -> Result<String, AppError> {
+    Ok(manager.current_wire())
 }
 
 /// 在命令定义模块内完成登记。
@@ -1562,6 +1600,7 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             get_config,
             update_config,
             update_privacy_toggles,
+            set_hotkey,
             set_active_provider,
             grant_trusted_tool,
             revoke_trusted_tool,

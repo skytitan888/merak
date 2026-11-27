@@ -1,0 +1,117 @@
+/* SPDX-License-Identifier: MIT */
+
+/*
+ * 自定义标题栏（M1S7）。decorations:false 后由本组件承担原生标题栏职责。
+ * 所有几何/色值只引用 design token；拖拽由 data-tauri-drag-region 交给原生层。
+ */
+
+.mk-titlebar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--titlebar-height, 36px);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  background: var(--color-bg-surface);
+  border-bottom: 1px solid var(--color-border-subtle);
+  user-select: none;
+}
+
+.mk-titlebar__title {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mk-titlebar__controls {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+}
+
+.mk-titlebar__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-12);
+  min-width: 44px;
+  height: 100%;
+  border: none;
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font: inherit;
+}
+
+.mk-titlebar__btn:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.mk-titlebar__btn--close:hover:not(:disabled) {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-fg);
+}
+
+.mk-titlebar__btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.mk-titlebar__btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  z-index: 1;
+}
+
+/* 纯 CSS 绘制窗口字形，不引入图标依赖。 */
+.mk-titlebar__glyph {
+  display: block;
+}
+
+.mk-titlebar__glyph--minimize {
+  width: var(--space-3);
+  height: 1px;
+  background: currentColor;
+}
+
+.mk-titlebar__glyph--maximize {
+  width: var(--space-3);
+  height: var(--space-3);
+  border: 1px solid currentColor;
+}
+
+.mk-titlebar__glyph--close {
+  position: relative;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.mk-titlebar__glyph--close::before,
+.mk-titlebar__glyph--close::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: currentColor;
+}
+
+.mk-titlebar__glyph--close::before {
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.mk-titlebar__glyph--close::after {
+  transform: translateY(-50%) rotate(-45deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-titlebar__btn {
+    transition: none;
+  }
+}

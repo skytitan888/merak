@@ -10,6 +10,7 @@ use std::fmt;
 use std::sync::Mutex;
 
 use super::error::{VaultError, VaultResult};
+use super::reconcile::ListableSecretStore;
 use super::store::SecretStore;
 
 /// 进程内密钥存储。字段私有，外部无法读取内部密钥表。
@@ -73,5 +74,19 @@ impl SecretStore for InMemorySecretStore {
             .map_err(|_| VaultError::Backend(key.to_string()))?;
         let _ = guard.remove(key);
         Ok(())
+    }
+}
+
+// 内存后端可安全枚举全部键（不返回值，只列键名），供启动期对账做孤儿密钥检测。
+// 生产 keyring 后端不实现此 trait，对账时孤儿检测自动跳过（见 reconcile 模块）。
+impl ListableSecretStore for InMemorySecretStore {
+    fn list_keys(&self) -> VaultResult<Vec<String>> {
+        let guard = self
+            .secrets
+            .lock()
+            .map_err(|_| VaultError::Backend("list_keys".to_string()))?;
+        let mut keys: Vec<String> = guard.keys().cloned().collect();
+        keys.sort();
+        Ok(keys)
     }
 }

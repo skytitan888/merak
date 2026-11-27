@@ -12,6 +12,7 @@ pub mod builder;
 pub mod chat;
 pub mod commands;
 pub mod hotkey;
+pub mod hotkey_spec;
 pub mod provider_registry;
 pub mod system;
 pub mod types;

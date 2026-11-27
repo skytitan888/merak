@@ -3,12 +3,22 @@
  * 断点字面量 860/1200 与 tokens.css --breakpoint-*、layout.ts 镜像（@media 无法消费自定义属性）。
  */
 
-.mk-shell {
+/* M1S7：自定义标题栏（decorations:false）置顶，下方才是三栏 row 主体。 */
+.mk-shell-root {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   height: 100%;
   width: 100%;
   min-height: 0;
+  overflow: hidden;
+}
+
+.mk-shell {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: row;
+  min-height: 0;
+  width: 100%;
   overflow: hidden;
   background: var(--color-bg-base);
   color: var(--color-text-primary);

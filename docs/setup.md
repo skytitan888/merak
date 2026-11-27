@@ -735,3 +735,18 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 坑 3：example 触发 tauri-winres/embed-resource 编资源，rc.exe 必须在 PATH（仅设 `$env:RC` 不够，0.3.7 最终靠 PATH 搜索）；把 Windows Kits `bin\<sdk>\x64` 前置到 PATH，cargo-e2e-rc.bat 已内置该链路。
 - 坑 4：新建 exe 首次运行可能被安全软件即时扫描短暂锁定（os error 5，重试即恢复），与历史 ring rlib 被破坏同源；既有 `uia_selftest.exe` 同环境可跑作对照，证明非沙箱拦截、非代码缺陷。
 - 门禁：cargo test --lib 239→245（demo 编排 6 例）；`clippy --all-targets -D warnings`（含 example）与 fmt 净；example 真实运行输出 succeededSteps 2/2、stopReason completed、检查点 cp-demo-0、审计链 ask→allow 成对。本 Story 无 IPC/schema/bindings/前端变更（纯 core + example + docs/demos + ADR）。
+
+## 58. M1S7 平台打磨：可反注册热键、启动对账与自定义标题栏（2026-11-26，详见 ADR-0050）
+
+- 范围：三块平台债一次性收口——① E2S7 只读热键升级为运行期反注册+自定义持久化 ② 兑现 ADR-0013 预留的启动期 Db/vault 对账 ③ 原生窗口装饰替换为自定义标题栏；零新 Cargo/npm 依赖（热键复用 windows crate 已启用特性、标题栏复用在树 @tauri-apps/api）。
+- 热键：新 `ipc/hotkey_spec.rs` 平台无关解析（HotkeySpec/Modifier/HotkeyKey/NamedKey，别名 ctrl/super/meta、return/esc/pgup 收敛规范 token，乱序输入按 MODIFIER_ORDER 规范化）；`hotkey.rs` 重写为 HotkeyHandle（PostThreadMessageW WM_QUIT 反注册+join）+进程级 HotkeyManager（Mutex 托管，apply 先校验再换句柄）。自定义值持久化进 AppConfig.hotkey，**JSON schema 3→4**（非 SQLite user_version，后者当前 8），migrate 3→4 补默认 "Ctrl+Shift+M"；窄入参 HotkeyInput 禁整体替换，set_hotkey 落 config_update 审计（失败只 warn 不回滚）。
+- 启动对账：新 `core/vault/reconcile.rs` 纯逻辑（ReconcileReport{missing,orphan,orphan_check_skipped}），ListableSecretStore trait 经显式 Option<&dyn> 注入而非 unsafe downcast；生产 keyring 不可枚举传 None 只做缺失检测，InMemory 测试做完整双向校验，purge_orphans 幂等、缺失不自动补值；lib 启动跑一次，缺失只 warn 不阻断（resolved_env 仍显式 Vault 错）。
+- 标题栏：tauri.conf decorations:false；新 src/features/shell/ TitleBar.tsx（data-tauri-drag-region+最小化/最大化/关闭三按钮，busy 守卫）+windowControls.ts（WindowControls 接口，生产动态 import @tauri-apps/api/window、测试注入 noop 假实现，绕开 mockTauri 未建模 window 插件）；capabilities 授 core:window 四最小权限；关闭仍走 intercept_close_to_tray 语义。
+- 坑 1：早期 reconcile 草稿用 TypeId+裸指针 downcast dyn SecretStore，违反 unsafe 最小开口且 TypeId 对 trait object 不可靠，重构为显式 Option lister 参数后零 unsafe。
+- 坑 2：PostThreadMessageW 要显式 WPARAM(0)/LPARAM(0) 不能传 None；GetCurrentThreadId 在 Win32::System::Threading（非 WindowsAndMessaging），BOOL/HRESULT 在 windows::core；wire 字符串被 move 进线程闭包前先 clone 到 thread_wire 保外层句柄。
+- 坑 3：ConfigError 原只有 Io/Json/Migration，set_hotkey 的空串校验需新增 Invalid 变体→稳定码 config.invalid_argument；ConfigStore 与 IPC DTO 各维护一份 DEFAULT_HOTKEY 同值常量。
+- 坑 4：`cargo check --lib` 不编译 #[cfg(test)]，两处测试断言滞后（schemaVersion 仍写 3、hotkey_spec 乱序修饰未排序致 PartialEq 不等）只在全量 test 暴露；parse 返回前按 MODIFIER_ORDER 排序使相等性只取决于集合。
+- 坑 5：前端 vitest 中 fireEvent 会绕过 disabled 连发，组件 busy 守卫丢弃后续点击导致计数不符——每个点击独立 await act 等 busy 复位；React 布尔 data-* 序列化成字符串 "true"，断言用 hasAttribute===true 而非属性值。
+- 坑 6：window 插件未在 mockTauri 建模，直接 import 会在 jsdom 报错；用可注入 WindowControls 适配器把 Tauri 依赖隔离在生产工厂，组件保持纯逻辑可测。
+- 坑 7：自定义标题栏的原生三平台视觉/拖拽/边缘 resize 在当前 Job 沙箱无 WebView E2E（M1S2 Playwright 受联网装包阻塞），RTL 只覆盖组件逻辑，真机走查显式移交非沙箱 CI（ADR-0050 边界）。
+- 门禁：clippy --all-targets -D warnings 净（含 cfg(test) 全编译）、fmt 净、cargo test --lib 262 passed（基线 245+hotkey_spec 7/reconcile 6/hotkey 句柄 4/config 迁移等）；前端 pnpm lint:web 绿、vitest 22 文件 99 例（基线 21/95+TitleBar 4）；bindings_export_is_representable 过。

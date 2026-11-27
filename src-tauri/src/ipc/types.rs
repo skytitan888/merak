@@ -63,6 +63,14 @@ pub struct AppConfig {
     /// 允许本地数据用于模型训练/改进（M1S31，schema v3 新增）：默认 false=默认不进训练。
     #[serde(default)]
     pub model_training_enabled: bool,
+    /// 全局快捷键线格式（M1S7，schema v4 新增），默认 Ctrl+Shift+M。
+    #[serde(default = "default_hotkey_dto")]
+    pub hotkey: String,
+}
+
+/// DTO 默认快捷键（serde default 需函数路径），与 core `DEFAULT_HOTKEY` 同值。
+fn default_hotkey_dto() -> String {
+    "Ctrl+Shift+M".to_string()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -81,6 +89,15 @@ pub struct PrivacyToggleInput {
     pub data_egress_enabled: bool,
     /// 允许本地数据用于模型训练/改进（默认安全值 false）。
     pub model_training_enabled: bool,
+}
+
+/// 快捷键写请求（M1S7）：只承载快捷键线格式，禁止前端整体替换 AppConfig 伪造版本号。
+/// 语法合法性由命令层经 HotkeySpec::parse 校验。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HotkeyInput {
+    /// 快捷键线格式，如 "Ctrl+Shift+M"。
+    pub hotkey: String,
 }
 
 // ───────────────────────── provider 域 ─────────────────────────

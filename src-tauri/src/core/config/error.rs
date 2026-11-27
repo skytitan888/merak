@@ -14,6 +14,9 @@ pub enum ConfigError {
     /// schema 版本缺失、过新或无对应迁移路径。
     #[error("config migration error: {0}")]
     Migration(String),
+    /// 入参非法（M1S7：空快捷键等），不触盘。
+    #[error("config invalid argument: {0}")]
+    Invalid(String),
 }
 
 impl From<std::io::Error> for ConfigError {

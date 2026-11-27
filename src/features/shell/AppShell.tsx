@@ -18,6 +18,7 @@ import { PanelDivider } from './PanelDivider';
 import { MenuIcon, PanelIcon } from './ShellIcons';
 import { STORAGE_KEYS, readShellWidthTokens } from './layout';
 import { type NavItemId } from './router';
+import { TitleBar } from './TitleBar';
 import { usePersistentState } from './usePersistentState';
 import { useShellTier } from './useShellTier';
 import './AppShell.css';
@@ -112,126 +113,134 @@ export function AppShell({
   const anyDrawerOpen = navDrawerOpen || sidebarDrawerOpen;
 
   return (
-    <div
-      className={[
-        'mk-shell',
-        `mk-shell--${tier}`,
-        dragging ? 'mk-shell--dragging' : '',
-        anyDrawerOpen ? 'mk-shell--drawer-open' : '',
-      ].join(' ')}
-    >
-      {/* 跳过导航直达主内容：WCAG 2.4.1，默认视觉隐藏，键盘聚焦时显现。 */}
-      <a className="mk-shell__skip-link" href="#merak-main-content">
-        跳到主内容
-      </a>
+    <div className="mk-shell-root">
+      <TitleBar />
+      <div
+        className={[
+          'mk-shell',
+          `mk-shell--${tier}`,
+          dragging ? 'mk-shell--dragging' : '',
+          anyDrawerOpen ? 'mk-shell--drawer-open' : '',
+        ].join(' ')}
+      >
+        {/* 跳过导航直达主内容：WCAG 2.4.1，默认视觉隐藏，键盘聚焦时显现。 */}
+        <a className="mk-shell__skip-link" href="#merak-main-content">
+          跳到主内容
+        </a>
 
-      {!isWide ? (
-        <div className="mk-shell__toolbar" role="toolbar" aria-label="外壳导航">
-          <button
-            type="button"
-            className="mk-shell__toolbar-btn"
-            onClick={openNavDrawer}
-            aria-label="打开导航菜单"
-            aria-expanded={navDrawerOpen}
-          >
-            <MenuIcon className="mk-shell__toolbar-icon" />
-          </button>
-          {hasSidebar ? (
+        {!isWide ? (
+          <div className="mk-shell__toolbar" role="toolbar" aria-label="外壳导航">
             <button
               type="button"
               className="mk-shell__toolbar-btn"
-              onClick={openSidebarDrawer}
-              aria-label="打开会话列表"
-              aria-expanded={sidebarDrawerOpen}
+              onClick={openNavDrawer}
+              aria-label="打开导航菜单"
+              aria-expanded={navDrawerOpen}
             >
-              <PanelIcon className="mk-shell__toolbar-icon" />
+              <MenuIcon className="mk-shell__toolbar-icon" />
             </button>
-          ) : null}
-        </div>
-      ) : null}
+            {hasSidebar ? (
+              <button
+                type="button"
+                className="mk-shell__toolbar-btn"
+                onClick={openSidebarDrawer}
+                aria-label="打开会话列表"
+                aria-expanded={sidebarDrawerOpen}
+              >
+                <PanelIcon className="mk-shell__toolbar-icon" />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
 
-      {isWide ? (
-        <NavRail
-          expanded={railExpanded}
-          activeId={activeNav}
-          onToggleCollapse={() => setNavCollapsed(!navCollapsed)}
-        />
-      ) : null}
-
-      {showInlineSidebar ? (
-        <>
-          <aside
-            className="mk-shell__sidebar"
-            style={{ width: `${clampedWidth}px` }}
-            aria-label="会话列表区"
-          >
-            {sidebar}
-          </aside>
-          <PanelDivider
-            width={clampedWidth}
-            min={widthTokens.min}
-            max={widthTokens.max}
-            keyboardStep={widthTokens.default}
-            onDragStateChange={setDragging}
-            onResize={handleResize}
+        {isWide ? (
+          <NavRail
+            expanded={railExpanded}
+            activeId={activeNav}
+            onToggleCollapse={() => setNavCollapsed(!navCollapsed)}
           />
-        </>
-      ) : null}
+        ) : null}
 
-      <main id="merak-main-content" className="mk-shell__main" aria-label="主工作区" tabIndex={-1}>
-        {children}
-      </main>
-
-      {!isWide && navDrawerOpen ? (
-        <div className="mk-shell__backdrop" onClick={closeDrawers} aria-hidden="true" />
-      ) : null}
-      {!isWide && sidebarDrawerOpen && hasSidebar ? (
-        <div className="mk-shell__backdrop" onClick={closeDrawers} aria-hidden="true" />
-      ) : null}
-
-      {!isWide && navDrawerOpen ? (
-        <div
-          className="mk-shell__drawer mk-shell__drawer--nav"
-          role="dialog"
-          aria-modal="true"
-          aria-label="导航菜单"
-        >
-          <div className="mk-shell__drawer-head">
-            <span className="mk-shell__drawer-title">导航</span>
-            <button
-              type="button"
-              className="mk-shell__toolbar-btn"
-              onClick={closeDrawers}
-              aria-label="关闭导航菜单"
+        {showInlineSidebar ? (
+          <>
+            <aside
+              className="mk-shell__sidebar"
+              style={{ width: `${clampedWidth}px` }}
+              aria-label="会话列表区"
             >
-              ×
-            </button>
-          </div>
-          <NavRail expanded activeId={activeNav} />
-        </div>
-      ) : null}
+              {sidebar}
+            </aside>
+            <PanelDivider
+              width={clampedWidth}
+              min={widthTokens.min}
+              max={widthTokens.max}
+              keyboardStep={widthTokens.default}
+              onDragStateChange={setDragging}
+              onResize={handleResize}
+            />
+          </>
+        ) : null}
 
-      {!isWide && sidebarDrawerOpen && hasSidebar ? (
-        <div
-          className="mk-shell__drawer mk-shell__drawer--sidebar"
-          role="dialog"
-          aria-modal="true"
-          aria-label="会话列表"
+        <main
+          id="merak-main-content"
+          className="mk-shell__main"
+          aria-label="主工作区"
+          tabIndex={-1}
         >
-          <div className="mk-shell__drawer-head">
-            <span className="mk-shell__drawer-title">会话</span>
-            <button
-              type="button"
-              className="mk-shell__toolbar-btn"
-              onClick={closeDrawers}
-              aria-label="关闭会话列表"
-            >
-              ×
-            </button>
+          {children}
+        </main>
+
+        {!isWide && navDrawerOpen ? (
+          <div className="mk-shell__backdrop" onClick={closeDrawers} aria-hidden="true" />
+        ) : null}
+        {!isWide && sidebarDrawerOpen && hasSidebar ? (
+          <div className="mk-shell__backdrop" onClick={closeDrawers} aria-hidden="true" />
+        ) : null}
+
+        {!isWide && navDrawerOpen ? (
+          <div
+            className="mk-shell__drawer mk-shell__drawer--nav"
+            role="dialog"
+            aria-modal="true"
+            aria-label="导航菜单"
+          >
+            <div className="mk-shell__drawer-head">
+              <span className="mk-shell__drawer-title">导航</span>
+              <button
+                type="button"
+                className="mk-shell__toolbar-btn"
+                onClick={closeDrawers}
+                aria-label="关闭导航菜单"
+              >
+                ×
+              </button>
+            </div>
+            <NavRail expanded activeId={activeNav} />
           </div>
-          <div className="mk-shell__drawer-body">{sidebar}</div>
-        </div>
-      ) : null}
+        ) : null}
+
+        {!isWide && sidebarDrawerOpen && hasSidebar ? (
+          <div
+            className="mk-shell__drawer mk-shell__drawer--sidebar"
+            role="dialog"
+            aria-modal="true"
+            aria-label="会话列表"
+          >
+            <div className="mk-shell__drawer-head">
+              <span className="mk-shell__drawer-title">会话</span>
+              <button
+                type="button"
+                className="mk-shell__toolbar-btn"
+                onClick={closeDrawers}
+                aria-label="关闭会话列表"
+              >
+                ×
+              </button>
+            </div>
+            <div className="mk-shell__drawer-body">{sidebar}</div>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

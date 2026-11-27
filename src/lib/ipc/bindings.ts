@@ -17,6 +17,12 @@ export const commands = {
 	 */
 	updatePrivacyToggles: (input: PrivacyToggleInput, options?: InvokeOptions) => __TAURI_INVOKE<AppConfig_Serialize>("update_privacy_toggles", { input }, options),
 	/**
+	 *  更新全局快捷键（M1S7）：先经 HotkeyManager 解析校验并运行期换绑（反注册旧句柄+注册新句柄），
+	 *  通过才持久化到 AppConfig（JSON schema v4），并落一条 `config_update` 审计。非法语法在换绑前被拒，
+	 *  旧快捷键与旧配置都保持不变；审计失败不回滚配置（同隐私开关的旁路策略）。
+	 */
+	setHotkey: (input: HotkeyInput, options?: InvokeOptions) => __TAURI_INVOKE<AppConfig_Serialize>("set_hotkey", { input }, options),
+	/**
 	 *  设置/清除当前激活的对话 provider。
 	 * 
 	 *  `provider_id` 为 None 或空串 → 清除激活，对话回落内置 mock；非空时必须能在运行时
@@ -127,10 +133,10 @@ export const commands = {
 	 */
 	showMainWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("show_main_window", undefined, options),
 	/**
-	 *  注册全局快捷键的契约占位。
+	 *  返回当前生效的全局快捷键（M1S7 起读 HotkeyManager 运行态，可被 set_hotkey 换绑）。
 	 * 
-	 *  M0 先定型 IPC 面与默认线值（`Ctrl+Shift+M`），平台原生注册在本 Story 的 Rust 接线中完成；
-	 *  返回当前生效的快捷键字符串，让前端可展示「可配置位」而无需自定义持久化（随设置中心接入再迁移）。
+	 *  M0 时期只回默认线值 `Ctrl+Shift+M`；M1S7 接入 HotkeyManager 后返回运行期实际生效的
+	 *  规范化线格式（FFI 注册失败时仍返回配置值），供前端设置页回显。
 	 */
 	registerHotkey: (options?: InvokeOptions) => __TAURI_INVOKE<string>("register_hotkey", undefined, options),
 };
@@ -166,6 +172,8 @@ export type AppConfig_Deserialize = {
 	dataEgressEnabled?: boolean,
 	/**  允许本地数据用于模型训练/改进（M1S31，schema v3 新增）：默认 false=默认不进训练。 */
 	modelTrainingEnabled?: boolean,
+	/**  全局快捷键线格式（M1S7，schema v4 新增），默认 Ctrl+Shift+M。 */
+	hotkey?: string,
 };
 
 export type AppConfig_Serialize = {
@@ -185,6 +193,8 @@ export type AppConfig_Serialize = {
 	dataEgressEnabled: boolean,
 	/**  允许本地数据用于模型训练/改进（M1S31，schema v3 新增）：默认 false=默认不进训练。 */
 	modelTrainingEnabled: boolean,
+	/**  全局快捷键线格式（M1S7，schema v4 新增），默认 Ctrl+Shift+M。 */
+	hotkey: string,
 };
 
 /**
@@ -361,6 +371,15 @@ export type DirectorySnapshotSummary = {
 	fileCount: number,
 	/**  Unix epoch ms（f64，全仓时间戳约定）。 */
 	createdAt: number | null,
+};
+
+/**
+ *  快捷键写请求（M1S7）：只承载快捷键线格式，禁止前端整体替换 AppConfig 伪造版本号。
+ *  语法合法性由命令层经 HotkeySpec::parse 校验。
+ */
+export type HotkeyInput = {
+	/**  快捷键线格式，如 "Ctrl+Shift+M"。 */
+	hotkey: string,
 };
 
 /**  本地 MCP 白名单写路径入参（授权/撤销共用）。 */
