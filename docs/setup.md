@@ -763,3 +763,15 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 坑 5：fireEvent 会绕过 disabled 连发，组件 busy 守卫丢弃后续点击；测试每个点击独立 await act 等 busy 复位。React 布尔 data-* 序列化成字符串 "true"，断言用 hasAttribute===true 而非属性真值。
 - 坑 6：vite build / vitest 的 esbuild spawn 在 DSH 沙箱被拦（EPERM errno-4048），pnpm build 与 pnpm test 需 danger-full-access 跑，纯本地无外联。
 - 门禁：pnpm lint:web 净；pnpm test 25 文件 110 例全过（基线 22 文件 99 例 + bootTiming 3 + MessageList 7 + MarkdownContent 1）；pnpm build 实测主入口 gzip 约 101KB（ADR-0010 单包 124.95KB，降约 17~21KB），markdown 34.38+14.30KB、JS 总量 155.47KB、CSS 9.18KB，pnpm bundle:budget 全 within limits。
+
+## 60. M1S1 可观测性升级：自研 tracing span 层级与 JSON 日志（2026-11-27，详见 ADR-0052）
+
+- 范围：纯 core/logging.rs，零新 Cargo 依赖（本地缓存无 tracing-subscriber/appender 且 SChannel 故障无法联网，按卡面授权维持 ADR-0016 自研路线），零 IPC/schema/bindings/前端变更。
+- span 注册表：新增 SpanRegistry（Mutex，AtomicU64 从 id=2 起分配避开 M0 占位 id=1），SpanData{name,parent,fields}；thread_local CURRENT_SPANS 栈在 enter 压/exit 弹，new_span 的 parent 取 Attributes::parent 或栈顶，drop_span 清理防内存增长；chain() 沿 parent 链从外到内返回名路径+合并字段（内层覆盖外层同名键，1024 深度兜底防环）。
+- 输出格式：LogFormat{Text,Json}，env MERAK_LOG_FORMAT=json 切 JSON（parse_format 纯函数，trim 后忽略大小写匹配，非法回落 text）；text 在 E1S6 行格式上加 spans="outer>inner" 与 span.<k>=<v>，无 span 时与历史完全一致；json 每行独立对象 {ts,level,target,spans,message,fields} 可 jq 解析。
+- 脱敏边界：render_text_line/render_json_line 是不含脱敏的纯渲染函数，redact_secrets 仍只在 FileSubscriber::render_event 最终字符串收口（序列化后对整行脱敏），E1S6 红队不变量在 text/json 两格式都守住。
+- 坑 1：Level 是 Copy，render 函数签名收 Level 值，event 里是 &Level 要解引用 *level。
+- 坑 2：测试里误以为纯渲染函数会脱敏——redact 只在 render_event 收口；单测应显式对渲染结果调 redact_secrets，且 redact 只替换密钥 token 本身、消息前缀文字保留，断言要匹配完整脱敏后消息而非只剩掩码。
+- 坑 3：编辑测试块时一度覆盖掉 mod tests 的闭合 } 致 unclosed delimiter，补回。
+- 坑 4：全局 set_global_default 只能一次，subscriber 集成测试改用 tracing::dispatcher::with_default(&Dispatch::new(subscriber),..) 局部 dispatch 驱动完整 new_span/enter/event/exit/drop，不污染全局。
+- 门禁：cargo check/clippy --all-targets -D warnings/fmt 净；cargo test --lib 268 passed（基线 262+logging 新增 6：format 解析、text/JSON 渲染、双格式 redact、span 链覆盖、局部 dispatch 集成，logging 模块 8→14 测试）；bindings 无 diff 故不跑前端门禁。
