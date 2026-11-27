@@ -6,34 +6,37 @@
  * 分区顺序由 router.ts 的 SETTINGS_SECTION_ORDER 单一数据源驱动，DESIGN.md:38 要求固定不可换：
  * 模型提供商 → MCP/工具 → 权限与安全 → 外观 → 数据与隐私。前两层接入真实视图，后三层在 M0
  * 仅渲染静态占位。导航走原生锚点 + hashchange，保持与一级 NavRail 相同的键盘可达性。
+ *
+ * M1S6：可见文案全部走 i18n，本组件只持有「分区 → 文案键」映射，技术标识符不翻译。
  */
 import type { ReactNode } from 'react';
 
+import { useI18n, type MessageKey } from '../../lib/i18n';
 import { HASH_BY_SETTINGS_SUB, SETTINGS_SECTION_ORDER, type SettingsSub } from './router';
 import './SettingsShell.css';
 
-const SECTION_LABELS: Record<SettingsSub, string> = {
-  providers: '模型提供商',
-  mcp: 'MCP / 工具',
-  security: '权限与安全',
-  appearance: '外观',
-  privacy: '数据与隐私',
+const SECTION_LABEL_KEYS: Record<SettingsSub, MessageKey> = {
+  providers: 'settings.providers',
+  mcp: 'settings.mcp',
+  security: 'settings.security',
+  appearance: 'settings.appearance',
+  privacy: 'settings.privacy',
 };
 
-const SECTION_DESCRIPTIONS: Record<SettingsSub, string> = {
-  providers: '接入与诊断模型 provider，API key 仅写入系统保险库。',
-  mcp: '管理本地 Model Context Protocol server 与工具调用。',
-  security: '工具审批、权限策略与安全边界将在后续里程碑落地。',
-  appearance: '主题、密度与界面偏好将在后续里程碑落地。',
-  privacy: '数据出境与模型训练开关，默认全关，变更写入审计。',
+const SECTION_DESCRIPTION_KEYS: Record<SettingsSub, MessageKey> = {
+  providers: 'settings.providers.desc',
+  mcp: 'settings.mcp.desc',
+  security: 'settings.security.desc',
+  appearance: 'settings.appearance.desc',
+  privacy: 'settings.privacy.desc',
 };
 
-export function settingsSectionLabel(sub: SettingsSub): string {
-  return SECTION_LABELS[sub];
+export function settingsSectionLabelKey(sub: SettingsSub): MessageKey {
+  return SECTION_LABEL_KEYS[sub];
 }
 
-export function settingsSectionDescription(sub: SettingsSub): string {
-  return SECTION_DESCRIPTIONS[sub];
+export function settingsSectionDescriptionKey(sub: SettingsSub): MessageKey {
+  return SECTION_DESCRIPTION_KEYS[sub];
 }
 
 export interface SettingsShellProps {
@@ -44,9 +47,11 @@ export interface SettingsShellProps {
 }
 
 export function SettingsShell({ activeSub, children }: SettingsShellProps): React.JSX.Element {
+  const { t } = useI18n();
+  const activeLabel = t(SECTION_LABEL_KEYS[activeSub]);
   return (
     <div className="mk-settings-shell">
-      <nav className="mk-settings-shell__nav" aria-label="设置分区">
+      <nav className="mk-settings-shell__nav" aria-label={t('settings.sectionNav')}>
         <ul className="mk-settings-shell__nav-list">
           {SETTINGS_SECTION_ORDER.map((sub) => {
             const active = sub === activeSub;
@@ -60,14 +65,14 @@ export function SettingsShell({ activeSub, children }: SettingsShellProps): Reac
                   href={HASH_BY_SETTINGS_SUB[sub]}
                   aria-current={active ? 'page' : undefined}
                 >
-                  {SECTION_LABELS[sub]}
+                  {t(SECTION_LABEL_KEYS[sub])}
                 </a>
               </li>
             );
           })}
         </ul>
       </nav>
-      <section className="mk-settings-shell__content" aria-label={SECTION_LABELS[activeSub]}>
+      <section className="mk-settings-shell__content" aria-label={activeLabel}>
         {children}
       </section>
     </div>

@@ -18,6 +18,8 @@ import {
   Skeleton,
   VirtualList,
 } from '../../components/ui';
+import { useI18n } from '../../lib/i18n';
+import type { MessageKey } from '../../lib/i18n';
 import type { SessionArchiveScopeDto, SessionSummary } from '../../lib/ipc';
 import type { SessionLoadState } from './useSessions';
 
@@ -55,10 +57,10 @@ export interface SessionListProps {
   onScopeChange: (scope: SessionArchiveScopeDto) => void;
 }
 
-const SCOPE_OPTIONS: readonly { value: SessionArchiveScopeDto; label: string }[] = [
-  { value: 'active', label: '活跃' },
-  { value: 'archived', label: '已归档' },
-  { value: 'all', label: '全部' },
+const SCOPE_OPTIONS: readonly { value: SessionArchiveScopeDto; labelKey: MessageKey }[] = [
+  { value: 'active', labelKey: 'sessions.scope.active' },
+  { value: 'archived', labelKey: 'sessions.scope.archived' },
+  { value: 'all', labelKey: 'sessions.scope.all' },
 ];
 
 export function SessionList({
@@ -80,6 +82,7 @@ export function SessionList({
   archiveScope,
   onScopeChange,
 }: SessionListProps): React.JSX.Element {
+  const { t } = useI18n();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<SessionSummary | null>(null);
@@ -140,14 +143,14 @@ export function SessionList({
                 if (e.key === 'Enter') commitRename();
                 if (e.key === 'Escape') cancelRename();
               }}
-              aria-label="会话标题"
+              aria-label={t('sessions.titleInput')}
             />
             <div className="mk-sessions__rename-actions">
               <Button size="sm" variant="primary" onClick={commitRename}>
-                保存
+                {t('sessions.save')}
               </Button>
               <Button size="sm" variant="tertiary" onClick={cancelRename}>
-                取消
+                {t('common.cancel')}
               </Button>
             </div>
           </div>
@@ -163,12 +166,12 @@ export function SessionList({
                 {session.title}
                 {session.archived ? (
                   <Badge tone="neutral" className="mk-sessions__archived-badge">
-                    已归档
+                    {t('sessions.archivedBadge')}
                   </Badge>
                 ) : null}
               </span>
               <span className="mk-sessions__meta">
-                <Badge tone="neutral">{session.messageCount} 条消息</Badge>
+                <Badge tone="neutral">{t('messages.count', { count: session.messageCount })}</Badge>
               </span>
             </button>
             <div className="mk-sessions__item-actions">
@@ -176,40 +179,40 @@ export function SessionList({
                 type="button"
                 className="mk-sessions__icon-btn"
                 onClick={() => startRename(session)}
-                aria-label={`重命名 ${session.title}`}
+                aria-label={t('sessions.renameAria', { title: session.title })}
                 disabled={isBusy}
               >
-                重命名
+                {t('sessions.rename')}
               </button>
               {session.archived ? (
                 <button
                   type="button"
                   className="mk-sessions__icon-btn"
                   onClick={() => onRestore(session.id)}
-                  aria-label={`恢复 ${session.title}`}
+                  aria-label={t('sessions.restoreAria', { title: session.title })}
                   disabled={isBusy}
                 >
-                  恢复
+                  {t('sessions.restore')}
                 </button>
               ) : (
                 <button
                   type="button"
                   className="mk-sessions__icon-btn"
                   onClick={() => onArchive(session.id)}
-                  aria-label={`归档 ${session.title}`}
+                  aria-label={t('sessions.archiveAria', { title: session.title })}
                   disabled={isBusy}
                 >
-                  归档
+                  {t('sessions.archive')}
                 </button>
               )}
               <button
                 type="button"
                 className="mk-sessions__icon-btn mk-sessions__icon-btn--danger"
                 onClick={() => setDeleteTarget(session)}
-                aria-label={`删除 ${session.title}`}
+                aria-label={t('sessions.deleteAria', { title: session.title })}
                 disabled={isBusy}
               >
-                删除
+                {t('sessions.delete')}
               </button>
             </div>
           </>
@@ -221,28 +224,28 @@ export function SessionList({
   const canVirtualize = sessions.length >= VIRTUALIZE_THRESHOLD && editingId === null;
 
   return (
-    <aside className="mk-sessions" aria-label="会话列表">
+    <aside className="mk-sessions" aria-label={t('sessions.sidebarAria')}>
       <div className="mk-sessions__toolbar">
         <Button
           variant="primary"
           size="sm"
           onClick={onCreate}
           loading={busyCreate}
-          loadingLabel="创建中"
+          loadingLabel={t('sessions.creating')}
           className="mk-sessions__create"
         >
-          ＋ 新建会话
+          {t('sessions.newButton')}
         </Button>
         <Input
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
-          placeholder="搜索会话标题…"
-          aria-label="搜索会话"
+          placeholder={t('sessions.searchPlaceholder')}
+          aria-label={t('sessions.searchAria')}
           leadingIcon={<span aria-hidden="true">🔍</span>}
         />
       </div>
 
-      <div className="mk-sessions__scope" role="group" aria-label="会话归档范围">
+      <div className="mk-sessions__scope" role="group" aria-label={t('sessions.scopeGroupLabel')}>
         {SCOPE_OPTIONS.map((option) => (
           <button
             key={option.value}
@@ -254,44 +257,49 @@ export function SessionList({
             aria-pressed={archiveScope === option.value}
             onClick={() => onScopeChange(option.value)}
           >
-            {option.label}
+            {t(option.labelKey)}
           </button>
         ))}
       </div>
 
       <div className="mk-sessions__list" role="list">
         {state === 'loading' ? (
-          <div className="mk-sessions__skeletons" aria-busy="true" aria-label="加载会话列表">
+          <div
+            className="mk-sessions__skeletons"
+            aria-busy="true"
+            aria-label={t('sessions.loadingList')}
+          >
             <Skeleton width="100%" height={56} />
             <Skeleton width="100%" height={56} />
             <Skeleton width="90%" height={56} />
           </div>
         ) : state === 'error' ? (
           <ErrorState
-            message="无法加载会话列表"
+            message={t('sessions.loadError')}
             {...(error ? { diagnostic: error } : {})}
             onRetry={onRefresh}
+            retryLabel={t('common.retry')}
           />
         ) : sessions.length === 0 ? (
           <EmptyState
             title={
               query.trim() !== ''
-                ? '没有匹配的会话'
+                ? t('sessions.empty.search')
                 : archiveScope === 'archived'
-                  ? '没有已归档会话'
-                  : '还没有会话'
+                  ? t('sessions.empty.archived')
+                  : t('sessions.empty.active')
             }
             description={
               query.trim() !== ''
-                ? '换个关键词试试，或清空搜索查看全部会话。'
+                ? t('sessions.empty.searchDesc')
                 : archiveScope === 'archived'
-                  ? '归档会话会集中显示在这里，可随时恢复为活跃会话。'
-                  : '新建一个会话开始对话；首条消息会自动生成标题，重启后完整恢复。'
+                  ? t('sessions.empty.archivedDesc')
+                  : t('sessions.empty.activeDesc')
             }
             action={
               query.trim() === '' && archiveScope !== 'archived' ? (
                 <Button size="sm" onClick={onCreate}>
-                  新建第一个会话
+                  {t('sessions.createFirst')}
                 </Button>
               ) : undefined
             }
@@ -302,7 +310,7 @@ export function SessionList({
             itemHeight={SESSION_ROW_HEIGHT}
             getItemKey={(session) => session.id}
             renderItem={(session) => renderSessionItem(session)}
-            ariaLabel="会话列表"
+            ariaLabel={t('sessions.sidebarAria')}
             className="mk-sessions__virtual"
           />
         ) : (
@@ -313,26 +321,28 @@ export function SessionList({
       <Modal
         open={deleteTarget !== null}
         onClose={() => setDeleteTarget(null)}
-        title="删除会话"
+        title={t('sessions.deleteModal.title')}
         footer={
           <>
             <Button variant="tertiary" onClick={() => setDeleteTarget(null)}>
-              取消
+              {t('common.cancel')}
             </Button>
             <Button
               variant="danger"
               onClick={confirmDelete}
               loading={busyId === deleteTarget?.id}
-              loadingLabel="删除中"
+              loadingLabel={t('sessions.deleteModal.deleting')}
             >
-              确认删除
+              {t('sessions.deleteModal.confirm')}
             </Button>
           </>
         }
       >
         <p className="mk-sessions__delete-text">
-          将删除会话 <code>{deleteTarget?.title}</code> 及其全部消息（含{' '}
-          {deleteTarget?.messageCount ?? 0} 条）。此操作不可撤销。
+          {t('sessions.deleteModal.text', {
+            title: deleteTarget?.title ?? '',
+            count: deleteTarget?.messageCount ?? 0,
+          })}
         </p>
       </Modal>
     </aside>

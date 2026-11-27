@@ -13,6 +13,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useI18n } from '../../lib/i18n';
 import { ipc, isTauriRuntime } from '../../lib/ipc';
 import type { AuditEvent, AuditExportResult, SessionSummary } from '../../lib/ipc';
 
@@ -47,6 +48,7 @@ export interface UseAuditChainResult {
 }
 
 export function useAuditChain(): UseAuditChainResult {
+  const { t } = useI18n();
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState('');
   const [chain, setChain] = useState<AuditEvent[]>([]);
@@ -130,11 +132,11 @@ export function useAuditChain(): UseAuditChainResult {
       }
       const trimmed = path.trim();
       if (trimmed === '') {
-        setExportError('导出路径不能为空');
+        setExportError(t('security.error.pathRequired'));
         return null;
       }
       if (selectedSessionId === '') {
-        setExportError('请先选择一个会话');
+        setExportError(t('security.error.sessionRequired'));
         return null;
       }
       const seq = ++actionSeq.current;
@@ -162,7 +164,7 @@ export function useAuditChain(): UseAuditChainResult {
         }
       }
     },
-    [selectedSessionId]
+    [selectedSessionId, t]
   );
 
   const clearExportError = useCallback(() => setExportError(null), []);

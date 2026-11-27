@@ -23,6 +23,7 @@ import {
   Modal,
   SkeletonText,
 } from '../../components/ui';
+import { useI18n } from '../../lib/i18n';
 import type { CheckpointSummary, DirectorySnapshotSummary } from '../../lib/ipc';
 import { useCheckpoints } from './useCheckpoints';
 import { parseUnifiedDiff, summarizeDiff, type DiffFile } from './diffParser';
@@ -44,6 +45,7 @@ type RollbackTarget =
   | { kind: 'snapshot'; id: string; label: string };
 
 export function CheckpointDiffView({ sessionId }: CheckpointDiffViewProps): React.JSX.Element {
+  const { t } = useI18n();
   const cp = useCheckpoints(sessionId);
 
   const [newLabel, setNewLabel] = useState('');
@@ -115,9 +117,9 @@ export function CheckpointDiffView({ sessionId }: CheckpointDiffViewProps): Reac
     return (
       <div className="mk-cp">
         <ErrorState
-          title="检查点加载失败"
+          title={t('checkpoints.loadError')}
           {...(cp.error ? { diagnostic: cp.error } : {})}
-          action={<Button onClick={() => window.location.reload()}>重试</Button>}
+          action={<Button onClick={() => window.location.reload()}>{t('common.retry')}</Button>}
         />
       </div>
     );
@@ -129,32 +131,32 @@ export function CheckpointDiffView({ sessionId }: CheckpointDiffViewProps): Reac
     <div className="mk-cp">
       <div className="mk-cp__layout">
         {/* 左列：检查点与快照历史 + 新建入口 */}
-        <aside className="mk-cp__sidebar" aria-label="检查点历史">
+        <aside className="mk-cp__sidebar" aria-label={t('checkpoints.sidebarAria')}>
           <section className="mk-cp__section">
-            <h3 className="mk-cp__section-title">新建 worktree 检查点</h3>
+            <h3 className="mk-cp__section-title">{t('checkpoints.newCheckpointTitle')}</h3>
             <div className="mk-cp__create">
               <Input
                 value={newLabel}
                 onChange={(e) => setNewLabel(e.target.value)}
-                placeholder="检查点标签，如：重构前"
-                aria-label="检查点标签"
+                placeholder={t('checkpoints.labelPlaceholder')}
+                aria-label={t('checkpoints.labelAria')}
               />
               <Button
                 size="sm"
                 loading={cp.busy}
-                loadingLabel="创建中…"
+                loadingLabel={t('checkpoints.creating')}
                 onClick={handleCreateCheckpoint}
                 disabled={newLabel.trim() === ''}
               >
-                创建检查点
+                {t('checkpoints.create')}
               </Button>
             </div>
           </section>
 
           <section className="mk-cp__section">
-            <h3 className="mk-cp__section-title">检查点（git worktree）</h3>
+            <h3 className="mk-cp__section-title">{t('checkpoints.checkpointSection')}</h3>
             {cp.checkpoints.length === 0 ? (
-              <p className="mk-cp__empty-note">暂无检查点</p>
+              <p className="mk-cp__empty-note">{t('checkpoints.emptyCheckpoints')}</p>
             ) : (
               <ul className="mk-cp__list" role="list">
                 {cp.checkpoints.map((item: CheckpointSummary) => (
@@ -182,7 +184,7 @@ export function CheckpointDiffView({ sessionId }: CheckpointDiffViewProps): Reac
                         })
                       }
                     >
-                      回滚
+                      {t('checkpoints.rollback')}
                     </Button>
                   </li>
                 ))}
@@ -191,32 +193,32 @@ export function CheckpointDiffView({ sessionId }: CheckpointDiffViewProps): Reac
           </section>
 
           <section className="mk-cp__section">
-            <h3 className="mk-cp__section-title">通用目录快照（非 git）</h3>
+            <h3 className="mk-cp__section-title">{t('checkpoints.snapshotSection')}</h3>
             <div className="mk-cp__create">
               <Input
                 value={snapshotDir}
                 onChange={(e) => setSnapshotDir(e.target.value)}
-                placeholder="源目录绝对路径"
-                aria-label="快照源目录"
+                placeholder={t('checkpoints.sourceDirPlaceholder')}
+                aria-label={t('checkpoints.sourceDirAria')}
               />
               <Input
                 value={snapshotLabel}
                 onChange={(e) => setSnapshotLabel(e.target.value)}
-                placeholder="快照标签"
-                aria-label="快照标签"
+                placeholder={t('checkpoints.snapshotLabelPlaceholder')}
+                aria-label={t('checkpoints.snapshotLabelAria')}
               />
               <Button
                 size="sm"
                 loading={cp.busy}
-                loadingLabel="创建中…"
+                loadingLabel={t('checkpoints.creating')}
                 onClick={handleCreateSnapshot}
                 disabled={snapshotDir.trim() === '' || snapshotLabel.trim() === ''}
               >
-                创建快照
+                {t('checkpoints.createSnapshot')}
               </Button>
             </div>
             {cp.snapshots.length === 0 ? (
-              <p className="mk-cp__empty-note">暂无目录快照</p>
+              <p className="mk-cp__empty-note">{t('checkpoints.emptySnapshots')}</p>
             ) : (
               <ul className="mk-cp__list" role="list">
                 {cp.snapshots.map((item: DirectorySnapshotSummary) => (
@@ -224,7 +226,8 @@ export function CheckpointDiffView({ sessionId }: CheckpointDiffViewProps): Reac
                     <div className="mk-cp__snap-meta">
                       <span className="mk-cp__list-label">{item.label}</span>
                       <span className="mk-cp__list-time" title={item.sourceDir}>
-                        {formatTs(item.createdAt)} · {item.fileCount} 文件
+                        {formatTs(item.createdAt)} ·{' '}
+                        {t('checkpoints.fileCount', { count: item.fileCount })}
                       </span>
                     </div>
                     <Button
@@ -238,7 +241,7 @@ export function CheckpointDiffView({ sessionId }: CheckpointDiffViewProps): Reac
                         })
                       }
                     >
-                      回滚
+                      {t('checkpoints.rollback')}
                     </Button>
                   </li>
                 ))}
@@ -248,16 +251,16 @@ export function CheckpointDiffView({ sessionId }: CheckpointDiffViewProps): Reac
         </aside>
 
         {/* 右列：同屏 diff 与审查操作 */}
-        <section className="mk-cp__diff" aria-label="检查点差异">
+        <section className="mk-cp__diff" aria-label={t('checkpoints.diffAria')}>
           {!hasAny ? (
             <EmptyState
-              title="还没有检查点"
-              description="在左侧创建一个 worktree 检查点后，这里会展示它与当前工作树的文件级差异。"
+              title={t('checkpoints.empty.title')}
+              description={t('checkpoints.empty.desc')}
             />
           ) : !selectedCheckpoint ? (
             <EmptyState
-              title="选择一个检查点查看差异"
-              description="从左侧历史中选择检查点，同屏审查文件变更后可逐项或整批接受，并可一键回滚。"
+              title={t('checkpoints.select.title')}
+              description={t('checkpoints.select.desc')}
             />
           ) : (
             <>
@@ -270,10 +273,13 @@ export function CheckpointDiffView({ sessionId }: CheckpointDiffViewProps): Reac
                 </div>
                 <div className="mk-cp__diff-actions">
                   <span className="mk-cp__accepted-count" role="status">
-                    已接受 {accepted.size}/{diffFiles.length}
+                    {t('checkpoints.acceptedCount', {
+                      accepted: accepted.size,
+                      total: diffFiles.length,
+                    })}
                   </span>
                   <Button size="sm" variant="secondary" onClick={acceptAll} disabled={allAccepted}>
-                    整批接受
+                    {t('checkpoints.acceptAll')}
                   </Button>
                 </div>
               </header>
@@ -282,11 +288,14 @@ export function CheckpointDiffView({ sessionId }: CheckpointDiffViewProps): Reac
                 <SkeletonText lines={8} />
               ) : cp.diffError ? (
                 <ErrorState
-                  title="差异加载失败"
+                  title={t('checkpoints.diffLoadError')}
                   {...(cp.diffError ? { diagnostic: cp.diffError } : {})}
                 />
               ) : diffFiles.length === 0 ? (
-                <EmptyState title="无差异" description="当前工作树与该检查点完全一致。" />
+                <EmptyState
+                  title={t('checkpoints.noDiff.title')}
+                  description={t('checkpoints.noDiff.desc')}
+                />
               ) : (
                 <div className="mk-cp__files">
                   {diffFiles.map((file) => {
@@ -306,14 +315,14 @@ export function CheckpointDiffView({ sessionId }: CheckpointDiffViewProps): Reac
                               aria-pressed={isAccepted}
                               onClick={() => toggleAccept(file.path)}
                             >
-                              {isAccepted ? '已接受' : '接受此文件'}
+                              {isAccepted ? t('checkpoints.accepted') : t('checkpoints.acceptFile')}
                             </Button>
                           </span>
                         </header>
                         <pre
                           className="mk-cp__diff-pre"
                           role="log"
-                          aria-label={`${file.path} 的差异`}
+                          aria-label={t('checkpoints.fileDiffAria', { path: file.path })}
                         >
                           {file.lines.map((line, idx) => (
                             <div
@@ -336,7 +345,7 @@ export function CheckpointDiffView({ sessionId }: CheckpointDiffViewProps): Reac
             <p className="mk-cp__action-error" role="alert">
               {cp.actionError}
               <button type="button" className="mk-cp__dismiss" onClick={cp.clearActionError}>
-                关闭
+                {t('common.close')}
               </button>
             </p>
           ) : null}
@@ -352,10 +361,16 @@ export function CheckpointDiffView({ sessionId }: CheckpointDiffViewProps): Reac
               role="status"
             >
               {cp.lastRollback.kind === 'checkpoint'
-                ? `检查点已回滚：跟踪文件 ${cp.lastRollback.result.trackedFiles} 个`
-                : `目录快照已回滚：还原文件 ${cp.lastRollback.result.filesRestored} 个`}
-              ，字节级对拍
-              {cp.lastRollback.result.byteIdentical ? '一致 ✓' : '不一致（请人工复核）'}
+                ? t('checkpoints.rollbackCheckpoint', {
+                    count: cp.lastRollback.result.trackedFiles,
+                  })
+                : t('checkpoints.rollbackSnapshot', {
+                    count: cp.lastRollback.result.filesRestored,
+                  })}
+              {t('checkpoints.byteCheck')}
+              {cp.lastRollback.result.byteIdentical
+                ? t('checkpoints.byteMatch')
+                : t('checkpoints.byteMismatch')}
             </p>
           ) : null}
         </section>
@@ -364,28 +379,24 @@ export function CheckpointDiffView({ sessionId }: CheckpointDiffViewProps): Reac
       <Modal
         open={rollbackTarget !== null}
         onClose={() => setRollbackTarget(null)}
-        title="确认回滚"
+        title={t('checkpoints.rollbackModal.title')}
         footer={
           <>
             <Button variant="secondary" onClick={() => setRollbackTarget(null)}>
-              取消
+              {t('common.cancel')}
             </Button>
             <Button
               variant="danger"
               loading={cp.busy}
-              loadingLabel="回滚中…"
+              loadingLabel={t('checkpoints.rollbackModal.rollingBack')}
               onClick={confirmRollback}
             >
-              确认回滚
+              {t('checkpoints.rollbackModal.confirm')}
             </Button>
           </>
         }
       >
-        <p>
-          即将回滚「{rollbackTarget?.label ?? ''}」。回滚会用检查点/快照覆盖当前工作树对应文件，
-          并删除快照之后新增的未跟踪内容；后端会做字节级对拍，不一致将报错而非假成功。此操作不可在
-          UI 内撤销。
-        </p>
+        <p>{t('checkpoints.rollbackModal.text', { label: rollbackTarget?.label ?? '' })}</p>
       </Modal>
     </div>
   );

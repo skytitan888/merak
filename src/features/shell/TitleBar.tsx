@@ -10,6 +10,7 @@
  */
 import { useState } from 'react';
 
+import { useI18n } from '../../lib/i18n';
 import { tauriWindowControls, type WindowControls } from './windowControls';
 import './TitleBar.css';
 
@@ -27,6 +28,7 @@ export function TitleBar({
   title = 'Merak',
   controls = tauriWindowControls(),
 }: TitleBarProps): React.JSX.Element {
+  const { t } = useI18n();
   const [busyAction, setBusyAction] = useState<WindowAction | null>(null);
 
   const run = async (action: WindowAction): Promise<void> => {
@@ -45,11 +47,11 @@ export function TitleBar({
         {title}
       </span>
 
-      <div className="mk-titlebar__controls" role="group" aria-label="窗口控制">
+      <div className="mk-titlebar__controls" role="group" aria-label={t('titlebar.controls')}>
         <button
           type="button"
           className="mk-titlebar__btn mk-titlebar__btn--minimize"
-          aria-label="最小化"
+          aria-label={t('titlebar.minimize')}
           disabled={busyAction !== null}
           onClick={() => void run('minimize')}
         >
@@ -58,7 +60,7 @@ export function TitleBar({
         <button
           type="button"
           className="mk-titlebar__btn mk-titlebar__btn--maximize"
-          aria-label="最大化或还原"
+          aria-label={t('titlebar.toggleMaximize')}
           disabled={busyAction !== null}
           onClick={() => void run('toggleMaximize')}
         >
@@ -67,7 +69,7 @@ export function TitleBar({
         <button
           type="button"
           className="mk-titlebar__btn mk-titlebar__btn--close"
-          aria-label="关闭到托盘"
+          aria-label={t('titlebar.closeToTray')}
           disabled={busyAction !== null}
           onClick={() => void run('close')}
         >

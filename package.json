@@ -28,6 +28,7 @@
     "license:check": "node scripts/check-license-headers.mjs",
     "license:fix": "node scripts/check-license-headers.mjs --fix",
     "bundle:budget": "node scripts/check-bundle-budget.mjs",
+    "check:i18n-hardcode": "node scripts/check-i18n-hardcode.mjs",
     "format": "prettier . --write && cargo fmt --manifest-path src-tauri/Cargo.toml",
     "prepare": "husky"
   },

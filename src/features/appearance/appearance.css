@@ -1,0 +1,75 @@
+/* SPDX-License-Identifier: MIT */
+
+/* 外观设置（M1S6）：全 design token，859px 单列收紧，reduced-motion 关动画。 */
+.mk-appearance {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.mk-appearance__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mk-appearance__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  color: var(--color-text-primary);
+}
+
+.mk-appearance__subtitle {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-base);
+  color: var(--color-text-secondary);
+}
+
+.mk-appearance__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md, var(--space-2));
+  background: var(--color-bg-surface);
+}
+
+.mk-appearance__group:disabled {
+  opacity: 0.7;
+}
+
+.mk-appearance__legend {
+  padding: 0 var(--space-1);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.mk-appearance__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 22rem;
+}
+
+.mk-appearance__language {
+  width: 100%;
+}
+
+.mk-appearance__status {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-appearance * {
+    transition: none;
+  }
+}

@@ -9,30 +9,36 @@
  */
 import { useMemo } from 'react';
 
+import { useI18n } from '../../lib/i18n';
+import type { AppError, PolicyDecision } from '../../lib/ipc';
 import { localizeMcpError } from './mcpErrors';
 import { ApprovalDialog } from './ApprovalDialog';
 import { useApprovals } from './useApprovals';
-import type { AppError, PolicyDecision } from '../../lib/ipc';
-
-/** actionError 是 describeError 收敛出的字符串，尝试从中识别稳定码并本地化，否则原样展示。 */
-function localizeActionError(actionError: string | null): string | null {
-  if (!actionError) return null;
-  const codeMatch = /^([a-z0-9_]+\.[a-z0-9_.]+)/.exec(actionError);
-  const code = codeMatch?.[1];
-  if (code) {
-    const localized = localizeMcpError({ code, message: actionError } satisfies AppError);
-    if (localized) return `${localized.text} ${localized.action}`;
-  }
-  return actionError;
-}
 
 export function ApprovalCenter(): React.JSX.Element | null {
+  const { t } = useI18n();
   const { pending, busyId, grantBusy, actionError, resolve, grantTool } = useApprovals();
 
   // 队首即当前唯一可裁决请求；useMemo 避免每次渲染重建对象导致弹窗无谓重挂载。
   const current = pending[0] ?? null;
   const busy = current !== null && busyId === current.requestId;
-  const error = useMemo(() => localizeActionError(actionError), [actionError]);
+
+  // actionError 是 describeError 收敛出的字符串，尝试从中识别稳定码并本地化，否则原样展示。
+  const error = useMemo(() => {
+    if (!actionError) return null;
+    const codeMatch = /^([a-z0-9_]+\.[a-z0-9_.]+)/.exec(actionError);
+    const code = codeMatch?.[1];
+    if (code) {
+      const localized = localizeMcpError({ code, message: actionError } satisfies AppError);
+      if (localized) {
+        const text = localized.code
+          ? t(localized.textKey, { code: localized.code })
+          : t(localized.textKey);
+        return `${text} ${t(localized.actionKey)}`;
+      }
+    }
+    return actionError;
+  }, [actionError, t]);
 
   if (!current) return null;
 

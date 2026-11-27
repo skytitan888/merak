@@ -15,38 +15,39 @@
 import { useCallback, useId, useRef, useState } from 'react';
 
 import { EmptyState } from '../../components/ui';
+import { useI18n, type MessageKey } from '../../lib/i18n';
 import './workspace-tabs.css';
 
 export type WorkspaceTabId = 'timeline' | 'screen' | 'diff' | 'artifact';
 
 interface TabDefinition {
   id: WorkspaceTabId;
-  label: string;
-  placeholder?: { title: string; description: string };
+  labelKey: MessageKey;
+  placeholder?: { titleKey: MessageKey; descriptionKey: MessageKey };
 }
 
 /** 标签顺序即产品 IA 顺序（DESIGN:37），单一数据源，键盘导航与渲染都遍历它。 */
 const TAB_DEFINITIONS: readonly TabDefinition[] = [
-  { id: 'timeline', label: '时间线' },
+  { id: 'timeline', labelKey: 'workspace.tab.timeline' },
   {
     id: 'screen',
-    label: '屏幕直播',
+    labelKey: 'workspace.tab.screen',
     placeholder: {
-      title: '屏幕直播 · Coming soon',
-      description: '受控电脑操作的实时画面将在后续版本接入（F8/F12 能力）。',
+      titleKey: 'workspace.screen.title',
+      descriptionKey: 'workspace.screen.desc',
     },
   },
   {
     id: 'diff',
-    label: 'Diff',
+    labelKey: 'workspace.tab.diff',
     // M1S12 起由 CheckpointDiffView 承载真实内容；无占位，未传 diff 时回退空态。
   },
   {
     id: 'artifact',
-    label: '产物',
+    labelKey: 'workspace.tab.artifact',
     placeholder: {
-      title: '任务产物 · Coming soon',
-      description: '代理生成的文件与交付物会汇总在这里。',
+      titleKey: 'workspace.artifact.title',
+      descriptionKey: 'workspace.artifact.desc',
     },
   },
 ] as const;
@@ -65,6 +66,7 @@ export function WorkspaceTabs({
   diff,
   defaultActive = 'timeline',
 }: WorkspaceTabsProps): React.JSX.Element {
+  const { t } = useI18n();
   const [active, setActive] = useState<WorkspaceTabId>(defaultActive);
   const baseId = useId();
   const tabRefs = useRef<Record<WorkspaceTabId, HTMLButtonElement | null>>({
@@ -112,7 +114,11 @@ export function WorkspaceTabs({
 
   return (
     <div className="mk-workspace-tabs">
-      <div className="mk-workspace-tabs__tablist" role="tablist" aria-label="主工作区视图切换">
+      <div
+        className="mk-workspace-tabs__tablist"
+        role="tablist"
+        aria-label={t('workspace.tablist')}
+      >
         {TAB_DEFINITIONS.map((tab) => {
           const selected = tab.id === active;
           const tabId = `${baseId}-tab-${tab.id}`;
@@ -133,7 +139,7 @@ export function WorkspaceTabs({
               onClick={() => setActive(tab.id)}
               onKeyDown={(event) => handleKeyDown(event, tab.id)}
             >
-              {tab.label}
+              {t(tab.labelKey)}
             </button>
           );
         })}
@@ -153,16 +159,20 @@ export function WorkspaceTabs({
           (diff ?? (
             <EmptyState
               className="mk-workspace-tabs__placeholder"
-              title="变更 Diff"
-              description="当前会话尚未提供检查点视图。"
+              title={t('workspace.diff.title')}
+              description={t('workspace.diff.empty')}
             />
           ))
         ) : (
           <EmptyState
             className="mk-workspace-tabs__placeholder"
-            title={activeDefinition.placeholder?.title ?? activeDefinition.label}
-            {...(activeDefinition.placeholder?.description
-              ? { description: activeDefinition.placeholder.description }
+            title={
+              activeDefinition.placeholder
+                ? t(activeDefinition.placeholder.titleKey)
+                : t(activeDefinition.labelKey)
+            }
+            {...(activeDefinition.placeholder
+              ? { description: t(activeDefinition.placeholder.descriptionKey) }
               : {})}
           />
         )}

@@ -19,25 +19,29 @@ import {
   SkeletonText,
 } from '../../components/ui';
 import type { BadgeTone } from '../../components/ui';
+import { useI18n } from '../../lib/i18n';
+import type { MessageKey } from '../../lib/i18n';
 import type { AuditAction, AuditEvent, PolicyDecision } from '../../lib/ipc';
 import { useAuditChain } from './useAuditChain';
 import './security.css';
 
-const ACTION_LABELS: Record<AuditAction, string> = {
-  config_update: '配置更新',
-  provider_connect: '提供商连接',
-  message_send: '消息发送',
-  tool_call: '工具调用',
-  payment: '付款',
-  send_message: '发送消息',
-  delete: '删除',
-  commit: '提交',
+// 审计动作线值 → 展示标签 key。线值（config_update 等）与后端枚举严格对齐、不翻译；
+// payment/send_message/delete/commit 与 MCP 审批动作同义，复用 approval.action.* 既有 key。
+const ACTION_LABELS: Record<AuditAction, MessageKey> = {
+  config_update: 'security.action.config_update',
+  provider_connect: 'security.action.provider_connect',
+  message_send: 'security.action.message_send',
+  tool_call: 'security.action.tool_call',
+  payment: 'approval.action.payment',
+  send_message: 'approval.action.send_message',
+  delete: 'approval.action.delete',
+  commit: 'approval.action.commit',
 };
 
-const DECISION_LABELS: Record<PolicyDecision, string> = {
-  allow: '允许',
-  ask: '待审批',
-  deny: '拒绝',
+const DECISION_LABELS: Record<PolicyDecision, MessageKey> = {
+  allow: 'security.decision.allow',
+  ask: 'security.decision.ask',
+  deny: 'security.decision.deny',
 };
 
 const DECISION_TONES: Record<PolicyDecision, BadgeTone> = {
@@ -54,6 +58,7 @@ function formatTs(ts: number | null): string {
 }
 
 export function SecuritySettingsView(): React.JSX.Element {
+  const { t } = useI18n();
   const {
     sessions,
     selectedSessionId,
@@ -84,18 +89,22 @@ export function SecuritySettingsView(): React.JSX.Element {
     <section className="mk-security" aria-labelledby="mk-security-title">
       <header className="mk-security__header">
         <h2 id="mk-security-title" className="mk-security__title">
-          任务审计链
+          {t('security.title')}
         </h2>
         <p className="mk-security__subtitle">
-          按会话查看一次任务从触发到收尾的完整动作链（含人工审批裁决与执行结果），可导出 JSONL
-          归档。
+          {t('security.subtitle1')}
+          {t('security.subtitle2')}
         </p>
       </header>
 
       <div className="mk-security__controls">
         <Select
-          label="选择会话（任务）"
-          placeholder={sessions.length === 0 ? '暂无会话' : '请选择会话'}
+          label={t('security.selectLabel')}
+          placeholder={
+            sessions.length === 0
+              ? t('security.placeholderNoSession')
+              : t('security.placeholderSelect')
+          }
           options={sessionOptions}
           value={selectedSessionId}
           disabled={sessions.length === 0}
@@ -103,8 +112,8 @@ export function SecuritySettingsView(): React.JSX.Element {
         />
         <div className="mk-security__export">
           <Input
-            label="JSONL 导出路径"
-            placeholder="例如 C:\\merak-audit\\task.jsonl"
+            label={t('security.exportPathLabel')}
+            placeholder={t('security.exportPathPlaceholder')}
             value={exportPath}
             onChange={(event) => setExportPath(event.target.value)}
           />
@@ -112,10 +121,10 @@ export function SecuritySettingsView(): React.JSX.Element {
             variant="primary"
             onClick={handleExport}
             loading={exportBusy}
-            loadingLabel="导出中…"
+            loadingLabel={t('security.exporting')}
             disabled={selectedSessionId === ''}
           >
-            导出动作链
+            {t('security.exportButton')}
           </Button>
         </div>
       </div>
@@ -127,36 +136,40 @@ export function SecuritySettingsView(): React.JSX.Element {
       ) : null}
       {lastExport ? (
         <p className="mk-security__export-ok" role="status">
-          已导出 {lastExport.count} 条记录到 {lastExport.path}
+          {t('security.exportSuccess', { count: lastExport.count, path: lastExport.path })}
         </p>
       ) : null}
 
       <div className="mk-security__body">
         {state === 'loading' ? (
-          <div className="mk-security__skeleton" aria-busy="true" aria-label="加载审计链">
+          <div
+            className="mk-security__skeleton"
+            aria-busy="true"
+            aria-label={t('security.skeletonAria')}
+          >
             <SkeletonText lines={6} />
           </div>
         ) : state === 'error' ? (
           <ErrorState
-            title="审计链加载失败"
-            message={error ?? '未知错误'}
+            title={t('security.loadErrorTitle')}
+            message={error ?? t('security.unknownError')}
             {...(error ? { diagnostic: error } : {})}
             onRetry={() => selectSession(selectedSessionId)}
           />
         ) : sessions.length === 0 ? (
           <EmptyState
-            title="暂无会话"
-            description="创建会话并产生工具调用后，这里会出现可追溯的任务审计链。"
+            title={t('security.emptyNoSessionTitle')}
+            description={t('security.emptyNoSessionDesc')}
           />
         ) : chain.length === 0 ? (
           <EmptyState
-            title="该会话暂无审计记录"
-            description="会话中的工具调用、审批与结果动作会在执行时实时记录到这里。"
+            title={t('security.emptyNoRecordTitle')}
+            description={t('security.emptyNoRecordDesc')}
           />
         ) : (
-          <ol className="mk-security__chain" aria-label="任务动作链（时间正序）">
+          <ol className="mk-security__chain" aria-label={t('security.chainAria')}>
             {chain.map((event) => (
-              <AuditChainRow key={event.id} event={event} />
+              <AuditChainRow key={event.id} event={event} t={t} />
             ))}
           </ol>
         )}
@@ -165,28 +178,36 @@ export function SecuritySettingsView(): React.JSX.Element {
   );
 }
 
-function AuditChainRow({ event }: { event: AuditEvent }): React.JSX.Element {
+function AuditChainRow({
+  event,
+  t,
+}: {
+  event: AuditEvent;
+  t: ReturnType<typeof useI18n>['t'];
+}): React.JSX.Element {
   return (
     <li className="mk-security__row">
       <div className="mk-security__row-head">
         <span className="mk-security__row-time">{formatTs(event.ts)}</span>
-        <Badge tone="accent">{ACTION_LABELS[event.action] ?? event.action}</Badge>
+        <Badge tone="accent">
+          {ACTION_LABELS[event.action] ? t(ACTION_LABELS[event.action]) : event.action}
+        </Badge>
         <Badge tone={DECISION_TONES[event.decision]} dot>
-          {DECISION_LABELS[event.decision] ?? event.decision}
+          {t(DECISION_LABELS[event.decision])}
         </Badge>
       </div>
       <dl className="mk-security__row-detail">
         <div className="mk-security__detail-item">
-          <dt>对象</dt>
+          <dt>{t('security.fieldTarget')}</dt>
           <dd className="mk-security__mono">{event.target || '—'}</dd>
         </div>
         <div className="mk-security__detail-item">
-          <dt>结果</dt>
+          <dt>{t('security.fieldResult')}</dt>
           <dd className="mk-security__mono">{event.result || '—'}</dd>
         </div>
         {event.checkpointId ? (
           <div className="mk-security__detail-item">
-            <dt>检查点</dt>
+            <dt>{t('security.fieldCheckpoint')}</dt>
             <dd className="mk-security__mono">{event.checkpointId}</dd>
           </div>
         ) : null}

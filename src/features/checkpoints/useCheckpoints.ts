@@ -15,6 +15,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useI18n } from '../../lib/i18n';
 import { ipc, isTauriRuntime } from '../../lib/ipc';
 import type {
   CheckpointSummary,
@@ -60,6 +61,7 @@ export interface UseCheckpointsResult {
 }
 
 export function useCheckpoints(sessionId: string): UseCheckpointsResult {
+  const { t } = useI18n();
   const [checkpoints, setCheckpoints] = useState<CheckpointSummary[]>([]);
   const [snapshots, setSnapshots] = useState<DirectorySnapshotSummary[]>([]);
   const [state, setState] = useState<CheckpointLoadState>('loading');
@@ -168,7 +170,7 @@ export function useCheckpoints(sessionId: string): UseCheckpointsResult {
       }
       const trimmed = label.trim();
       if (trimmed === '') {
-        setActionError('检查点标签不能为空');
+        setActionError(t('checkpoints.error.labelRequired'));
         return false;
       }
       const seq = ++actionSeq.current;
@@ -186,7 +188,7 @@ export function useCheckpoints(sessionId: string): UseCheckpointsResult {
         if (actionSeq.current === seq) setBusy(false);
       }
     },
-    [sessionId]
+    [sessionId, t]
   );
 
   const createSnapshot = useCallback(
@@ -198,11 +200,11 @@ export function useCheckpoints(sessionId: string): UseCheckpointsResult {
       const dir = sourceDir.trim();
       const trimmed = label.trim();
       if (dir === '') {
-        setActionError('源目录路径不能为空');
+        setActionError(t('checkpoints.error.sourceDirRequired'));
         return false;
       }
       if (trimmed === '') {
-        setActionError('快照标签不能为空');
+        setActionError(t('checkpoints.error.snapshotLabelRequired'));
         return false;
       }
       const seq = ++actionSeq.current;
@@ -220,7 +222,7 @@ export function useCheckpoints(sessionId: string): UseCheckpointsResult {
         if (actionSeq.current === seq) setBusy(false);
       }
     },
-    [sessionId]
+    [sessionId, t]
   );
 
   const rollbackCheckpoint = useCallback(

@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  TIMELINE_KIND_LABELS,
-  TIMELINE_STATUS_LABELS,
+  TIMELINE_KIND_KEYS,
+  TIMELINE_STATUS_KEYS,
   compareTimelineNodes,
   formatDuration,
   parseTimelineNode,
@@ -84,14 +84,16 @@ describe('upsertTimelineNode 与排序', () => {
   });
 });
 
-describe('formatDuration 与标签表', () => {
+describe('formatDuration 与标签 key 表', () => {
   it('毫秒与秒两档格式', () => {
     expect(formatDuration(42)).toBe('42 ms');
     expect(formatDuration(2_500)).toBe('2.5 s');
   });
 
-  it('四类节点与三态标签齐全（颜色不单独承载信息的文案前提）', () => {
-    expect(Object.keys(TIMELINE_KIND_LABELS)).toHaveLength(4);
-    expect(Object.keys(TIMELINE_STATUS_LABELS)).toHaveLength(3);
+  it('四类节点与三态 i18n key 齐全（颜色不单独承载信息的文案前提）', () => {
+    expect(Object.keys(TIMELINE_KIND_KEYS)).toHaveLength(4);
+    expect(Object.keys(TIMELINE_STATUS_KEYS)).toHaveLength(3);
+    expect(TIMELINE_KIND_KEYS.tool).toBe('timeline.kind.tool');
+    expect(TIMELINE_STATUS_KEYS.error).toBe('timeline.status.error');
   });
 });

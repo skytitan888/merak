@@ -5,6 +5,7 @@
 // 经共享 useFocusTrap 实现，业务弹窗（如审批硬暂停）不再各自补陷阱。
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 
+import { useI18n } from '../../../lib/i18n';
 import { useFocusTrap } from './useFocusTrap';
 
 export interface ModalProps {
@@ -19,6 +20,7 @@ export interface ModalProps {
 }
 
 export function Modal({ open, onClose, title, children, footer, dismissible = true }: ModalProps) {
+  const { t } = useI18n();
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -59,7 +61,7 @@ export function Modal({ open, onClose, title, children, footer, dismissible = tr
             type="button"
             className="mk-modal__close"
             onClick={onClose}
-            aria-label="关闭对话框"
+            aria-label={t('common.closeDialog')}
             disabled={!dismissible}
           >
             ×

@@ -8,6 +8,7 @@
 import { useEffect } from 'react';
 
 import { Button, Input, Modal } from '../../components/ui';
+import { useI18n } from '../../lib/i18n';
 import type { McpServerView } from '../../lib/ipc';
 import { useServerForm } from './useServerForm';
 import './mcp.css';
@@ -21,6 +22,7 @@ interface ServerFormModalProps {
 }
 
 export function ServerFormModal({ open, onClose, onSaved, existing }: ServerFormModalProps) {
+  const { t } = useI18n();
   const { values, errors, submitting, patch, reset, submit } = useServerForm(existing);
   const isEdit = Boolean(existing);
 
@@ -42,55 +44,62 @@ export function ServerFormModal({ open, onClose, onSaved, existing }: ServerForm
     <Modal
       open={open}
       onClose={onClose}
-      title={isEdit ? `编辑 server · ${existing?.id ?? ''}` : '新增 MCP server'}
+      title={
+        isEdit ? t('mcp.form.titleEdit', { id: existing?.id ?? '' }) : t('mcp.form.titleCreate')
+      }
       footer={
         <>
           <Button variant="tertiary" onClick={onClose} disabled={submitting}>
-            取消
+            {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={handleSave} loading={submitting} loadingLabel="保存中">
-            保存
+          <Button
+            variant="primary"
+            onClick={handleSave}
+            loading={submitting}
+            loadingLabel={t('mcp.form.saving')}
+          >
+            {t('mcp.form.save')}
           </Button>
         </>
       }
     >
       <div className="mk-mcp-form">
         <Input
-          label="Server ID"
+          label={t('mcp.form.idLabel')}
           value={values.id}
           onChange={(e) => patch('id', e.target.value)}
           {...(errors.id ? { error: errors.id } : {})}
           disabled={isEdit}
-          placeholder="例如 fetch"
+          placeholder={t('mcp.form.idPlaceholder')}
           autoComplete="off"
         />
         <Input
-          label="显示名"
+          label={t('mcp.form.displayNameLabel')}
           value={values.displayName}
           onChange={(e) => patch('displayName', e.target.value)}
           {...(errors.displayName ? { error: errors.displayName } : {})}
-          placeholder="例如 Fetch Server"
+          placeholder={t('mcp.form.displayNamePlaceholder')}
           autoComplete="off"
         />
         <Input
-          label="启动命令"
+          label={t('mcp.form.commandLabel')}
           value={values.command}
           onChange={(e) => patch('command', e.target.value)}
           {...(errors.command ? { error: errors.command } : {})}
-          placeholder="例如 uvx"
+          placeholder={t('mcp.form.commandPlaceholder')}
           autoComplete="off"
         />
         <Input
-          label="参数（空格分隔）"
+          label={t('mcp.form.argsLabel')}
           value={values.argsText}
           onChange={(e) => patch('argsText', e.target.value)}
-          placeholder="例如 mcp-server-fetch --help"
+          placeholder={t('mcp.form.argsPlaceholder')}
           autoComplete="off"
         />
 
         <div className="mk-mcp-form__field">
           <label className="mk-mcp-form__label" htmlFor="mcp-env">
-            非敏感环境变量（每行 KEY=VALUE）
+            {t('mcp.form.envLabel')}
           </label>
           <textarea
             id="mcp-env"
@@ -106,7 +115,7 @@ export function ServerFormModal({ open, onClose, onSaved, existing }: ServerForm
 
         <div className="mk-mcp-form__field">
           <label className="mk-mcp-form__label" htmlFor="mcp-secrets">
-            密钥环境变量（每行 KEY=VALUE，值只存系统保险库）
+            {t('mcp.form.secretsLabel')}
           </label>
           <textarea
             id="mcp-secrets"
@@ -121,9 +130,7 @@ export function ServerFormModal({ open, onClose, onSaved, existing }: ServerForm
             <p className="mk-mcp-form__error">{errors.secretsText}</p>
           ) : (
             <p className="mk-mcp-form__hint">
-              {isEdit
-                ? '编辑模式下密钥不回显，需重新填写全部密钥变量。'
-                : '变量名与值一一对应，缺失或多余都会被后端拒绝。'}
+              {isEdit ? t('mcp.form.hintEdit') : t('mcp.form.hintCreate')}
             </p>
           )}
         </div>

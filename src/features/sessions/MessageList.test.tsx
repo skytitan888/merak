@@ -2,9 +2,15 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
 
+import { I18nProvider } from '../../lib/i18n';
 import { isStuckToBottom, MessageList } from './MessageList';
 import type { UiMessage } from './useChat';
+
+function renderWithI18n(ui: ReactNode) {
+  return render(<I18nProvider>{ui}</I18nProvider>);
+}
 
 function uiMessage(id: string, role: 'user' | 'assistant' = 'user'): UiMessage {
   return { id, role, content: `内容 ${id}`, status: 'done' };
@@ -52,17 +58,23 @@ describe('MessageList 组件', () => {
   });
 
   it('无消息时渲染空态而非消息列表', () => {
-    render(<MessageList {...baseProps} messages={[]} />);
-    expect(screen.getByText('开始新对话')).toBeTruthy();
+    renderWithI18n(<MessageList {...baseProps} messages={[]} />);
+    expect(screen.getByText('Start a new conversation')).toBeTruthy();
     expect(screen.queryByRole('log')).toBeNull();
   });
 
   it('resetKey 变化时重置贴底并回到底部（切换会话不沿用上翻位置）', async () => {
     const messages = [uiMessage('m1'), uiMessage('m2')];
-    const { rerender } = render(<MessageList {...baseProps} messages={messages} resetKey="s1" />);
+    const { rerender } = renderWithI18n(
+      <MessageList {...baseProps} messages={messages} resetKey="s1" />
+    );
     scrollIntoViewMock.mockClear();
 
-    rerender(<MessageList {...baseProps} messages={messages} resetKey="s2" />);
+    rerender(
+      <I18nProvider>
+        <MessageList {...baseProps} messages={messages} resetKey="s2" />
+      </I18nProvider>
+    );
     await act(async () => {
       await Promise.resolve();
     });
@@ -71,7 +83,7 @@ describe('MessageList 组件', () => {
 
   it('有更早历史时提供「加载更早消息」按钮并触发 onLoadOlder', () => {
     const onLoadOlder = vi.fn();
-    render(
+    renderWithI18n(
       <MessageList
         {...baseProps}
         messages={[uiMessage('m1')]}
@@ -79,7 +91,7 @@ describe('MessageList 组件', () => {
         onLoadOlder={onLoadOlder}
       />
     );
-    const button = screen.getByRole('button', { name: '加载更早消息' });
+    const button = screen.getByRole('button', { name: 'Load earlier messages' });
     act(() => {
       fireEvent.click(button);
     });
@@ -87,7 +99,7 @@ describe('MessageList 组件', () => {
   });
 
   it('加载中按钮让位给忙碌提示，避免重复触发', () => {
-    render(
+    renderWithI18n(
       <MessageList
         {...baseProps}
         messages={[uiMessage('m1')]}
@@ -95,7 +107,7 @@ describe('MessageList 组件', () => {
         loadingOlder={true}
       />
     );
-    expect(screen.queryByRole('button', { name: '加载更早消息' })).toBeNull();
-    expect(screen.getByText('正在加载更早消息…')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Load earlier messages' })).toBeNull();
+    expect(screen.getByText('Loading earlier messages…')).toBeTruthy();
   });
 });

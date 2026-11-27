@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: MIT
 
 import { act, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 
+import { I18nProvider } from '../../lib/i18n';
 import { emitTauriEvent } from '../../test/mockTauri';
 import { TimelinePanel } from './TimelinePanel';
 
 const SESSION = 'session-rtl-1';
+
+/** M1S6：面板文案走 i18n，测试在 Provider 内渲染（默认英文 locale）。 */
+function renderWithI18n(ui: ReactNode): ReturnType<typeof render> {
+  return render(<I18nProvider>{ui}</I18nProvider>);
+}
 
 /** 构造与生产 mock 同形的 timeline-event payload。 */
 function timelinePayload(node: Record<string, unknown>): { sessionId: string; nodeJson: string } {
@@ -15,10 +22,10 @@ function timelinePayload(node: Record<string, unknown>): { sessionId: string; no
 
 describe('TimelinePanel（RTL + Tauri 事件替身）', () => {
   it('默认折叠面板，点击后展开并暴露 aria-controls', () => {
-    render(<TimelinePanel sessionId={SESSION} />);
-    const toggle = screen.getByRole('button', { name: /任务时间线/ });
+    renderWithI18n(<TimelinePanel sessionId={SESSION} />);
+    const toggle = screen.getByRole('button', { name: /Task step timeline/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('暂无步骤')).toBeInTheDocument();
+    expect(screen.getByText('No steps yet')).toBeInTheDocument();
 
     act(() => {
       toggle.click();
@@ -27,7 +34,7 @@ describe('TimelinePanel（RTL + Tauri 事件替身）', () => {
   });
 
   it('收到 timeline-event 后渲染节点，跨会话事件被丢弃', async () => {
-    render(<TimelinePanel sessionId={SESSION} />);
+    renderWithI18n(<TimelinePanel sessionId={SESSION} />);
 
     act(() => {
       emitTauriEvent(
@@ -69,10 +76,10 @@ describe('TimelinePanel（RTL + Tauri 事件替身）', () => {
     const log = screen.getByRole('log');
     expect(log).toHaveAttribute('aria-live', 'polite');
     expect(log).toHaveAttribute('aria-busy', 'true');
-    expect(screen.getAllByText('运行中').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Running').length).toBeGreaterThan(0);
 
     // 节点明细二级折叠。
-    const detailToggle = screen.getByRole('button', { name: '明细' });
+    const detailToggle = screen.getByRole('button', { name: 'Details' });
     expect(detailToggle).toHaveAttribute('aria-expanded', 'false');
     act(() => {
       detailToggle.click();
@@ -81,7 +88,7 @@ describe('TimelinePanel（RTL + Tauri 事件替身）', () => {
   });
 
   it('同 id 节点更新为 done 后 aria-busy 复位', async () => {
-    render(<TimelinePanel sessionId={SESSION} />);
+    renderWithI18n(<TimelinePanel sessionId={SESSION} />);
 
     const running = timelinePayload({
       id: 'n2',
@@ -112,9 +119,9 @@ describe('TimelinePanel（RTL + Tauri 事件替身）', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('完成')).toBeInTheDocument();
+      expect(screen.getByText('Done')).toBeInTheDocument();
     });
     expect(screen.getByRole('log')).toHaveAttribute('aria-busy', 'false');
-    expect(screen.queryByText('运行中')).not.toBeInTheDocument();
+    expect(screen.queryByText('Running')).not.toBeInTheDocument();
   });
 });

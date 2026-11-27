@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Toast, ToastViewport } from '../../components/ui';
+import { useI18n } from '../../lib/i18n';
 import { CheckpointDiffView } from '../checkpoints/CheckpointDiffView';
 import { TimelinePanel } from '../timeline/TimelinePanel';
 import { WorkspaceTabs } from '../workspace/WorkspaceTabs';
@@ -61,6 +62,7 @@ export function useChatSlots(): ChatSlots {
     setArchiveScope,
     setQuery,
   } = useSessions();
+  const { t } = useI18n();
 
   const [activeId, setActiveId] = useState<string | null>(null);
   const [success, setSuccess] = useState<SuccessToast | null>(null);
@@ -97,25 +99,25 @@ export function useChatSlots(): ChatSlots {
     void create().then((id) => {
       if (id) {
         setActiveId(id);
-        setSuccess({ key: Date.now(), text: '已新建会话' });
+        setSuccess({ key: Date.now(), text: t('sessions.toast.created') });
       }
     });
-  }, [create]);
+  }, [create, t]);
 
   const handleRename = useCallback(
     (sessionId: string, title: string): void => {
       void rename(sessionId, title).then((ok) => {
-        if (ok) setSuccess({ key: Date.now(), text: '已重命名会话' });
+        if (ok) setSuccess({ key: Date.now(), text: t('sessions.toast.renamed') });
       });
     },
-    [rename]
+    [rename, t]
   );
 
   const handleDelete = useCallback(
     (sessionId: string): void => {
       void remove(sessionId).then((ok) => {
         if (!ok) return;
-        setSuccess({ key: Date.now(), text: '已删除会话' });
+        setSuccess({ key: Date.now(), text: t('sessions.toast.deleted') });
         if (sessionId !== activeId) return;
         // 删的是当前会话：切到剩余最近会话，没有则新建。
         const remaining = sessions.filter((s) => s.id !== sessionId);
@@ -129,7 +131,7 @@ export function useChatSlots(): ChatSlots {
         }
       });
     },
-    [activeId, create, remove, sessions]
+    [activeId, create, remove, sessions, t]
   );
 
   // 归档（软删除）：成功后若归档的是当前会话，切到剩余最近会话（不自动新建，归档列表可恢复）。
@@ -137,22 +139,22 @@ export function useChatSlots(): ChatSlots {
     (sessionId: string): void => {
       void archive(sessionId).then((ok) => {
         if (!ok) return;
-        setSuccess({ key: Date.now(), text: '已归档会话' });
+        setSuccess({ key: Date.now(), text: t('sessions.toast.archived') });
         if (sessionId !== activeId) return;
         const remaining = sessions.filter((s) => s.id !== sessionId);
         setActiveId(remaining[0]?.id ?? null);
       });
     },
-    [activeId, archive, sessions]
+    [activeId, archive, sessions, t]
   );
 
   const handleRestore = useCallback(
     (sessionId: string): void => {
       void restore(sessionId).then((ok) => {
-        if (ok) setSuccess({ key: Date.now(), text: '已恢复会话' });
+        if (ok) setSuccess({ key: Date.now(), text: t('sessions.toast.restored') });
       });
     },
-    [restore]
+    [restore, t]
   );
 
   // 流收尾后重拉摘要（自动标题/计数/排序）。useChat 在 done/error/命令失败时统一回调。
@@ -197,18 +199,16 @@ export function useChatSlots(): ChatSlots {
             <h1 className="mk-chat__title">
               {sessions.find((s) => s.id === activeId)?.title ?? 'Merak'}
             </h1>
-            <nav className="mk-chat__nav-group" aria-label="设置入口">
+            <nav className="mk-chat__nav-group" aria-label={t('sessions.chat.navAria')}>
               <a className="mk-chat__nav" href="#/providers">
-                模型 provider
+                {t('sessions.chat.navProviders')}
               </a>
               <a className="mk-chat__nav" href="#/mcp">
-                MCP 设置
+                {t('sessions.chat.navMcp')}
               </a>
             </nav>
           </div>
-          <p className="mk-chat__subtitle">
-            Local-first agent workbench · 会话持久化 · M0 mock stream
-          </p>
+          <p className="mk-chat__subtitle">{t('sessions.chat.subtitle')}</p>
         </header>
 
         {/* M1S10 主工作区标签：timeline 收编为标签之一，非活跃标签不挂载（key 绑定会话，切换即重置）。
@@ -230,7 +230,7 @@ export function useChatSlots(): ChatSlots {
         <div className="mk-chat__body">
           {chat.loadingHistory ? (
             <div className="mk-chat__history-busy" aria-busy="true">
-              正在加载历史消息…
+              {t('sessions.historyLoading')}
             </div>
           ) : null}
           <MessageList

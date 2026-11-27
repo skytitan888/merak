@@ -12,6 +12,7 @@
  * 授权不会让其绕过弹窗；前端按 action 是否硬暂停决定该按钮可用态。
  */
 import { Badge, Button, Modal } from '../../components/ui';
+import { useI18n } from '../../lib/i18n';
 import type { PendingApproval, PolicyDecision } from '../../lib/ipc';
 import { approvalActionLabel, approvalActionTone } from './approvalLabels';
 import './approval.css';
@@ -42,50 +43,50 @@ export function ApprovalDialog({
   onResolve,
   onGrantAlways,
 }: ApprovalDialogProps): React.JSX.Element | null {
+  const { t } = useI18n();
   if (!approval) return null;
 
   const hardGated = HARD_GATED_ACTIONS.has(approval.action);
   const anyBusy = busy || grantBusy;
+  const actionLabelKey = approvalActionLabel(approval.action);
   return (
     <Modal
       open
       dismissible={false}
       onClose={() => undefined}
-      title="需要人工审批的敏感操作"
+      title={t('approval.dialog.title')}
       footer={
         <div className="mk-approval__actions">
           <Button
             variant="danger"
             loading={busy}
-            loadingLabel="提交中…"
+            loadingLabel={t('approval.dialog.submitting')}
             disabled={anyBusy}
             onClick={() => onResolve('deny')}
           >
-            拒绝
+            {t('approval.dialog.deny')}
           </Button>
           <Button
             variant="secondary"
             loading={grantBusy}
-            loadingLabel="授权中…"
+            loadingLabel={t('approval.dialog.granting')}
             disabled={anyBusy || hardGated}
             title={
-              hardGated
-                ? '硬暂停动作不可被「始终允许」绕过，必须逐次人工裁决'
-                : '记住该工具，后续自动放行（仍可在设置中撤销）'
+              hardGated ? t('approval.dialog.grantHardGatedTitle') : t('approval.dialog.grantTitle')
             }
             aria-describedby="mk-approval-always-hint"
             onClick={() => onGrantAlways()}
           >
-            始终允许
+            {t('approval.dialog.grantAlways')}
           </Button>
           <Button
             variant="primary"
             loading={busy}
-            loadingLabel="提交中…"
+            loadingLabel={t('approval.dialog.submitting')}
             disabled={anyBusy}
             onClick={() => onResolve('allow')}
           >
-            允许
+            {t('approval.dialog.allow')}
           </Button>
         </div>
       }
@@ -93,33 +94,35 @@ export function ApprovalDialog({
       <div className="mk-approval" data-testid="approval-dialog">
         <div className="mk-approval__meta">
           <Badge tone={approvalActionTone(approval.action)} dot>
-            {approvalActionLabel(approval.action)}
+            {actionLabelKey ? t(actionLabelKey) : approval.action}
           </Badge>
           {approval.sessionId ? (
-            <span className="mk-approval__session">会话 {approval.sessionId}</span>
+            <span className="mk-approval__session">
+              {t('approval.dialog.session', { id: approval.sessionId })}
+            </span>
           ) : null}
         </div>
         <dl className="mk-approval__fields">
           <div className="mk-approval__row">
-            <dt>目标</dt>
+            <dt>{t('approval.dialog.fieldTarget')}</dt>
             <dd>
               <code className="mk-approval__target">{approval.target}</code>
             </dd>
           </div>
           <div className="mk-approval__row">
-            <dt>请求编号</dt>
+            <dt>{t('approval.dialog.fieldRequestId')}</dt>
             <dd>
               <code className="mk-approval__request-id">{approval.requestId}</code>
             </dd>
           </div>
         </dl>
         <p className="mk-approval__consequence" id="mk-approval-consequence">
-          拒绝将立即中止本次工具调用，后端记录 <code>mcp.runtime.approval_denied</code>{' '}
-          且不执行任何动作； 允许则继续执行。该硬暂停不可被 Esc 或点击遮罩绕过。
+          {t('approval.dialog.consequencePrefix')}
+          <code>mcp.runtime.approval_denied</code>
+          {t('approval.dialog.consequenceSuffix')}
         </p>
         <p className="mk-approval__always-hint" id="mk-approval-always-hint">
-          「始终允许」把该工具写入本地策略，之后同类非硬暂停调用自动放行（可在设置中撤销）；
-          付款/发信/删除/提交四类硬暂停动作不接受授权，仍须逐次人工裁决。
+          {t('approval.dialog.alwaysHint')}
         </p>
         {error ? (
           <p className="mk-approval__error" role="alert">

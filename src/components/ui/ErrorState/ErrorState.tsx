@@ -4,6 +4,8 @@
 // 对齐 DESIGN.md：error = 可重试 + 诊断复制；错误色只作强调，语义同时由文字与图标承载。
 import type { ReactNode } from 'react';
 
+import { useI18n } from '../../../lib/i18n';
+
 export interface ErrorStateProps {
   title?: string;
   /** 用户可读的错误说明。 */
@@ -18,14 +20,18 @@ export interface ErrorStateProps {
 }
 
 export function ErrorState({
-  title = '出了点问题',
+  title,
   message,
   diagnostic,
   onRetry,
-  retryLabel = '重试',
+  retryLabel,
   action,
   className,
 }: ErrorStateProps) {
+  // 共享组件内部接 i18n：未显式传 prop 时走字典默认值，显式 prop 仍可覆盖。
+  const { t } = useI18n();
+  const resolvedTitle = title ?? t('common.genericErrorTitle');
+  const resolvedRetryLabel = retryLabel ?? t('common.retry');
   const classes = ['mk-error-state'];
   if (className) classes.push(className);
 
@@ -42,7 +48,7 @@ export function ErrorState({
       <div className="mk-error-state__icon" aria-hidden="true">
         !
       </div>
-      <h3 className="mk-error-state__title">{title}</h3>
+      <h3 className="mk-error-state__title">{resolvedTitle}</h3>
       {message ? <p className="mk-error-state__desc">{message}</p> : null}
       {diagnostic ? (
         <pre className="mk-error-state__diagnostic">
@@ -52,7 +58,7 @@ export function ErrorState({
       <div className="mk-error-state__actions">
         {onRetry ? (
           <button type="button" className="mk-btn mk-btn--secondary mk-btn--sm" onClick={onRetry}>
-            {retryLabel}
+            {resolvedRetryLabel}
           </button>
         ) : null}
         {diagnostic ? (
@@ -61,7 +67,7 @@ export function ErrorState({
             className="mk-btn mk-btn--ghost mk-btn--sm"
             onClick={copyDiagnostic}
           >
-            复制诊断信息
+            {t('common.copyDiagnostic')}
           </button>
         ) : null}
         {action}

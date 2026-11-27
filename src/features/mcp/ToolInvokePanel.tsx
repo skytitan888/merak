@@ -9,6 +9,7 @@
 import { useState } from 'react';
 
 import { Badge, Button } from '../../components/ui';
+import { useI18n } from '../../lib/i18n';
 import { ipc, isTauriRuntime } from '../../lib/ipc';
 import type { McpTool, McpToolCallResult } from '../../lib/ipc';
 
@@ -39,6 +40,7 @@ function buildDefaultArgs(inputSchema: string): string {
 }
 
 export function ToolInvokePanel({ serverId, tool }: ToolInvokePanelProps): React.JSX.Element {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [argsText, setArgsText] = useState(() => buildDefaultArgs(tool.inputSchema));
   const [calling, setCalling] = useState(false);
@@ -55,11 +57,11 @@ export function ToolInvokePanel({ serverId, tool }: ToolInvokePanelProps): React
     try {
       parsed = JSON.parse(argsText);
     } catch {
-      setError('参数不是合法 JSON，请检查语法。');
+      setError(t('mcp.invoke.invalidJson'));
       return;
     }
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      setError('参数必须是 JSON 对象（{ ... }），不能是数组或原始值。');
+      setError(t('mcp.invoke.notObject'));
       return;
     }
 
@@ -84,13 +86,13 @@ export function ToolInvokePanel({ serverId, tool }: ToolInvokePanelProps): React
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
       >
-        {open ? '收起调试' : '手动调试'}
+        {open ? t('mcp.invoke.collapse') : t('mcp.invoke.expand')}
       </button>
 
       {open ? (
         <div className="mk-mcp-invoke__body">
           <label className="mk-mcp-invoke__label" htmlFor={`args-${serverId}-${tool.name}`}>
-            参数（JSON 对象，已按 inputSchema 预填）
+            {t('mcp.invoke.argsLabel')}
           </label>
           <textarea
             id={`args-${serverId}-${tool.name}`}
@@ -107,9 +109,9 @@ export function ToolInvokePanel({ serverId, tool }: ToolInvokePanelProps): React
               variant="primary"
               onClick={handleInvoke}
               loading={calling}
-              loadingLabel="调用中"
+              loadingLabel={t('mcp.invoke.calling')}
             >
-              调用工具
+              {t('mcp.invoke.call')}
             </Button>
           </div>
 
@@ -122,11 +124,11 @@ export function ToolInvokePanel({ serverId, tool }: ToolInvokePanelProps): React
           {result ? (
             <div className="mk-mcp-invoke__result" role="status" aria-live="polite">
               <div className="mk-mcp-invoke__result-head">
-                <span className="mk-mcp-invoke__result-title">工具返回</span>
+                <span className="mk-mcp-invoke__result-title">{t('mcp.invoke.resultTitle')}</span>
                 {result.isToolError ? (
-                  <Badge tone="warning">工具错误</Badge>
+                  <Badge tone="warning">{t('mcp.invoke.toolError')}</Badge>
                 ) : (
-                  <Badge tone="success">成功</Badge>
+                  <Badge tone="success">{t('mcp.invoke.success')}</Badge>
                 )}
               </div>
               <pre

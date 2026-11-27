@@ -8,6 +8,8 @@ import { ApprovalCenter } from '../features/mcp/ApprovalCenter';
 import { McpSettingsView } from '../features/mcp/McpSettingsView';
 import { ProviderSettingsView } from '../features/providers/ProviderSettingsView';
 import { SecuritySettingsView } from '../features/security/SecuritySettingsView';
+import { AppearanceSettingsView } from '../features/appearance/AppearanceSettingsView';
+import { PrivacySettingsView } from '../features/privacy/PrivacySettingsView';
 import { useChatSlots } from '../features/sessions/useChatSlots';
 import { AppShell } from '../features/shell/AppShell';
 import { ComingSoon } from '../features/shell/ComingSoon';
@@ -15,17 +17,17 @@ import { SettingsPlaceholder } from '../features/shell/SettingsPlaceholder';
 import { SettingsShell } from '../features/shell/SettingsShell';
 import { StyleGuide } from '../features/shell/StyleGuide';
 import '../features/shell/style-guide.css';
-import { PrivacySettingsView } from '../features/privacy/PrivacySettingsView';
 import { useRoute, type RouteId, type SettingsSub } from '../features/shell/router';
+import { useI18n, type MessageKey } from '../lib/i18n';
 import './app.css';
 
-/** 未交付一级入口的中文名（与 NavRail label 同源），用于 ComingSoon 标题。 */
-const COMING_SOON_LABELS: Partial<Record<RouteId, string>> = {
-  agents: '智能体',
-  board: '看板',
-  knowledge: '知识库',
-  market: '市场',
-  devices: '设备配对',
+/** 未交付一级入口的名称 i18n 键（与 NavRail labelKey 同源），用于 ComingSoon 标题。 */
+const COMING_SOON_LABEL_KEYS: Partial<Record<RouteId, MessageKey>> = {
+  agents: 'nav.agents',
+  board: 'nav.board',
+  knowledge: 'nav.knowledge',
+  market: 'nav.market',
+  devices: 'nav.devices',
 };
 
 /** 统一外壳：所有生产路由都包在 AppShell 里，导航栏全局常驻；非 chat 路由无中栏。 */
@@ -66,6 +68,8 @@ function SettingsRoute({ sub }: { sub: SettingsSub }): React.JSX.Element {
           <McpSettingsView />
         ) : sub === 'security' ? (
           <SecuritySettingsView />
+        ) : sub === 'appearance' ? (
+          <AppearanceSettingsView />
         ) : sub === 'privacy' ? (
           <PrivacySettingsView />
         ) : (
@@ -78,6 +82,7 @@ function SettingsRoute({ sub }: { sub: SettingsSub }): React.JSX.Element {
 
 export function App(): React.JSX.Element {
   const route = useRoute();
+  const { t } = useI18n();
 
   // dev 专用样式总览：独立全屏，不进 AppShell，release 构建被剔除。
   if (import.meta.env.DEV && route.hash === '#/style-guide') {
@@ -94,7 +99,8 @@ export function App(): React.JSX.Element {
       break;
     default: {
       // 5 个未交付入口：保留可直达 hash，但渲染 ComingSoon 占位（非死链）。
-      const label = COMING_SOON_LABELS[route.nav] ?? '该模块';
+      const labelKey = COMING_SOON_LABEL_KEYS[route.nav];
+      const label = labelKey ? t(labelKey) : t('comingSoon.genericModule');
       routeView = (
         <ShellRoute activeNav={route.nav}>
           <ComingSoon label={label} />

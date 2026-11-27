@@ -12,9 +12,10 @@ import { useState } from 'react';
 
 import { Badge, Button, EmptyState } from '../../components/ui';
 import type { BadgeTone } from '../../components/ui';
+import { useI18n } from '../../lib/i18n';
 import {
-  TIMELINE_KIND_LABELS,
-  TIMELINE_STATUS_LABELS,
+  TIMELINE_KIND_KEYS,
+  TIMELINE_STATUS_KEYS,
   formatDuration,
   type TimelineNode,
   type TimelineNodeStatus,
@@ -33,6 +34,7 @@ const STATUS_TONE: Record<TimelineNodeStatus, BadgeTone> = {
 };
 
 function TimelineNodeRow({ node }: { node: TimelineNode }): React.JSX.Element {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const hasDetail = Boolean(node.detail);
   const panelId = `timeline-node-detail-${node.id}`;
@@ -41,13 +43,13 @@ function TimelineNodeRow({ node }: { node: TimelineNode }): React.JSX.Element {
     <li className="mk-timeline__node" data-status={node.status}>
       <div className="mk-timeline__node-head">
         <Badge tone="neutral" className="mk-timeline__kind">
-          {TIMELINE_KIND_LABELS[node.kind]}
+          {t(TIMELINE_KIND_KEYS[node.kind])}
         </Badge>
         <span className="mk-timeline__node-title" title={node.title}>
           {node.title}
         </span>
         <Badge tone={STATUS_TONE[node.status]} dot={node.status === 'running'}>
-          {TIMELINE_STATUS_LABELS[node.status]}
+          {t(TIMELINE_STATUS_KEYS[node.status])}
         </Badge>
         <span className="mk-timeline__duration">{formatDuration(node.durationMs)}</span>
         {hasDetail ? (
@@ -58,13 +60,15 @@ function TimelineNodeRow({ node }: { node: TimelineNode }): React.JSX.Element {
             aria-controls={panelId}
             onClick={() => setExpanded((value) => !value)}
           >
-            {expanded ? '收起' : '明细'}
+            {expanded ? t('timeline.collapseDetail') : t('timeline.expandDetail')}
           </button>
         ) : null}
       </div>
       {hasDetail && expanded ? (
         <div id={panelId} className="mk-timeline__detail">
-          <span className="mk-timeline__detail-source">来源：{node.source}</span>
+          <span className="mk-timeline__detail-source">
+            {t('timeline.source', { source: node.source })}
+          </span>
           <p className="mk-timeline__detail-text">{node.detail}</p>
         </div>
       ) : null}
@@ -73,12 +77,13 @@ function TimelineNodeRow({ node }: { node: TimelineNode }): React.JSX.Element {
 }
 
 export function TimelinePanel({ sessionId }: TimelinePanelProps): React.JSX.Element {
+  const { t } = useI18n();
   const [collapsed, setCollapsed] = useState(false);
   const { nodes, clear } = useTimeline(sessionId);
   const runningCount = nodes.filter((node) => node.status === 'running').length;
 
   return (
-    <section className="mk-timeline" aria-label="任务步骤时间线">
+    <section className="mk-timeline" aria-label={t('timeline.section')}>
       <div className="mk-timeline__header">
         <button
           type="button"
@@ -93,9 +98,12 @@ export function TimelinePanel({ sessionId }: TimelinePanelProps): React.JSX.Elem
           >
             ▾
           </span>
-          任务时间线
+          {t('timeline.section')}
           {nodes.length > 0 ? (
-            <span className="mk-timeline__count" aria-label={`共 ${nodes.length} 个步骤`}>
+            <span
+              className="mk-timeline__count"
+              aria-label={t('timeline.stepsCount', { count: nodes.length })}
+            >
               {nodes.length}
             </span>
           ) : null}
@@ -103,7 +111,7 @@ export function TimelinePanel({ sessionId }: TimelinePanelProps): React.JSX.Elem
         {!collapsed && nodes.length > 0 ? (
           <div className="mk-timeline__actions">
             <Button size="sm" variant="ghost" onClick={clear}>
-              清空
+              {t('timeline.clear')}
             </Button>
           </div>
         ) : null}
@@ -114,15 +122,15 @@ export function TimelinePanel({ sessionId }: TimelinePanelProps): React.JSX.Elem
           {nodes.length === 0 ? (
             <EmptyState
               className="mk-timeline__empty"
-              title="暂无步骤"
-              description="工具调用等过程节点会在执行时实时出现在这里。"
+              title={t('timeline.empty.title')}
+              description={t('timeline.empty.desc')}
             />
           ) : (
             <ol
               className="mk-timeline__list"
               role="log"
               aria-live="polite"
-              aria-label="步骤节点列表"
+              aria-label={t('timeline.nodeList')}
               aria-busy={runningCount > 0}
             >
               {nodes.map((node) => (

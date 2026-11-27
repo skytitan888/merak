@@ -16,6 +16,7 @@ import {
   Toast,
   ToastViewport,
 } from '../../components/ui';
+import { useI18n } from '../../lib/i18n';
 import type { McpServerView } from '../../lib/ipc';
 import { ServerCard } from './ServerCard';
 import { ServerFormModal } from './ServerFormModal';
@@ -28,6 +29,7 @@ interface SuccessToast {
 }
 
 export function McpSettingsView(): React.JSX.Element {
+  const { t } = useI18n();
   const {
     servers,
     state,
@@ -66,13 +68,18 @@ export function McpSettingsView(): React.JSX.Element {
   };
 
   const handleSaved = (): void => {
-    setSuccess({ key: Date.now(), text: editing ? `已保存 ${editing.id}` : '已创建 MCP server' });
+    setSuccess({
+      key: Date.now(),
+      text: editing
+        ? t('mcp.settings.toast.saved', { id: editing.id })
+        : t('mcp.settings.toast.created'),
+    });
     void refresh();
   };
 
   const handleConnectAll = (): void => {
     void connectAll().then((ok) => {
-      if (ok) setSuccess({ key: Date.now(), text: '已发起全部 server 连接' });
+      if (ok) setSuccess({ key: Date.now(), text: t('mcp.settings.toast.connectAll') });
     });
   };
 
@@ -81,20 +88,18 @@ export function McpSettingsView(): React.JSX.Element {
     const target = deleteTarget;
     void remove(target.id).then((ok) => {
       if (ok) {
-        setSuccess({ key: Date.now(), text: `已删除 ${target.id}` });
+        setSuccess({ key: Date.now(), text: t('mcp.settings.toast.deleted', { id: target.id }) });
         setDeleteTarget(undefined);
       }
     });
   };
 
   return (
-    <section className="mk-mcp" aria-label="MCP 设置">
+    <section className="mk-mcp" aria-label={t('mcp.settings.ariaLabel')}>
       <header className="mk-mcp__header">
         <div className="mk-mcp__heading">
-          <h1 className="mk-mcp__title">MCP server 设置</h1>
-          <p className="mk-mcp__subtitle">
-            管理本地 Model Context Protocol server；子进程崩溃自动隔离并按退避重连。
-          </p>
+          <h1 className="mk-mcp__title">{t('mcp.settings.title')}</h1>
+          <p className="mk-mcp__subtitle">{t('mcp.settings.subtitle')}</p>
         </div>
         <div className="mk-mcp__header-actions">
           <Button
@@ -102,35 +107,39 @@ export function McpSettingsView(): React.JSX.Element {
             onClick={handleConnectAll}
             disabled={state !== 'ready' || servers.length === 0 || busyAll || busyId !== null}
             loading={busyAll}
-            loadingLabel="连接中"
+            loadingLabel={t('mcp.settings.connectingAll')}
           >
-            全部连接
+            {t('mcp.settings.connectAll')}
           </Button>
           <Button variant="primary" onClick={openCreate} disabled={busyAll || busyId !== null}>
-            新增 server
+            {t('mcp.settings.addServer')}
           </Button>
         </div>
       </header>
 
       <div className="mk-mcp__body">
         {state === 'loading' ? (
-          <div className="mk-mcp__skeletons" aria-busy="true" aria-label="加载 server 列表">
+          <div
+            className="mk-mcp__skeletons"
+            aria-busy="true"
+            aria-label={t('mcp.settings.loadingList')}
+          >
             <Skeleton width="100%" height={120} />
             <Skeleton width="100%" height={120} />
           </div>
         ) : state === 'error' ? (
           <ErrorState
-            message="无法加载 MCP server 列表"
+            message={t('mcp.settings.loadError')}
             {...(error ? { diagnostic: error } : {})}
             onRetry={() => void refresh()}
           />
         ) : servers.length === 0 ? (
           <EmptyState
-            title="还没有 MCP server"
-            description="新增一个本地 server（例如 uvx mcp-server-fetch），连接后即可在对话中调用它的工具。"
+            title={t('mcp.settings.empty.title')}
+            description={t('mcp.settings.empty.description')}
             action={
               <Button size="sm" onClick={openCreate}>
-                新增第一个 server
+                {t('mcp.settings.empty.action')}
               </Button>
             }
           />
@@ -164,26 +173,27 @@ export function McpSettingsView(): React.JSX.Element {
       <Modal
         open={deleteTarget !== undefined}
         onClose={() => setDeleteTarget(undefined)}
-        title="删除 MCP server"
+        title={t('mcp.settings.deleteModal.title')}
         footer={
           <>
             <Button variant="tertiary" onClick={() => setDeleteTarget(undefined)}>
-              取消
+              {t('common.cancel')}
             </Button>
             <Button
               variant="danger"
               onClick={handleConfirmDelete}
               loading={busyId === deleteTarget?.id}
-              loadingLabel="删除中"
+              loadingLabel={t('mcp.settings.deleteModal.deleting')}
             >
-              确认删除
+              {t('mcp.settings.deleteModal.confirm')}
             </Button>
           </>
         }
       >
         <p className="mk-mcp__delete-text">
-          将删除 <code>{deleteTarget?.id}</code>{' '}
-          的配置并断开其子进程，关联的保险库密钥一并清除。此操作不可撤销。
+          {t('mcp.settings.deleteModal.textPrefix')}
+          <code>{deleteTarget?.id}</code>
+          {t('mcp.settings.deleteModal.textSuffix')}
         </p>
       </Modal>
 

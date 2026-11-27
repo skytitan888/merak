@@ -10,6 +10,7 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 
+import { useI18n } from '../../lib/i18n';
 import { ipc, isTauriRuntime } from '../../lib/ipc';
 import type { McpServerInput, McpServerView } from '../../lib/ipc';
 
@@ -77,6 +78,7 @@ function splitArgs(text: string): string[] {
 }
 
 export function useServerForm(existing?: McpServerView) {
+  const { t } = useI18n();
   const initial: ServerFormValues = useMemo(() => {
     if (!existing) return { ...EMPTY_VALUES };
     return {
@@ -105,17 +107,19 @@ export function useServerForm(existing?: McpServerView) {
 
   const validate = useCallback((): ServerFormErrors => {
     const next: ServerFormErrors = {};
-    if (!values.id.trim()) next.id = 'ID 必填';
+    if (!values.id.trim()) next.id = t('mcp.form.error.idRequired');
     else if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(values.id.trim()))
-      next.id = '仅允许字母数字与 . _ -，且以字母数字开头';
-    if (!values.displayName.trim()) next.displayName = '显示名必填';
-    if (!values.command.trim()) next.command = '启动命令必填';
+      next.id = t('mcp.form.error.idPattern');
+    if (!values.displayName.trim()) next.displayName = t('mcp.form.error.displayNameRequired');
+    if (!values.command.trim()) next.command = t('mcp.form.error.commandRequired');
     const env = parseKeyValueLines(values.envText);
-    if (env.badLine !== null) next.envText = `第 ${env.badLine} 行需为 KEY=VALUE 格式`;
+    if (env.badLine !== null)
+      next.envText = t('mcp.form.error.keyValueLine', { line: String(env.badLine) });
     const secrets = parseKeyValueLines(values.secretsText);
-    if (secrets.badLine !== null) next.secretsText = `第 ${secrets.badLine} 行需为 KEY=VALUE 格式`;
+    if (secrets.badLine !== null)
+      next.secretsText = t('mcp.form.error.keyValueLine', { line: String(secrets.badLine) });
     return next;
-  }, [values]);
+  }, [t, values]);
 
   const submit = useCallback(async (): Promise<SubmitOutcome> => {
     if (!isTauriRuntime()) {
@@ -124,7 +128,7 @@ export function useServerForm(existing?: McpServerView) {
     const found = validate();
     setErrors(found);
     if (Object.keys(found).length > 0) {
-      return { ok: false, message: '请修正表单中的错误' };
+      return { ok: false, message: t('mcp.form.error.invalid') };
     }
 
     const env = parseKeyValueLines(values.envText).map;
@@ -154,7 +158,7 @@ export function useServerForm(existing?: McpServerView) {
     } finally {
       setSubmitting(false);
     }
-  }, [existing, validate, values]);
+  }, [existing, t, validate, values]);
 
   return { values, errors, submitting, patch, reset, submit };
 }

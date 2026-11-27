@@ -8,6 +8,7 @@ import { useState } from 'react';
 
 import { Badge, Button, SkeletonText } from '../../components/ui';
 import type { BadgeTone } from '../../components/ui';
+import { useI18n, type MessageKey } from '../../lib/i18n';
 import { ipc, isTauriRuntime } from '../../lib/ipc';
 import type { McpServerStatus, McpServerView, McpTool } from '../../lib/ipc';
 import { ToolInvokePanel } from './ToolInvokePanel';
@@ -29,12 +30,12 @@ const STATUS_TONE: Record<McpServerStatus, BadgeTone> = {
   disconnected: 'warning',
 };
 
-const STATUS_LABEL: Record<McpServerStatus, string> = {
-  configured: '已配置',
-  connecting: '连接中',
-  connected: '已连接',
-  failed: '失败',
-  disconnected: '已断开',
+const STATUS_LABEL: Record<McpServerStatus, MessageKey> = {
+  configured: 'mcp.card.status.configured',
+  connecting: 'mcp.card.status.connecting',
+  connected: 'mcp.card.status.connected',
+  failed: 'mcp.card.status.failed',
+  disconnected: 'mcp.card.status.disconnected',
 };
 
 export function ServerCard({
@@ -45,6 +46,7 @@ export function ServerCard({
   onEdit,
   onDelete,
 }: ServerCardProps): React.JSX.Element {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [tools, setTools] = useState<McpTool[] | null>(null);
   const [toolsLoading, setToolsLoading] = useState(false);
@@ -68,7 +70,7 @@ export function ServerCard({
         .then((list) => setTools(list))
         .catch((e: unknown) => {
           const appError = e as { message?: string };
-          setToolsError(appError.message ?? '工具列表加载失败');
+          setToolsError(appError.message ?? t('mcp.card.toolsLoadError'));
         })
         .finally(() => setToolsLoading(false));
     }
@@ -80,7 +82,7 @@ export function ServerCard({
         <div className="mk-mcp-card__title-wrap">
           <h3 className="mk-mcp-card__title">{server.displayName}</h3>
           <Badge tone={STATUS_TONE[server.status]} dot>
-            {STATUS_LABEL[server.status]}
+            {t(STATUS_LABEL[server.status])}
           </Badge>
         </div>
         <div className="mk-mcp-card__actions">
@@ -91,7 +93,7 @@ export function ServerCard({
               disabled={busy}
               onClick={() => onDisconnect(server.id)}
             >
-              断开
+              {t('mcp.card.disconnect')}
             </Button>
           ) : (
             <Button
@@ -99,41 +101,41 @@ export function ServerCard({
               variant="primary"
               disabled={!canConnect}
               loading={busy}
-              loadingLabel="处理中"
+              loadingLabel={t('mcp.card.working')}
               onClick={() => onConnect(server.id)}
             >
-              连接
+              {t('mcp.card.connect')}
             </Button>
           )}
           <Button size="sm" variant="tertiary" disabled={busy} onClick={() => onEdit(server)}>
-            编辑
+            {t('mcp.card.edit')}
           </Button>
           <Button size="sm" variant="danger" disabled={busy} onClick={() => onDelete(server.id)}>
-            删除
+            {t('mcp.card.delete')}
           </Button>
         </div>
       </div>
 
       <dl className="mk-mcp-card__meta">
         <div>
-          <dt>ID</dt>
+          <dt>{t('mcp.card.fieldId')}</dt>
           <dd>
             <code>{server.id}</code>
           </dd>
         </div>
         <div>
-          <dt>命令</dt>
+          <dt>{t('mcp.card.fieldCommand')}</dt>
           <dd>
             <code>{[server.command, ...server.args].join(' ')}</code>
           </dd>
         </div>
         <div>
-          <dt>工具数</dt>
+          <dt>{t('mcp.card.fieldToolCount')}</dt>
           <dd>{server.toolCount}</dd>
         </div>
         {server.secretEnvKeys.length > 0 ? (
           <div>
-            <dt>密钥变量</dt>
+            <dt>{t('mcp.card.fieldSecretEnv')}</dt>
             <dd>{server.secretEnvKeys.join(', ')}</dd>
           </div>
         ) : null}
@@ -146,7 +148,7 @@ export function ServerCard({
           onClick={toggleTools}
           aria-expanded={expanded}
         >
-          {expanded ? '收起工具列表' : '查看工具列表'}
+          {expanded ? t('mcp.card.collapseTools') : t('mcp.card.expandTools')}
         </button>
       ) : null}
 
@@ -166,14 +168,16 @@ export function ServerCard({
                   {tool.description ? (
                     <p className="mk-mcp-tools__desc">{tool.description}</p>
                   ) : (
-                    <p className="mk-mcp-tools__desc mk-mcp-tools__desc--muted">无描述</p>
+                    <p className="mk-mcp-tools__desc mk-mcp-tools__desc--muted">
+                      {t('mcp.card.noDescription')}
+                    </p>
                   )}
                   <ToolInvokePanel serverId={server.id} tool={tool} />
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="mk-mcp-card__tools-error">该 server 未暴露工具</p>
+            <p className="mk-mcp-card__tools-error">{t('mcp.card.noTools')}</p>
           )}
         </div>
       ) : null}

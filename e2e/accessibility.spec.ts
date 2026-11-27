@@ -13,8 +13,8 @@ test.describe('axe 无障碍回归', () => {
   test('会话工作区无 critical/serious 违规', async ({ page }) => {
     await page.goto('/');
     // 等首屏会话与对话工作区挂载完成再扫，避免骨架屏的瞬时 aria-busy 误报。
-    await expect(page.getByRole('navigation', { name: '一级导航' })).toBeVisible();
-    await expect(page.getByLabel('对话消息输入框')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
+    await expect(page.getByLabel('Chat message input')).toBeVisible();
 
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -28,7 +28,7 @@ test.describe('axe 无障碍回归', () => {
 
   test('设置页无 critical/serious 违规', async ({ page }) => {
     await page.goto('/#/providers');
-    await expect(page.getByRole('heading', { name: '模型 provider 设置' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Model provider settings' })).toBeVisible();
 
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])

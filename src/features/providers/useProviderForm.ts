@@ -12,6 +12,7 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 
+import { useI18n } from '../../lib/i18n';
 import { ipc, isTauriRuntime } from '../../lib/ipc';
 import type { ProviderInfo, ProviderInput, ProviderKind, ProviderModel } from '../../lib/ipc';
 
@@ -58,6 +59,7 @@ function valuesFromExisting(existing: ProviderInfo): ProviderFormValues {
 }
 
 export function useProviderForm(existing?: ProviderInfo) {
+  const { t } = useI18n();
   const initial: ProviderFormValues = useMemo(
     () => (existing ? valuesFromExisting(existing) : { ...EMPTY_VALUES }),
     [existing]
@@ -81,25 +83,27 @@ export function useProviderForm(existing?: ProviderInfo) {
 
   const validate = useCallback((): ProviderFormErrors => {
     const next: ProviderFormErrors = {};
-    if (!values.id.trim()) next.id = 'ID 必填';
+    if (!values.id.trim()) next.id = t('providers.form.error.idRequired');
     else if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(values.id.trim()))
-      next.id = '仅允许字母数字与 . _ -，且以字母数字开头';
-    if (!values.displayName.trim()) next.displayName = '显示名必填';
+      next.id = t('providers.form.error.idPattern');
+    if (!values.displayName.trim())
+      next.displayName = t('providers.form.error.displayNameRequired');
 
     const base = values.baseUrl.trim();
     if (values.kind === 'openai_compatible') {
-      if (!base) next.baseUrl = '自定义兼容端点必须填写 base URL';
-      else if (!/^https?:\/\/.+/i.test(base)) next.baseUrl = '需以 http:// 或 https:// 开头';
+      if (!base) next.baseUrl = t('providers.form.error.baseUrlRequired');
+      else if (!/^https?:\/\/.+/i.test(base))
+        next.baseUrl = t('providers.form.error.baseUrlScheme');
     } else if (base && !/^https?:\/\/.+/i.test(base)) {
-      next.baseUrl = '需以 http:// 或 https:// 开头';
+      next.baseUrl = t('providers.form.error.baseUrlScheme');
     }
 
     // 创建必填 key；编辑态留空=不变（hasSecret 为 true 时允许空）。
     if (!existing && !values.apiKey.trim()) {
-      next.apiKey = '创建 provider 时必须填写 API key';
+      next.apiKey = t('providers.form.error.apiKeyRequired');
     }
     return next;
-  }, [existing, values]);
+  }, [existing, t, values]);
 
   const submit = useCallback(async (): Promise<SubmitOutcome> => {
     if (!isTauriRuntime()) {
@@ -108,7 +112,7 @@ export function useProviderForm(existing?: ProviderInfo) {
     const found = validate();
     setErrors(found);
     if (Object.keys(found).length > 0) {
-      return { ok: false, message: '请修正表单中的错误' };
+      return { ok: false, message: t('providers.form.error.invalid') };
     }
 
     const base = values.baseUrl.trim();
@@ -138,7 +142,7 @@ export function useProviderForm(existing?: ProviderInfo) {
     } finally {
       setSubmitting(false);
     }
-  }, [existing, validate, values]);
+  }, [existing, t, validate, values]);
 
   // 编辑态才可能拉取端点模型（配置已保存、key 已入 vault）；创建态无 id 可测，保持手填。
   const [remoteModels, setRemoteModels] = useState<ProviderModel[]>([]);

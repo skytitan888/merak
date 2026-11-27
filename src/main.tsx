@@ -4,6 +4,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { createBootTiming } from './features/shell/bootTiming';
+import { I18nProvider } from './lib/i18n';
 import './tokens/tokens.css';
 
 // M1S4 冷启动打点：模块求值即采样 origin，React 首次提交后标记 firstCommit（幂等，
@@ -18,7 +19,9 @@ if (!container) {
 const root = createRoot(container);
 root.render(
   <StrictMode>
-    <App />
+    <I18nProvider>
+      <App />
+    </I18nProvider>
   </StrictMode>
 );
 

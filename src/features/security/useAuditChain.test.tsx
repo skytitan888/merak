@@ -2,7 +2,9 @@
 
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { ReactNode } from 'react';
 
+import { I18nProvider } from '../../lib/i18n';
 import { getTauriCalls, mockTauriCommand, resetMockTauriRuntime } from '../../test/mockTauri';
 import type { AuditEvent, SessionSummary } from '../../lib/ipc';
 import { useAuditChain } from './useAuditChain';
@@ -38,6 +40,14 @@ function auditEvent(overrides: Partial<AuditEvent>): AuditEvent {
   };
 }
 
+// useAuditChain 内部经 useI18n 取校验文案，renderHook 须包 I18nProvider（jsdom 下默认英文 locale）。
+function renderHookWithI18n<T>(callback: () => T) {
+  function wrapper({ children }: { children: ReactNode }): React.JSX.Element {
+    return <I18nProvider>{children}</I18nProvider>;
+  }
+  return renderHook(callback, { wrapper });
+}
+
 describe('useAuditChain（任务审计链）', () => {
   beforeEach(() => {
     resetMockTauriRuntime();
@@ -54,7 +64,7 @@ describe('useAuditChain（任务审计链）', () => {
       ]);
     });
 
-    const { result } = renderHook(() => useAuditChain());
+    const { result } = renderHookWithI18n(() => useAuditChain());
 
     await waitFor(() => {
       expect(result.current.state).toBe('ready');
@@ -74,7 +84,7 @@ describe('useAuditChain（任务审计链）', () => {
       )
     );
 
-    const { result } = renderHook(() => useAuditChain());
+    const { result } = renderHookWithI18n(() => useAuditChain());
     await waitFor(() => expect(result.current.state).toBe('ready'));
 
     act(() => {
@@ -88,7 +98,7 @@ describe('useAuditChain（任务审计链）', () => {
     // 空列表场景：单独一个 hook 实例，无会话时 chain 为空、state 直接 ready、不调用链命令。
     resetMockTauriRuntime();
     mockTauriCommand('list_sessions', () => Promise.resolve([]));
-    const empty = renderHook(() => useAuditChain());
+    const empty = renderHookWithI18n(() => useAuditChain());
     await waitFor(() => expect(empty.result.current.state).toBe('ready'));
     expect(empty.result.current.chain).toHaveLength(0);
     expect(getTauriCalls('query_task_audit_chain')).toHaveLength(0);
@@ -103,7 +113,7 @@ describe('useAuditChain（任务审计链）', () => {
       return Promise.resolve({ path: args?.path, count: 1 });
     });
 
-    const { result } = renderHook(() => useAuditChain());
+    const { result } = renderHookWithI18n(() => useAuditChain());
     await waitFor(() => expect(result.current.state).toBe('ready'));
 
     // 空路径：前端校验拦截，不产生 IPC 调用，返回 null 并给出错误。

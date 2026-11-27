@@ -8,6 +8,8 @@
  *   供 E2S6 无障碍基线直接复用。
  * - 钳制全部在父组件的 onResize 内按 token 完成，本组件只汇报原始 delta/步进值。
  */
+import { useI18n } from '../../lib/i18n';
+
 export interface PanelDividerProps {
   /** 当前中栏宽度（px），仅用于 aria-valuenow。 */
   width: number;
@@ -29,6 +31,7 @@ export function PanelDivider({
   onResize,
   keyboardStep,
 }: PanelDividerProps): React.JSX.Element {
+  const { t } = useI18n();
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     event.preventDefault();
     const handle = event.currentTarget;
@@ -71,7 +74,7 @@ export function PanelDivider({
       className="mk-shell__divider"
       role="separator"
       aria-orientation="vertical"
-      aria-label="调整会话列表宽度"
+      aria-label={t('shell.dividerAria')}
       aria-valuenow={Math.round(width)}
       aria-valuemin={Math.round(min)}
       aria-valuemax={Math.round(max)}

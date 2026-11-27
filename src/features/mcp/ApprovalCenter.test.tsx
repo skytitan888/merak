@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MIT
 
 import { act, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 
 import { getTauriCalls, mockTauriCommand } from '../../test/mockTauri';
+import { I18nProvider } from '../../lib/i18n';
 import type { PendingApproval } from '../../lib/ipc';
 import { ApprovalCenter } from './ApprovalCenter';
+
+function renderWithI18n(ui: ReactNode): ReturnType<typeof render> {
+  return render(<I18nProvider>{ui}</I18nProvider>);
+}
 
 function pending(
   requestId: string,
@@ -20,7 +26,7 @@ function pending(
 describe('ApprovalCenter（IPC 替身驱动的全局审批）', () => {
   it('无待决时不渲染弹窗', async () => {
     mockTauriCommand('list_pending_approvals', (): PendingApproval[] => []);
-    const { container } = render(<ApprovalCenter />);
+    const { container } = renderWithI18n(<ApprovalCenter />);
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
@@ -32,7 +38,7 @@ describe('ApprovalCenter（IPC 替身驱动的全局审批）', () => {
     mockTauriCommand('list_pending_approvals', () => current);
     mockTauriCommand('submit_approval_decision', () => null);
 
-    render(<ApprovalCenter />);
+    renderWithI18n(<ApprovalCenter />);
 
     // 队首先弹出（approval-1），第二个等待。
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
@@ -42,7 +48,7 @@ describe('ApprovalCenter（IPC 替身驱动的全局审批）', () => {
     // 模拟后端 resolve 移除队首后下一次重拉的权威视图。
     current = [pending('approval-2', 'payment', 'mcp.bill.charge', 'bill', 'charge')];
     act(() => {
-      screen.getByRole('button', { name: '允许' }).click();
+      screen.getByRole('button', { name: 'Allow' }).click();
     });
 
     expect(getTauriCalls('submit_approval_decision')[0]?.args).toEqual({
@@ -58,11 +64,11 @@ describe('ApprovalCenter（IPC 替身驱动的全局审批）', () => {
     ]);
     mockTauriCommand('submit_approval_decision', () => null);
 
-    render(<ApprovalCenter />);
+    renderWithI18n(<ApprovalCenter />);
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
 
     act(() => {
-      screen.getByRole('button', { name: '拒绝' }).click();
+      screen.getByRole('button', { name: 'Deny' }).click();
     });
 
     // 等待 resolve→refresh 的异步链与其中的 setState 全部刷完，避免 act 警告。
@@ -81,11 +87,11 @@ describe('ApprovalCenter（IPC 替身驱动的全局审批）', () => {
     mockTauriCommand('grant_trusted_tool', () => null);
     mockTauriCommand('submit_approval_decision', () => null);
 
-    render(<ApprovalCenter />);
+    renderWithI18n(<ApprovalCenter />);
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
 
     act(() => {
-      screen.getByRole('button', { name: '始终允许' }).click();
+      screen.getByRole('button', { name: 'Always allow' }).click();
     });
 
     // 先写授权（精确 server/tool 坐标），再按 allow 放行本次调用。
@@ -109,11 +115,11 @@ describe('ApprovalCenter（IPC 替身驱动的全局审批）', () => {
       throw new Error('config.io_error: disk full');
     });
 
-    render(<ApprovalCenter />);
+    renderWithI18n(<ApprovalCenter />);
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
 
     act(() => {
-      screen.getByRole('button', { name: '始终允许' }).click();
+      screen.getByRole('button', { name: 'Always allow' }).click();
     });
 
     await waitFor(() => expect(getTauriCalls('grant_trusted_tool')).toHaveLength(1));

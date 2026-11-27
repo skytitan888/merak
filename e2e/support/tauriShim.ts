@@ -58,7 +58,7 @@ export function tauriShimInit(): void {
   });
 
   // 预置一个会话，让首屏 list_sessions 直接 ready，避免依赖自动创建的时序。
-  const seeded: SeedSession[] = [{ id: 'e2e-session-seed', title: 'E2E 预置会话' }];
+  const seeded: SeedSession[] = [{ id: 'e2e-session-seed', title: 'E2E seeded session' }];
   const sessions = new Map<string, ReturnType<typeof makeSession>>();
   const messages = new Map<string, Array<Record<string, unknown>>>();
   for (const seed of seeded) {
@@ -67,7 +67,7 @@ export function tauriShimInit(): void {
   }
 
   const defaultConfig = {
-    schemaVersion: 4,
+    schemaVersion: 5,
     telemetryEnabled: false,
     approvalMode: 'balanced',
     activeProviderId: null,
@@ -76,6 +76,7 @@ export function tauriShimInit(): void {
     dataEgressEnabled: false,
     modelTrainingEnabled: false,
     hotkey: 'Ctrl+Shift+M',
+    language: 'en',
   };
   const config = { ...defaultConfig };
 
@@ -140,7 +141,8 @@ export function tauriShimInit(): void {
     },
     create_session: (args) => {
       const id = nextSessionId();
-      const title = typeof args.title === 'string' && args.title.trim() ? args.title : '新会话';
+      const title =
+        typeof args.title === 'string' && args.title.trim() ? args.title : 'New session';
       const summary = makeSession(id, title);
       sessions.set(id, summary);
       messages.set(id, []);
@@ -192,7 +194,7 @@ export function tauriShimInit(): void {
       const sessionId = String(args.sessionId);
       const content = String(args.content ?? '');
       pushMessage(sessionId, 'user', content);
-      const reply = `E2E 回复：${content}`;
+      const reply = `E2E reply: ${content}`;
       // 与真实后端一致：assistant 完整回复在流收尾落库（这里同步入存储，事件仍异步投递）。
       pushMessage(sessionId, 'assistant', reply);
       // 异步投递流事件，复刻真实后端「命令立即返回、事件随后回流」。

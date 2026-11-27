@@ -54,7 +54,7 @@ use crate::providers::error::ProviderError;
 use super::types::{
     AppConfig, AppError, ApprovalMode, AuditAction, AuditEvent, AuditExportResult,
     AuditQueryFilter, ChatMessage, CheckpointDetail, CheckpointSummary, ConnectionTestResult,
-    DirectoryRollbackResult, DirectorySnapshotSummary, HotkeyInput, LocalGrantInput,
+    DirectoryRollbackResult, DirectorySnapshotSummary, HotkeyInput, LanguageInput, LocalGrantInput,
     LocalGrantView, McpServerConfig, McpServerInput, McpServerStatus, McpServerView, McpStatusItem,
     McpTool, McpToolCallResult, MessagePage, MessagePageInput, MessageRole, PendingApproval,
     PolicyDecision, PrivacyToggleInput, ProviderInfo, ProviderInput, ProviderKind, ProviderModel,
@@ -120,6 +120,7 @@ fn domain_config_to_dto(config: DomainAppConfig) -> AppConfig {
         data_egress_enabled: config.data_egress_enabled,
         model_training_enabled: config.model_training_enabled,
         hotkey: config.hotkey,
+        language: config.language,
     }
 }
 
@@ -155,6 +156,7 @@ fn dto_config_to_domain(config: AppConfig) -> DomainAppConfig {
         data_egress_enabled: config.data_egress_enabled,
         model_training_enabled: config.model_training_enabled,
         hotkey: config.hotkey,
+        language: config.language,
     }
 }
 
@@ -266,6 +268,34 @@ pub fn set_hotkey(
     };
     if let Err(err) = audit.record(entry) {
         tracing::warn!(error = %err, "hotkey audit failed; config write kept");
+    }
+    Ok(domain_config_to_dto(updated))
+}
+
+/// 更新界面语言（M1S6）：core `set_language` 按白名单 fail-closed 校验后原子落盘
+/// （AppConfig JSON schema v5），并落一条 `config_update` 审计；审计失败不回滚配置（旁路策略）。
+#[tauri::command]
+#[specta::specta]
+pub fn set_language(
+    input: LanguageInput,
+    store: State<'_, ConfigStore>,
+    audit: State<'_, AuditStore>,
+) -> Result<AppConfig, AppError> {
+    let updated = store
+        .set_language(&input.language)
+        .map_err(config_to_app_error)?;
+
+    let entry = AuditEntry {
+        id: format!("language-{}", now_audit_ms()),
+        action: "config_update".to_string(),
+        target: "language".to_string(),
+        decision: DomainDecision::Allow,
+        result: format!("language={}", input.language.trim()),
+        session_id: None,
+        checkpoint_id: None,
+    };
+    if let Err(err) = audit.record(entry) {
+        tracing::warn!(error = %err, "language audit failed; config write kept");
     }
     Ok(domain_config_to_dto(updated))
 }
@@ -1601,6 +1631,7 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             update_config,
             update_privacy_toggles,
             set_hotkey,
+            set_language,
             set_active_provider,
             grant_trusted_tool,
             revoke_trusted_tool,

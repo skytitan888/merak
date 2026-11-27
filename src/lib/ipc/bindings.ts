@@ -23,6 +23,11 @@ export const commands = {
 	 */
 	setHotkey: (input: HotkeyInput, options?: InvokeOptions) => __TAURI_INVOKE<AppConfig_Serialize>("set_hotkey", { input }, options),
 	/**
+	 *  更新界面语言（M1S6）：core `set_language` 按白名单 fail-closed 校验后原子落盘
+	 *  （AppConfig JSON schema v5），并落一条 `config_update` 审计；审计失败不回滚配置（旁路策略）。
+	 */
+	setLanguage: (input: LanguageInput, options?: InvokeOptions) => __TAURI_INVOKE<AppConfig_Serialize>("set_language", { input }, options),
+	/**
 	 *  设置/清除当前激活的对话 provider。
 	 * 
 	 *  `provider_id` 为 None 或空串 → 清除激活，对话回落内置 mock；非空时必须能在运行时
@@ -174,6 +179,8 @@ export type AppConfig_Deserialize = {
 	modelTrainingEnabled?: boolean,
 	/**  全局快捷键线格式（M1S7，schema v4 新增），默认 Ctrl+Shift+M。 */
 	hotkey?: string,
+	/**  界面语言 BCP-47 线格式（M1S6，schema v5 新增），默认 en，zh-CN 预留。 */
+	language?: string,
 };
 
 export type AppConfig_Serialize = {
@@ -195,6 +202,8 @@ export type AppConfig_Serialize = {
 	modelTrainingEnabled: boolean,
 	/**  全局快捷键线格式（M1S7，schema v4 新增），默认 Ctrl+Shift+M。 */
 	hotkey: string,
+	/**  界面语言 BCP-47 线格式（M1S6，schema v5 新增），默认 en，zh-CN 预留。 */
+	language: string,
 };
 
 /**
@@ -380,6 +389,15 @@ export type DirectorySnapshotSummary = {
 export type HotkeyInput = {
 	/**  快捷键线格式，如 "Ctrl+Shift+M"。 */
 	hotkey: string,
+};
+
+/**
+ *  界面语言写请求（M1S6）：只承载语言线格式，禁止前端整体替换 AppConfig 伪造版本号。
+ *  白名单校验由 core `is_supported_language` 在落盘前 fail-closed 完成。
+ */
+export type LanguageInput = {
+	/**  BCP-47 语言线格式，当前仅 "en" / "zh-CN"。 */
+	language: string,
 };
 
 /**  本地 MCP 白名单写路径入参（授权/撤销共用）。 */

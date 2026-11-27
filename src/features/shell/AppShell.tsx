@@ -13,6 +13,7 @@
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
+import { useI18n } from '../../lib/i18n';
 import { NavRail } from './NavRail';
 import { PanelDivider } from './PanelDivider';
 import { MenuIcon, PanelIcon } from './ShellIcons';
@@ -37,6 +38,7 @@ export function AppShell({
   children,
   activeNav = 'chat',
 }: AppShellProps): React.JSX.Element {
+  const { t } = useI18n();
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
   const [sidebarDrawerOpen, setSidebarDrawerOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -125,16 +127,16 @@ export function AppShell({
       >
         {/* 跳过导航直达主内容：WCAG 2.4.1，默认视觉隐藏，键盘聚焦时显现。 */}
         <a className="mk-shell__skip-link" href="#merak-main-content">
-          跳到主内容
+          {t('shell.skipLink')}
         </a>
 
         {!isWide ? (
-          <div className="mk-shell__toolbar" role="toolbar" aria-label="外壳导航">
+          <div className="mk-shell__toolbar" role="toolbar" aria-label={t('shell.toolbar')}>
             <button
               type="button"
               className="mk-shell__toolbar-btn"
               onClick={openNavDrawer}
-              aria-label="打开导航菜单"
+              aria-label={t('shell.openNav')}
               aria-expanded={navDrawerOpen}
             >
               <MenuIcon className="mk-shell__toolbar-icon" />
@@ -144,7 +146,7 @@ export function AppShell({
                 type="button"
                 className="mk-shell__toolbar-btn"
                 onClick={openSidebarDrawer}
-                aria-label="打开会话列表"
+                aria-label={t('shell.openSidebar')}
                 aria-expanded={sidebarDrawerOpen}
               >
                 <PanelIcon className="mk-shell__toolbar-icon" />
@@ -166,7 +168,7 @@ export function AppShell({
             <aside
               className="mk-shell__sidebar"
               style={{ width: `${clampedWidth}px` }}
-              aria-label="会话列表区"
+              aria-label={t('shell.sidebarRegion')}
             >
               {sidebar}
             </aside>
@@ -184,7 +186,7 @@ export function AppShell({
         <main
           id="merak-main-content"
           className="mk-shell__main"
-          aria-label="主工作区"
+          aria-label={t('shell.mainRegion')}
           tabIndex={-1}
         >
           {children}
@@ -202,15 +204,15 @@ export function AppShell({
             className="mk-shell__drawer mk-shell__drawer--nav"
             role="dialog"
             aria-modal="true"
-            aria-label="导航菜单"
+            aria-label={t('shell.navDrawer')}
           >
             <div className="mk-shell__drawer-head">
-              <span className="mk-shell__drawer-title">导航</span>
+              <span className="mk-shell__drawer-title">{t('shell.navDrawerTitle')}</span>
               <button
                 type="button"
                 className="mk-shell__toolbar-btn"
                 onClick={closeDrawers}
-                aria-label="关闭导航菜单"
+                aria-label={t('shell.closeNav')}
               >
                 ×
               </button>
@@ -224,15 +226,15 @@ export function AppShell({
             className="mk-shell__drawer mk-shell__drawer--sidebar"
             role="dialog"
             aria-modal="true"
-            aria-label="会话列表"
+            aria-label={t('shell.sidebarDrawer')}
           >
             <div className="mk-shell__drawer-head">
-              <span className="mk-shell__drawer-title">会话</span>
+              <span className="mk-shell__drawer-title">{t('shell.sidebarDrawerTitle')}</span>
               <button
                 type="button"
                 className="mk-shell__toolbar-btn"
                 onClick={closeDrawers}
-                aria-label="关闭会话列表"
+                aria-label={t('shell.closeSidebar')}
               >
                 ×
               </button>

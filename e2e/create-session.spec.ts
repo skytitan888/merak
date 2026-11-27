@@ -12,11 +12,11 @@ test.describe('建会话主流程', () => {
     await page.goto('/');
 
     // 预置会话渲染（shim seed）。
-    const seeded = page.getByText('E2E 预置会话', { exact: true }).first();
+    const seeded = page.getByText('E2E seeded session', { exact: true }).first();
     await expect(seeded).toBeVisible();
 
-    // 可访问名含全角「＋」前缀（“＋ 新建会话”），用子串正则匹配。
-    const createButton = page.getByRole('button', { name: /新建会话/ });
+    // 可访问名含「＋」前缀，用子串正则匹配。
+    const createButton = page.getByRole('button', { name: /New session/ });
     await expect(createButton).toBeVisible();
     await createButton.click();
 
@@ -26,7 +26,7 @@ test.describe('建会话主流程', () => {
       .toBe(true);
 
     // 成功 toast 与侧栏第二条会话（shim() 返回的是求值后的数组快照）。
-    await expect(page.getByText('已新建会话')).toBeVisible();
+    await expect(page.getByText('Session created')).toBeVisible();
     const state = await shim(page);
     await expect.poll(() => state.sessions.length).toBeGreaterThanOrEqual(2);
   });
@@ -35,6 +35,6 @@ test.describe('建会话主流程', () => {
     // 第二个页面复用同一 shim 形态；这里只验证 create 命令在交互后可用，
     // 自动创建的完整时序由 useChatSlots 单元测试覆盖，E2E 聚焦显式交互。
     await page.goto('/');
-    await expect(page.getByRole('navigation', { name: '一级导航' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
   });
 });

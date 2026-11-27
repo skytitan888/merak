@@ -25,14 +25,28 @@ use serde::{Deserialize, Serialize};
 ///
 /// 历史：v1（E3S2 初版五字段）→ v2（M1S15 新增 `trusted_tools` 始终允许授权列表）
 /// → v3（M1S31 新增 `data_egress_enabled`/`model_training_enabled` 两个隐私开关，默认关）
-/// → v4（M1S7 新增可自定义全局快捷键 `hotkey`，默认 Ctrl+Shift+M）。
+/// → v4（M1S7 新增可自定义全局快捷键 `hotkey`，默认 Ctrl+Shift+M）
+/// → v5（M1S6 新增界面语言 `language`，默认英文 en，zh-CN 预留）。
 /// 注意这是 AppConfig **JSON 文件**的 schema 版本，与 SQLite 的 `user_version`（当前 8）
 /// 是两套独立版本号——本模块不碰数据库迁移。
-pub const CURRENT_SCHEMA_VERSION: u32 = 4;
+pub const CURRENT_SCHEMA_VERSION: u32 = 5;
 
 /// 默认全局快捷键（M1S7）：与 `ipc::system::DEFAULT_HOTKEY` 同值，在 core 内独立定义避免
 /// core 反向依赖 ipc；解析/校验在 ipc 层的 HotkeySpec 完成，这里只存线格式字符串。
 pub const DEFAULT_HOTKEY: &str = "Ctrl+Shift+M";
+
+/// 默认界面语言（M1S6，海外先行英文优先）：BCP-47 风格线格式，当前支持 `en` 与 `zh-CN`。
+pub const DEFAULT_LANGUAGE: &str = "en";
+
+/// 当前支持的界面语言白名单（M1S6）。写入时按此 fail-closed 校验，未知语言拒绝落盘，
+/// 避免前端拿到无法解析的 locale 后静默回落；新增语言须同时补前端字典与本常量。
+pub const SUPPORTED_LANGUAGES: &[&str] = &["en", "zh-CN"];
+
+/// 判断一个语言线格式是否在白名单内（区分大小写，BCP-47 规范本身区分 region 子标签）。
+#[must_use]
+pub fn is_supported_language(language: &str) -> bool {
+    SUPPORTED_LANGUAGES.contains(&language)
+}
 
 /// 审批档位（与 `ipc::types::ApprovalMode` 同形，值域一致）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,11 +124,20 @@ pub struct AppConfig {
     /// 全局快捷键线格式（M1S7，schema v4 新增），默认 Ctrl+Shift+M；非法值由 ipc 层回退默认。
     #[serde(default = "default_hotkey")]
     pub hotkey: String,
+    /// 界面语言 BCP-47 线格式（M1S6，schema v5 新增），默认 en（英文优先），zh-CN 预留；
+    /// 仅影响前端文案，技术标识符（provider id、API key、审计 action 码）不翻译。
+    #[serde(default = "default_language")]
+    pub language: String,
 }
 
 /// serde `default` 需要函数路径而非 const，提供默认快捷键。
 fn default_hotkey() -> String {
     DEFAULT_HOTKEY.to_string()
+}
+
+/// serde `default` 需要函数路径而非 const，提供默认界面语言。
+fn default_language() -> String {
+    DEFAULT_LANGUAGE.to_string()
 }
 
 impl Default for AppConfig {
@@ -130,6 +153,7 @@ impl Default for AppConfig {
             data_egress_enabled: false,
             model_training_enabled: false,
             hotkey: DEFAULT_HOTKEY.to_string(),
+            language: DEFAULT_LANGUAGE.to_string(),
         }
     }
 }
@@ -225,6 +249,14 @@ impl ConfigStore {
                             .or_insert(serde_json::json!(DEFAULT_HOTKEY));
                     }
                     version = 4;
+                }
+                4 => {
+                    // M1S6：补界面语言，落默认英文（海外先行），zh-CN 由用户显式切换。
+                    if let Some(obj) = value.as_object_mut() {
+                        obj.entry("language")
+                            .or_insert(serde_json::json!(DEFAULT_LANGUAGE));
+                    }
+                    version = 5;
                 }
                 other => {
                     return Err(ConfigError::Migration(format!(
@@ -340,6 +372,23 @@ impl ConfigStore {
         })?;
         self.load()
     }
+
+    /// 更新界面语言（M1S6）。仅负责读-改-原子落盘；语言白名单在 core 内 fail-closed 校验，
+    /// 空白或不在 [`SUPPORTED_LANGUAGES`] 内的线格式直接拒绝，不产生无法解析的 locale。
+    /// 返回更新后的完整配置。
+    pub fn set_language(&self, language: &str) -> ConfigResult<AppConfig> {
+        let trimmed = language.trim();
+        if !is_supported_language(trimmed) {
+            return Err(ConfigError::Invalid(format!(
+                "unsupported language '{trimmed}'; expected one of {SUPPORTED_LANGUAGES:?}"
+            )));
+        }
+        self.update(|config| {
+            config.language = trimmed.to_string();
+            Ok(())
+        })?;
+        self.load()
+    }
 }
 
 #[cfg(test)]
@@ -363,6 +412,9 @@ mod tests {
         // M1S31：隐私开关默认全关（本地优先、默认不进训练）。
         assert!(!cfg.data_egress_enabled);
         assert!(!cfg.model_training_enabled);
+        // M1S6：默认英文界面（海外先行），语言落在白名单内。
+        assert_eq!(cfg.language, DEFAULT_LANGUAGE);
+        assert!(is_supported_language(&cfg.language));
     }
 
     #[test]
@@ -417,7 +469,7 @@ mod tests {
             })
             .unwrap();
         let raw = fs::read_to_string(dir.path().join("config.json")).unwrap();
-        assert!(raw.contains("\"schemaVersion\": 4"), "raw: {raw}");
+        assert!(raw.contains("\"schemaVersion\": 5"), "raw: {raw}");
         assert!(raw.contains("\"telemetryEnabled\": false"));
         assert!(raw.contains("\"approvalMode\": \"strict\""));
         assert!(raw.contains("\"theme\": \"dark\""));
@@ -425,6 +477,7 @@ mod tests {
         assert!(raw.contains("\"dataEgressEnabled\": false"));
         assert!(raw.contains("\"modelTrainingEnabled\": false"));
         assert!(raw.contains("\"hotkey\": \"Ctrl+Shift+M\""));
+        assert!(raw.contains("\"language\": \"en\""));
     }
 
     #[test]
@@ -458,7 +511,7 @@ mod tests {
         let config = store.load().unwrap();
 
         // 迁移后版本抬升、旧字段保留、新字段补空。
-        assert_eq!(config.schema_version, 4);
+        assert_eq!(config.schema_version, 5);
         assert!(config.telemetry_enabled);
         assert_eq!(config.approval_mode, ApprovalMode::Balanced);
         assert_eq!(config.active_provider_id.as_deref(), Some("p1"));
@@ -478,7 +531,7 @@ mod tests {
 
         // 第二次 load 不再重复备份（同名已存在则保留最早一份），且稳定读到 v4。
         let again = store.load().unwrap();
-        assert_eq!(again.schema_version, 4);
+        assert_eq!(again.schema_version, 5);
         assert_eq!(again, config);
     }
 
@@ -498,7 +551,7 @@ mod tests {
         let store = ConfigStore::new(&path);
         let config = store.load().unwrap();
 
-        assert_eq!(config.schema_version, 4);
+        assert_eq!(config.schema_version, 5);
         assert!(!config.data_egress_enabled);
         assert!(!config.model_training_enabled);
         // 既有 v2 字段不丢。
@@ -531,7 +584,7 @@ mod tests {
         let store = ConfigStore::new(&path);
         let config = store.load().unwrap();
 
-        assert_eq!(config.schema_version, 4);
+        assert_eq!(config.schema_version, 5);
         assert_eq!(config.hotkey, DEFAULT_HOTKEY);
         // 既有 v3 字段原样保留。
         assert!(!config.data_egress_enabled && !config.model_training_enabled);
@@ -623,5 +676,66 @@ mod tests {
             granted_at: 1.0,
         };
         assert_eq!(grant.grant_key(), "s\u{1f}t");
+    }
+
+    #[test]
+    fn v4_config_migrates_to_v5_with_default_language_and_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        // 真实的 v4 形态：含 hotkey、无 language，schemaVersion=4。
+        fs::write(
+            &path,
+            r#"{"schemaVersion": 4, "telemetryEnabled": false,
+                "approvalMode": "strict", "activeProviderId": null, "theme": "system",
+                "trustedTools": [], "dataEgressEnabled": false,
+                "modelTrainingEnabled": false, "hotkey": "Ctrl+Shift+M"}"#,
+        )
+        .unwrap();
+
+        let store = ConfigStore::new(&path);
+        let config = store.load().unwrap();
+
+        assert_eq!(config.schema_version, 5);
+        assert_eq!(config.language, DEFAULT_LANGUAGE);
+        // 既有 v4 字段原样保留。
+        assert_eq!(config.hotkey, DEFAULT_HOTKEY);
+        assert!(!config.data_egress_enabled && !config.model_training_enabled);
+
+        let backup = dir.path().join("config.v4.bak.json");
+        assert!(backup.exists(), "v4 pre-migration backup must be created");
+        assert!(fs::read_to_string(&backup)
+            .unwrap()
+            .contains("\"schemaVersion\": 4"));
+    }
+
+    #[test]
+    fn language_persists_through_restart_and_rejects_unknown_or_blank() {
+        let (store, _dir) = temp_store();
+        // 默认英文。
+        assert_eq!(store.load().unwrap().language, DEFAULT_LANGUAGE);
+
+        // 切换到中文并持久化，重启后读回。
+        let updated = store.set_language("zh-CN").unwrap();
+        assert_eq!(updated.language, "zh-CN");
+        let reloaded = store.load().unwrap();
+        assert_eq!(reloaded.language, "zh-CN");
+        assert_eq!(reloaded.schema_version, CURRENT_SCHEMA_VERSION);
+
+        // 切回英文。
+        let back = store.set_language("en").unwrap();
+        assert_eq!(back.language, "en");
+
+        // 白名单外语言 fail-closed，不落盘。
+        let unknown = store.set_language("fr-FR");
+        assert!(matches!(unknown, Err(ConfigError::Invalid(_))));
+        let blank = store.set_language("   ");
+        assert!(matches!(blank, Err(ConfigError::Invalid(_))));
+        // 拒绝写入后仍保持上一次有效值。
+        assert_eq!(store.load().unwrap().language, "en");
+
+        // 白名单判定常量行为。
+        assert!(is_supported_language("en"));
+        assert!(is_supported_language("zh-CN"));
+        assert!(!is_supported_language("zh"));
     }
 }

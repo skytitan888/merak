@@ -10,6 +10,7 @@
  * - 所有颜色/间距/圆角只引用 design token，class 统一 mk- 前缀。
  */
 import { ErrorState } from '../../components/ui/ErrorState/ErrorState';
+import { useI18n } from '../../lib/i18n';
 import { MarkdownContent } from './MarkdownContent';
 import type { UiMessage } from './useChat';
 import './MessageBubble.css';
@@ -20,22 +21,25 @@ interface MessageBubbleProps {
 }
 
 export function MessageBubble({ message, onRetry }: MessageBubbleProps): React.JSX.Element {
+  const { t } = useI18n();
   const isAssistant = message.role === 'assistant';
 
   return (
     <article
       className={`mk-message mk-message--${message.role}`}
-      aria-label={`${isAssistant ? 'Merak 助手' : '你'}的消息`}
+      aria-label={isAssistant ? t('sessions.roleAria.assistant') : t('sessions.roleAria.user')}
     >
-      <div className="mk-message__role">{isAssistant ? 'Merak' : '你'}</div>
+      <div className="mk-message__role">
+        {isAssistant ? t('sessions.role.assistant') : t('sessions.role.user')}
+      </div>
 
       {message.status === 'error' ? (
         <ErrorState
-          title="响应失败"
-          message={message.errorMessage ?? '模型流式响应以错误结束。'}
+          title={t('sessions.responseFailed')}
+          message={message.errorMessage ?? t('sessions.responseFailedDesc')}
           {...(message.errorCode ? { diagnostic: message.errorCode } : {})}
           onRetry={onRetry}
-          retryLabel="重试"
+          retryLabel={t('common.retry')}
         />
       ) : (
         <div className="mk-message__bubble">

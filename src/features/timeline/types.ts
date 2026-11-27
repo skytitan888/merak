@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+import type { MessageKey } from '../../lib/i18n';
+
 /**
  * timeline 步骤节点类型与解析（E4S6）。
  *
@@ -37,19 +39,19 @@ export interface TimelineNode {
   detail?: string;
 }
 
-/** 四类节点的中文标签（Badge/aria 文案单一数据源）。 */
-export const TIMELINE_KIND_LABELS: Record<TimelineNodeKind, string> = {
-  plan: '规划',
-  tool: '工具',
-  observation: '观察',
-  artifact: '产物',
+/** 四类节点的 i18n key（Badge/aria 文案单一数据源；经 useI18n 翻译）。 */
+export const TIMELINE_KIND_KEYS: Record<TimelineNodeKind, MessageKey> = {
+  plan: 'timeline.kind.plan',
+  tool: 'timeline.kind.tool',
+  observation: 'timeline.kind.observation',
+  artifact: 'timeline.kind.artifact',
 };
 
-/** 三态的中文标签。 */
-export const TIMELINE_STATUS_LABELS: Record<TimelineNodeStatus, string> = {
-  running: '运行中',
-  done: '完成',
-  error: '失败',
+/** 三态的 i18n key。 */
+export const TIMELINE_STATUS_KEYS: Record<TimelineNodeStatus, MessageKey> = {
+  running: 'timeline.status.running',
+  done: 'timeline.status.done',
+  error: 'timeline.status.error',
 };
 
 const NODE_KINDS: readonly TimelineNodeKind[] = ['plan', 'tool', 'observation', 'artifact'];

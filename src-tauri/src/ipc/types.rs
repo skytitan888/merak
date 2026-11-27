@@ -66,11 +66,19 @@ pub struct AppConfig {
     /// 全局快捷键线格式（M1S7，schema v4 新增），默认 Ctrl+Shift+M。
     #[serde(default = "default_hotkey_dto")]
     pub hotkey: String,
+    /// 界面语言 BCP-47 线格式（M1S6，schema v5 新增），默认 en，zh-CN 预留。
+    #[serde(default = "default_language_dto")]
+    pub language: String,
 }
 
 /// DTO 默认快捷键（serde default 需函数路径），与 core `DEFAULT_HOTKEY` 同值。
 fn default_hotkey_dto() -> String {
     "Ctrl+Shift+M".to_string()
+}
+
+/// DTO 默认界面语言（serde default 需函数路径），与 core `DEFAULT_LANGUAGE` 同值。
+fn default_language_dto() -> String {
+    "en".to_string()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -98,6 +106,15 @@ pub struct PrivacyToggleInput {
 pub struct HotkeyInput {
     /// 快捷键线格式，如 "Ctrl+Shift+M"。
     pub hotkey: String,
+}
+
+/// 界面语言写请求（M1S6）：只承载语言线格式，禁止前端整体替换 AppConfig 伪造版本号。
+/// 白名单校验由 core `is_supported_language` 在落盘前 fail-closed 完成。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguageInput {
+    /// BCP-47 语言线格式，当前仅 "en" / "zh-CN"。
+    pub language: String,
 }
 
 // ───────────────────────── provider 域 ─────────────────────────

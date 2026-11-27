@@ -2,11 +2,20 @@
 
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { ReactNode } from 'react';
 
+import { I18nProvider } from '../../lib/i18n';
 import { getTauriCalls, mockTauriCommand, resetMockTauriRuntime } from '../../test/mockTauri';
 import { useCheckpoints } from './useCheckpoints';
 
 const SESSION_ID = 'sess-1';
+
+function renderHookWithI18n<T>(callback: () => T) {
+  function wrapper({ children }: { children: ReactNode }): React.JSX.Element {
+    return <I18nProvider>{children}</I18nProvider>;
+  }
+  return renderHook(callback, { wrapper });
+}
 
 function checkpoint(id: string, label: string) {
   return { id, sessionId: SESSION_ID, label, createdAt: 1000 };
@@ -31,7 +40,7 @@ describe('useCheckpoints（检查点/快照数据编排）', () => {
     mockTauriCommand('list_checkpoints', () => [checkpoint('cp-1', '检查点一')]);
     mockTauriCommand('list_directory_snapshots', () => [snapshot('ds-1', '快照一')]);
 
-    const { result } = renderHook(() => useCheckpoints(SESSION_ID));
+    const { result } = renderHookWithI18n(() => useCheckpoints(SESSION_ID));
 
     await waitFor(() => expect(result.current.state).toBe('ready'));
     expect(result.current.checkpoints).toHaveLength(1);
@@ -48,7 +57,7 @@ describe('useCheckpoints（检查点/快照数据编排）', () => {
     mockTauriCommand('list_directory_snapshots', () => []);
     mockTauriCommand('diff_checkpoint', () => 'diff --git a/x b/x\n+line');
 
-    const { result } = renderHook(() => useCheckpoints(SESSION_ID));
+    const { result } = renderHookWithI18n(() => useCheckpoints(SESSION_ID));
     await waitFor(() => expect(result.current.state).toBe('ready'));
 
     act(() => result.current.selectCheckpoint('cp-1'));
@@ -77,7 +86,7 @@ describe('useCheckpoints（检查点/快照数据编排）', () => {
       commit: 'abc',
     }));
 
-    const { result } = renderHook(() => useCheckpoints(SESSION_ID));
+    const { result } = renderHookWithI18n(() => useCheckpoints(SESSION_ID));
     await waitFor(() => expect(result.current.state).toBe('ready'));
 
     const okBlank = await actAsync(() => result.current.createCheckpoint('   '));
@@ -103,7 +112,7 @@ describe('useCheckpoints（检查点/快照数据编排）', () => {
       byteIdentical: true,
     }));
 
-    const { result } = renderHook(() => useCheckpoints(SESSION_ID));
+    const { result } = renderHookWithI18n(() => useCheckpoints(SESSION_ID));
     await waitFor(() => expect(result.current.state).toBe('ready'));
     act(() => result.current.selectCheckpoint('cp-1'));
     await waitFor(() => expect(result.current.selectedCheckpointId).toBe('cp-1'));
@@ -127,7 +136,7 @@ describe('useCheckpoints（检查点/快照数据编排）', () => {
       byteIdentical: true,
     }));
 
-    const { result } = renderHook(() => useCheckpoints(SESSION_ID));
+    const { result } = renderHookWithI18n(() => useCheckpoints(SESSION_ID));
     await waitFor(() => expect(result.current.state).toBe('ready'));
 
     const ok = await actAsync(() => result.current.rollbackSnapshot('ds-1'));

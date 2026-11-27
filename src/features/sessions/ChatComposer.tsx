@@ -10,6 +10,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 
 import { Button } from '../../components/ui/Button/Button';
+import { useI18n } from '../../lib/i18n';
 import type { ChatStatus } from './useChat';
 import './ChatComposer.css';
 
@@ -19,9 +20,8 @@ interface ChatComposerProps {
   onCancel: () => void;
 }
 
-const EMPTY_HINT = '向 Merak 提问…（Enter 发送，Shift+Enter 换行）';
-
 export function ChatComposer({ status, onSend, onCancel }: ChatComposerProps): React.JSX.Element {
+  const { t } = useI18n();
   const [value, setValue] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const streaming = status === 'streaming';
@@ -58,7 +58,7 @@ export function ChatComposer({ status, onSend, onCancel }: ChatComposerProps): R
   return (
     <div className="mk-composer">
       <label className="mk-composer__label" htmlFor="merak-chat-input">
-        消息
+        {t('sessions.composer.label')}
       </label>
       <div className="mk-composer__row">
         <textarea
@@ -66,10 +66,10 @@ export function ChatComposer({ status, onSend, onCancel }: ChatComposerProps): R
           id="merak-chat-input"
           className="mk-composer__input"
           value={value}
-          placeholder={EMPTY_HINT}
+          placeholder={t('sessions.composer.hint')}
           rows={1}
           disabled={streaming}
-          aria-label="对话消息输入框"
+          aria-label={t('sessions.composer.ariaLabel')}
           onChange={(event) => {
             setValue(event.target.value);
             autoGrow(event.target);
@@ -77,12 +77,16 @@ export function ChatComposer({ status, onSend, onCancel }: ChatComposerProps): R
           onKeyDown={handleKeyDown}
         />
         {streaming ? (
-          <Button variant="danger" onClick={onCancel} aria-label="停止生成">
-            停止
+          <Button
+            variant="danger"
+            onClick={onCancel}
+            aria-label={t('sessions.composer.stopAriaLabel')}
+          >
+            {t('sessions.composer.stop')}
           </Button>
         ) : (
           <Button variant="primary" onClick={submit} disabled={trimmed.length === 0}>
-            发送
+            {t('sessions.composer.send')}
           </Button>
         )}
       </div>

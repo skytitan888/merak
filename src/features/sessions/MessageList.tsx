@@ -10,6 +10,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import { EmptyState } from '../../components/ui/EmptyState/EmptyState';
+import { useI18n } from '../../lib/i18n';
 import type { UiMessage } from './useChat';
 import { MessageBubble } from './MessageBubble';
 import './MessageList.css';
@@ -53,6 +54,7 @@ export function MessageList({
   onLoadOlder,
   resetKey,
 }: MessageListProps): React.JSX.Element {
+  const { t } = useI18n();
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   // 前插历史时记录加载前的滚动几何，渲染后按高度差还原视觉位置。
@@ -113,8 +115,8 @@ export function MessageList({
     return (
       <div className="mk-message-list mk-message-list--empty">
         <EmptyState
-          title="开始新对话"
-          description="发送一条消息即可看到流式响应。M0 阶段由本地 MockProvider 驱动。"
+          title={t('sessions.startConversation')}
+          description={t('sessions.startConversationDesc')}
         />
       </div>
     );
@@ -126,14 +128,14 @@ export function MessageList({
       className="mk-message-list"
       role="log"
       aria-live="polite"
-      aria-label="对话消息列表"
+      aria-label={t('sessions.messageListAria')}
       onScroll={handleScroll}
     >
       {hasMoreHistory ? (
         <div className="mk-message-list__load-older" aria-live="off">
           {loadingOlder ? (
             <span className="mk-message-list__load-hint" aria-busy="true">
-              正在加载更早消息…
+              {t('sessions.loadingOlder')}
             </span>
           ) : (
             <button
@@ -152,7 +154,7 @@ export function MessageList({
                 onLoadOlder();
               }}
             >
-              加载更早消息
+              {t('sessions.loadOlder')}
             </button>
           )}
         </div>

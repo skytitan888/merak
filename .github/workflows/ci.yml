@@ -127,6 +127,11 @@ jobs:
         if: matrix.full-gate
         run: pnpm lint:web
 
+      # 前端硬编码中文门禁（M1S6）：用户可见文案必须来自 src/lib/i18n 字典，防止中文回流。
+      - name: i18n hardcode gate
+        if: matrix.full-gate
+        run: pnpm check:i18n-hardcode
+
       - name: Frontend unit tests (Vitest + RTL)
         if: matrix.full-gate
         run: pnpm test

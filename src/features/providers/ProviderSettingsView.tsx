@@ -16,6 +16,7 @@ import {
   Toast,
   ToastViewport,
 } from '../../components/ui';
+import { useI18n } from '../../lib/i18n';
 import type { ProviderInfo } from '../../lib/ipc';
 import { ProviderCard } from './ProviderCard';
 import { ProviderFormModal } from './ProviderFormModal';
@@ -28,6 +29,7 @@ interface SuccessToast {
 }
 
 export function ProviderSettingsView(): React.JSX.Element {
+  const { t } = useI18n();
   const {
     providers,
     state,
@@ -70,7 +72,9 @@ export function ProviderSettingsView(): React.JSX.Element {
   const handleSaved = (): void => {
     setSuccess({
       key: Date.now(),
-      text: editing ? `已保存 ${editing.id}` : '已创建 provider',
+      text: editing
+        ? t('providers.settings.toast.saved', { id: editing.id })
+        : t('providers.settings.toast.created'),
     });
     void refresh();
   };
@@ -80,48 +84,52 @@ export function ProviderSettingsView(): React.JSX.Element {
     const target = deleteTarget;
     void remove(target.id).then((ok) => {
       if (ok) {
-        setSuccess({ key: Date.now(), text: `已删除 ${target.id}` });
+        setSuccess({
+          key: Date.now(),
+          text: t('providers.settings.toast.deleted', { id: target.id }),
+        });
         setDeleteTarget(undefined);
       }
     });
   };
 
   return (
-    <section className="mk-provider" aria-label="模型 provider 设置">
+    <section className="mk-provider" aria-label={t('providers.settings.ariaLabel')}>
       <header className="mk-provider__header">
         <div className="mk-provider__heading">
-          <h1 className="mk-provider__title">模型 provider 设置</h1>
-          <p className="mk-provider__subtitle">
-            接入 OpenAI、Anthropic 或任意 OpenAI 兼容网关；API key
-            仅存入系统保险库，不回显、不入日志。
-          </p>
+          <h1 className="mk-provider__title">{t('providers.settings.title')}</h1>
+          <p className="mk-provider__subtitle">{t('providers.settings.subtitle')}</p>
         </div>
         <div className="mk-provider__header-actions">
           <Button variant="primary" onClick={openCreate} disabled={busyAll || busyId !== null}>
-            新增 provider
+            {t('providers.settings.add')}
           </Button>
         </div>
       </header>
 
       <div className="mk-provider__body">
         {state === 'loading' ? (
-          <div className="mk-provider__skeletons" aria-busy="true" aria-label="加载 provider 列表">
+          <div
+            className="mk-provider__skeletons"
+            aria-busy="true"
+            aria-label={t('providers.settings.loadingList')}
+          >
             <Skeleton width="100%" height={120} />
             <Skeleton width="100%" height={120} />
           </div>
         ) : state === 'error' ? (
           <ErrorState
-            message="无法加载 provider 列表"
+            message={t('providers.settings.loadError')}
             {...(error ? { diagnostic: error } : {})}
             onRetry={() => void refresh()}
           />
         ) : providers.length === 0 ? (
           <EmptyState
-            title="还没有模型 provider"
-            description="新增一个 OpenAI 兼容端点（填入 base URL 与 API key），测试连接通过后即可在对话中使用真实模型。"
+            title={t('providers.settings.empty.title')}
+            description={t('providers.settings.empty.description')}
             action={
               <Button size="sm" onClick={openCreate}>
-                新增第一个 provider
+                {t('providers.settings.empty.action')}
               </Button>
             }
           />
@@ -158,25 +166,27 @@ export function ProviderSettingsView(): React.JSX.Element {
       <Modal
         open={deleteTarget !== undefined}
         onClose={() => setDeleteTarget(undefined)}
-        title="删除 provider"
+        title={t('providers.settings.deleteModal.title')}
         footer={
           <>
             <Button variant="tertiary" onClick={() => setDeleteTarget(undefined)}>
-              取消
+              {t('common.cancel')}
             </Button>
             <Button
               variant="danger"
               onClick={handleConfirmDelete}
               loading={busyId === deleteTarget?.id}
-              loadingLabel="删除中"
+              loadingLabel={t('providers.settings.deleteModal.deleting')}
             >
-              确认删除
+              {t('providers.settings.deleteModal.confirm')}
             </Button>
           </>
         }
       >
         <p className="mk-provider__delete-text">
-          将删除 <code>{deleteTarget?.id}</code> 的配置，关联的保险库密钥一并清除。此操作不可撤销。
+          {t('providers.settings.deleteModal.textPrefix')}
+          <code>{deleteTarget?.id}</code>
+          {t('providers.settings.deleteModal.textSuffix')}
         </p>
       </Modal>
 

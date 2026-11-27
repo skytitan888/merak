@@ -10,6 +10,8 @@ import { useState } from 'react';
 
 import { Badge, Button, SkeletonText } from '../../components/ui';
 import type { BadgeTone } from '../../components/ui';
+import { useI18n } from '../../lib/i18n';
+import type { MessageKey } from '../../lib/i18n';
 import type {
   AppError,
   ConnectionTestResult,
@@ -17,7 +19,7 @@ import type {
   ProviderKind,
   ProviderModel,
 } from '../../lib/ipc';
-import { localizeProviderError } from './providerErrors';
+import { PROVIDER_DOC_ANCHOR, localizeProviderError } from './providerErrors';
 
 interface ProviderCardProps {
   provider: ProviderInfo;
@@ -33,10 +35,10 @@ interface ProviderCardProps {
   onDelete: (id: string) => void;
 }
 
-const KIND_LABEL: Record<ProviderKind, string> = {
-  openai: 'OpenAI',
-  anthropic: 'Anthropic',
-  openai_compatible: 'OpenAI 兼容',
+const KIND_LABEL: Record<ProviderKind, MessageKey> = {
+  openai: 'providers.card.kind.openai',
+  anthropic: 'providers.card.kind.anthropic',
+  openai_compatible: 'providers.card.kind.openaiCompatible',
 };
 
 const KIND_TONE: Record<ProviderKind, BadgeTone> = {
@@ -56,6 +58,7 @@ export function ProviderCard({
   onEdit,
   onDelete,
 }: ProviderCardProps): React.JSX.Element {
+  const { t } = useI18n();
   const [test, setTest] = useState<ConnectionTestResult | null>(null);
   const [testing, setTesting] = useState(false);
   const [models, setModels] = useState<ProviderModel[] | null>(null);
@@ -80,7 +83,7 @@ export function ProviderCard({
       setModelsError(null);
       void onListModels(provider.id).then((list) => {
         if (list === null) {
-          setModelsError('模型列表加载失败');
+          setModelsError(t('providers.card.modelsLoadError'));
         } else {
           setModels(list);
         }
@@ -94,13 +97,13 @@ export function ProviderCard({
       <div className="mk-provider-card__head">
         <div className="mk-provider-card__title-wrap">
           <h3 className="mk-provider-card__title">{provider.displayName}</h3>
-          <Badge tone={KIND_TONE[provider.kind]}>{KIND_LABEL[provider.kind]}</Badge>
+          <Badge tone={KIND_TONE[provider.kind]}>{t(KIND_LABEL[provider.kind])}</Badge>
           <Badge tone={provider.hasSecret ? 'success' : 'warning'} dot>
-            {provider.hasSecret ? '已存 key' : '无 key'}
+            {provider.hasSecret ? t('providers.card.secretSet') : t('providers.card.secretMissing')}
           </Badge>
           {isActive ? (
             <Badge tone="accent" dot>
-              当前对话
+              {t('providers.card.activeBadge')}
             </Badge>
           ) : null}
         </div>
@@ -111,10 +114,10 @@ export function ProviderCard({
               variant="tertiary"
               disabled={busy || activeSwitching}
               loading={activeSwitching}
-              loadingLabel="切换中"
+              loadingLabel={t('providers.card.switching')}
               onClick={() => void onSetActive(null)}
             >
-              切回 Mock
+              {t('providers.card.switchBackMock')}
             </Button>
           ) : (
             <Button
@@ -122,10 +125,10 @@ export function ProviderCard({
               variant="secondary"
               disabled={busy || activeSwitching}
               loading={activeSwitching}
-              loadingLabel="切换中"
+              loadingLabel={t('providers.card.switching')}
               onClick={() => void onSetActive(provider.id)}
             >
-              设为当前
+              {t('providers.card.setActive')}
             </Button>
           )}
           <Button
@@ -133,16 +136,16 @@ export function ProviderCard({
             variant="primary"
             onClick={handleTest}
             loading={testing}
-            loadingLabel="测试中"
+            loadingLabel={t('providers.card.testing')}
             disabled={busy}
           >
-            测试连接
+            {t('providers.card.testConnection')}
           </Button>
           <Button size="sm" variant="tertiary" disabled={busy} onClick={() => onEdit(provider)}>
-            编辑
+            {t('providers.card.edit')}
           </Button>
           <Button size="sm" variant="danger" disabled={busy} onClick={() => onDelete(provider.id)}>
-            删除
+            {t('providers.card.delete')}
           </Button>
         </div>
       </div>
@@ -157,7 +160,7 @@ export function ProviderCard({
         <div>
           <dt>Base URL</dt>
           <dd>
-            <code>{provider.baseUrl ?? '内置默认端点'}</code>
+            <code>{provider.baseUrl ?? t('providers.card.builtinEndpoint')}</code>
           </dd>
         </div>
       </dl>
@@ -166,10 +169,11 @@ export function ProviderCard({
         <div className="mk-provider-card__test" role="status">
           {test.ok ? (
             <Badge tone="success">
-              连接成功{typeof test.latencyMs === 'number' ? ` · ${test.latencyMs} ms` : ''}
+              {t('providers.card.connectionSuccess')}
+              {typeof test.latencyMs === 'number' ? ` · ${test.latencyMs} ms` : ''}
             </Badge>
           ) : (
-            <Badge tone="danger">连接失败</Badge>
+            <Badge tone="danger">{t('providers.card.connectionFailed')}</Badge>
           )}
           {test.error ? <ProviderTestError error={test.error} ok={test.ok} /> : null}
         </div>
@@ -181,7 +185,7 @@ export function ProviderCard({
         onClick={toggleModels}
         aria-expanded={showModels}
       >
-        {showModels ? '收起模型列表' : '查看模型列表'}
+        {showModels ? t('providers.card.hideModels') : t('providers.card.showModels')}
       </button>
 
       {showModels ? (
@@ -204,7 +208,7 @@ export function ProviderCard({
               ))}
             </ul>
           ) : (
-            <p className="mk-provider-card__models-error">该端点未返回模型</p>
+            <p className="mk-provider-card__models-error">{t('providers.card.noModels')}</p>
           )}
         </div>
       ) : null}
@@ -212,13 +216,17 @@ export function ProviderCard({
   );
 }
 
-/** 连接自测错误的本地化呈现：中文说明 + 排查动作 + 文档锚点，并保留原始稳定码。 */
+/** 连接自测错误的本地化呈现：说明 key + 排查动作 key + 文档锚点，并保留原始稳定码。 */
 function ProviderTestError({ error, ok }: { error: AppError; ok: boolean }): React.JSX.Element {
+  const { t } = useI18n();
   const localized = localizeProviderError(error) ?? {
-    text: '操作失败，未识别的错误码。',
-    action: '展开原始错误消息排查，或查阅文档 §21。',
-    doc: 'docs/setup.md §21',
+    textKey: 'providerErrors.fallback.text' as MessageKey,
+    actionKey: 'providerErrors.fallback.action' as MessageKey,
+    doc: PROVIDER_DOC_ANCHOR,
   };
+  const text = localized.code
+    ? t(localized.textKey, { code: localized.code })
+    : t(localized.textKey);
   return (
     <div
       className={
@@ -229,9 +237,9 @@ function ProviderTestError({ error, ok }: { error: AppError; ok: boolean }): Rea
       role={ok ? undefined : 'alert'}
     >
       <p className="mk-provider-card__test-line">
-        <strong>{localized.text}</strong>
+        <strong>{text}</strong>
       </p>
-      <p className="mk-provider-card__test-line">{localized.action}</p>
+      <p className="mk-provider-card__test-line">{t(localized.actionKey)}</p>
       <p className="mk-provider-card__test-line mk-provider-card__test-line--meta">
         <code>{error.code}</code>
         {ok ? ` · ${error.message}` : null}

@@ -6,8 +6,10 @@
  * 两个合规开关默认全关（本地优先、默认不进训练），经 usePrivacySettings 写 AppConfig，
  * 后端在写成功后落 config_update 审计。开关用 ARIA switch（Toggle），状态不只靠颜色表达；
  * 打开任一开关都给出风险说明。五态：loading 骨架 / error 错误态 / ready 表单。
+ * M1S6 起可见文案走 i18n，技术标识符（config_update）不翻译。
  */
 import { ErrorState, SkeletonText, Toggle } from '../../components/ui';
+import { useI18n } from '../../lib/i18n';
 import { usePrivacySettings } from './usePrivacySettings';
 import './privacy.css';
 
@@ -50,6 +52,7 @@ function ToggleRow({
 }
 
 export function PrivacySettingsView(): React.JSX.Element {
+  const { t } = useI18n();
   const {
     state,
     error,
@@ -72,7 +75,7 @@ export function PrivacySettingsView(): React.JSX.Element {
   if (state === 'error') {
     return (
       <div className="mk-privacy">
-        <ErrorState title="隐私设置加载失败" {...(error ? { diagnostic: error } : {})} />
+        <ErrorState title={t('privacy.loadError')} {...(error ? { diagnostic: error } : {})} />
       </div>
     );
   }
@@ -80,53 +83,48 @@ export function PrivacySettingsView(): React.JSX.Element {
   return (
     <div className="mk-privacy">
       <header className="mk-privacy__header">
-        <h2 className="mk-privacy__title">数据与隐私</h2>
-        <p className="mk-privacy__subtitle">
-          默认全部关闭：数据留在本机，不会用于模型训练。每次修改都会写入审计日志。
-        </p>
+        <h2 className="mk-privacy__title">{t('privacy.title')}</h2>
+        <p className="mk-privacy__subtitle">{t('privacy.subtitle')}</p>
       </header>
 
       <fieldset className="mk-privacy__group" disabled={saving}>
-        <legend className="mk-privacy__legend">合规开关</legend>
+        <legend className="mk-privacy__legend">{t('privacy.groupLegend')}</legend>
         <ToggleRow
           checked={dataEgressEnabled}
           disabled={saving}
           onChange={(next) => void setToggle('dataEgress', next)}
-          title="允许数据出境"
-          description="关闭时，应用不进行任何跨境/出站数据同步，本地优先。打开后允许按配置向境外服务传输数据。"
-          ariaLabel="允许数据出境"
+          title={t('privacy.egress.title')}
+          description={t('privacy.egress.desc')}
+          ariaLabel={t('privacy.egress.title')}
           describedBy="mk-privacy-egress-desc"
         />
         <ToggleRow
           checked={modelTrainingEnabled}
           disabled={saving}
           onChange={(next) => void setToggle('modelTraining', next)}
-          title="用于模型训练/改进"
-          description="关闭时，你的内容不会被用于训练或改进模型。打开即表示同意按供应商条款提交数据用于训练。"
-          ariaLabel="用于模型训练或改进"
+          title={t('privacy.training.title')}
+          description={t('privacy.training.desc')}
+          ariaLabel={t('privacy.training.title')}
           describedBy="mk-privacy-training-desc"
         />
       </fieldset>
 
       {saving ? (
         <p className="mk-privacy__status" role="status" aria-live="polite">
-          正在保存隐私设置…
+          {t('privacy.saving')}
         </p>
       ) : null}
       {saveError ? (
         <p className="mk-privacy__error" role="alert">
-          保存失败：{saveError}
+          {t('privacy.saveError', { message: saveError })}
           <button type="button" className="mk-privacy__dismiss" onClick={clearSaveError}>
-            关闭
+            {t('common.close')}
           </button>
         </p>
       ) : null}
 
-      <section className="mk-privacy__audit-note" aria-label="审计说明">
-        <p>
-          开关的每次变更都会记录为 <code>config_update</code> 审计事件，可在「权限与安全」的
-          任务审计链中追溯；默认安全值为全部关闭。
-        </p>
+      <section className="mk-privacy__audit-note" aria-label={t('privacy.auditNoteLabel')}>
+        <p>{t('privacy.auditNote')}</p>
       </section>
     </div>
   );

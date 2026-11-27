@@ -15,6 +15,7 @@
 import type { ComponentType, SVGProps } from 'react';
 
 import { Tooltip } from '../../components/ui';
+import { useI18n, type MessageKey } from '../../lib/i18n';
 import {
   AgentIcon,
   BoardIcon,
@@ -29,7 +30,7 @@ import { HASH_BY_NAV, type NavItemId } from './router';
 
 interface NavItem {
   id: NavItemId;
-  label: string;
+  labelKey: MessageKey;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   /** 可点击入口的路由 hash；缺省表示 M0 未交付（disabled）。 */
   href?: string;
@@ -37,13 +38,18 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'chat', label: '会话', icon: ChatIcon, href: HASH_BY_NAV.chat },
-  { id: 'agents', label: '智能体', icon: AgentIcon, disabledReason: 'Coming soon' },
-  { id: 'board', label: '看板', icon: BoardIcon, disabledReason: 'Coming soon' },
-  { id: 'knowledge', label: '知识库', icon: KnowledgeIcon, disabledReason: 'Coming soon' },
-  { id: 'market', label: '市场', icon: MarketIcon, disabledReason: 'Coming soon' },
-  { id: 'devices', label: '设备配对', icon: DeviceIcon, disabledReason: 'Coming soon' },
-  { id: 'settings', label: '设置', icon: SettingsIcon, href: HASH_BY_NAV.settings },
+  { id: 'chat', labelKey: 'nav.chat', icon: ChatIcon, href: HASH_BY_NAV.chat },
+  { id: 'agents', labelKey: 'nav.agents', icon: AgentIcon, disabledReason: 'Coming soon' },
+  { id: 'board', labelKey: 'nav.board', icon: BoardIcon, disabledReason: 'Coming soon' },
+  {
+    id: 'knowledge',
+    labelKey: 'nav.knowledge',
+    icon: KnowledgeIcon,
+    disabledReason: 'Coming soon',
+  },
+  { id: 'market', labelKey: 'nav.market', icon: MarketIcon, disabledReason: 'Coming soon' },
+  { id: 'devices', labelKey: 'nav.devices', icon: DeviceIcon, disabledReason: 'Coming soon' },
+  { id: 'settings', labelKey: 'nav.settings', icon: SettingsIcon, href: HASH_BY_NAV.settings },
 ];
 
 export interface NavRailProps {
@@ -56,11 +62,13 @@ export interface NavRailProps {
 }
 
 export function NavRail({ expanded, activeId, onToggleCollapse }: NavRailProps): React.JSX.Element {
+  const { t } = useI18n();
   return (
-    <nav className="mk-shell__rail" aria-label="一级导航">
+    <nav className="mk-shell__rail" aria-label={t('nav.primary')}>
       <ul className="mk-shell__rail-list">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
+          const label = t(item.labelKey);
           const className = [
             'mk-shell__rail-item',
             item.id === activeId ? 'mk-shell__rail-item--active' : '',
@@ -69,7 +77,7 @@ export function NavRail({ expanded, activeId, onToggleCollapse }: NavRailProps):
           const inner = (
             <>
               <Icon className="mk-shell__rail-icon" />
-              {expanded ? <span className="mk-shell__rail-label">{item.label}</span> : null}
+              {expanded ? <span className="mk-shell__rail-label">{label}</span> : null}
             </>
           );
 
@@ -84,7 +92,7 @@ export function NavRail({ expanded, activeId, onToggleCollapse }: NavRailProps):
                       disabled
                       aria-disabled="true"
                       // 收起态仅图标无文本节点，显式可访问名避免 focusable-no-name。
-                      aria-label={item.label}
+                      aria-label={label}
                     >
                       {inner}
                     </button>
@@ -101,7 +109,7 @@ export function NavRail({ expanded, activeId, onToggleCollapse }: NavRailProps):
                 href={item.href}
                 aria-current={item.id === activeId ? 'page' : undefined}
                 // 收起态仅图标无文本节点，显式可访问名（与展开态可见文本一致）。
-                aria-label={item.label}
+                aria-label={label}
               >
                 {inner}
               </a>
@@ -114,11 +122,11 @@ export function NavRail({ expanded, activeId, onToggleCollapse }: NavRailProps):
           type="button"
           className="mk-shell__rail-collapse"
           onClick={onToggleCollapse}
-          aria-label={expanded ? '收起导航栏' : '展开导航栏'}
-          title={expanded ? '收起导航栏' : '展开导航栏'}
+          aria-label={expanded ? t('nav.collapse') : t('nav.expand')}
+          title={expanded ? t('nav.collapse') : t('nav.expand')}
         >
           <ChevronIcon className="mk-shell__rail-icon" flipped={expanded} />
-          {expanded ? <span className="mk-shell__rail-label">收起</span> : null}
+          {expanded ? <span className="mk-shell__rail-label">{t('nav.collapseShort')}</span> : null}
         </button>
       ) : null}
     </nav>
