@@ -136,6 +136,12 @@ jobs:
         if: matrix.full-gate
         run: pnpm tauri:build
 
+      # 前端 chunk gzip 体积预算门禁（M1S4）：vite build 已在 tauri:build 内产出 dist，
+      # 超预算（重依赖内联进 entry 等）直接 fail；基线见 docs/bundle-baseline.md。
+      - name: Frontend bundle budget gate
+        if: matrix.full-gate
+        run: pnpm bundle:budget
+
       - name: Upload Windows installer artifacts
         if: matrix.full-gate
         uses: actions/upload-artifact@v7

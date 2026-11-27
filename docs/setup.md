@@ -750,3 +750,16 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 坑 6：window 插件未在 mockTauri 建模，直接 import 会在 jsdom 报错；用可注入 WindowControls 适配器把 Tauri 依赖隔离在生产工厂，组件保持纯逻辑可测。
 - 坑 7：自定义标题栏的原生三平台视觉/拖拽/边缘 resize 在当前 Job 沙箱无 WebView E2E（M1S2 Playwright 受联网装包阻塞），RTL 只覆盖组件逻辑，真机走查显式移交非沙箱 CI（ADR-0050 边界）。
 - 门禁：clippy --all-targets -D warnings 净（含 cfg(test) 全编译）、fmt 净、cargo test --lib 262 passed（基线 245+hotkey_spec 7/reconcile 6/hotkey 句柄 4/config 迁移等）；前端 pnpm lint:web 绿、vitest 22 文件 99 例（基线 21/95+TitleBar 4）；bindings_export_is_representable 过。
+
+## 59. M1S4 性能与体积：Markdown 懒加载、预算门禁与冷启动打点（2026-11-27，详见 ADR-0051）
+
+- 范围：纯前端 + CI 脚本，零新 npm 依赖、零 IPC/schema/bindings 变更，不跑 Rust 门禁；兑现 ADR-0010 的 gzip +55KB 治理与「上翻不被拉回」边界。
+- 懒加载：新 `src/features/sessions/MarkdownContent.tsx` 用 `React.lazy` 动态 import react-markdown+remark-gfm（Suspense fallback 带 aria-busy），MessageBubble 改引用它。**坑 1：动态 import 必须写在 lazy 工厂内部，顶层静态 import 不会触发 Vite 分包。**
+- 体积门禁：新 `scripts/check-bundle-budget.mjs`（Node 标准库 zlib gzip level9），按文件名把 markdown/remark-gfm 归 markdown 类、其余取最大 entry，校验 entry≤160KB/markdown 单 chunk≤96KB/JS 总量≤360KB/CSS≤16KB（gzip），超预算或空 dist 退出 1；接入 `pnpm bundle:budget` 与 CI（tauri:build 后、upload 前）。**坑 2：首版只按 "markdown" 文件名匹配，remark-gfm chunk 被误归 entry，分类正则要含 remark-gfm。** 基线见 docs/bundle-baseline.md。
+- 冷启动：新 `src/features/shell/bootTiming.ts`，可注入时钟的 `createBootTiming`，markFirstCommit 幂等（StrictMode 双提交以首次为准），只读快照挂 window.merakBootTiming（writable:false），只测 WebView JS 段；原生进程/WebView 初始化的 ≤2s 端到端留 M1S2 E2E，不虚构数字。main.tsx 用 queueMicrotask 在 render 后打点。
+- 滚底修正：MessageList 抽纯函数 `isStuckToBottom`（距底 ≤48px）+ stickToBottomRef，贴底才自动滚、上翻不被拉回、滚回底部恢复跟随；resetKey（会话 id）变化重置回底；前插历史的 prependGeometryRef 优先级高于滚底 effect。
+- 坑 3：可选 prop 在 exactOptionalPropertyTypes 下不能显式传 undefined，useChatSlots 用条件展开 `{...(activeId?{resetKey:activeId}:{})}`。
+- 坑 4：vitest 里 jsdom 的 Element 没有可 spyOn 的 scrollIntoView 自有属性（报 "not defined on the object"），要先 Object.defineProperty 注入 mock；writable:false 的 window 键在严格模式（vitest 转译后）整体重赋值抛 TypeError，据此写只读断言，不要假设 defineProperty 重定义会抛（configurable 键允许重定义）。
+- 坑 5：fireEvent 会绕过 disabled 连发，组件 busy 守卫丢弃后续点击；测试每个点击独立 await act 等 busy 复位。React 布尔 data-* 序列化成字符串 "true"，断言用 hasAttribute===true 而非属性真值。
+- 坑 6：vite build / vitest 的 esbuild spawn 在 DSH 沙箱被拦（EPERM errno-4048），pnpm build 与 pnpm test 需 danger-full-access 跑，纯本地无外联。
+- 门禁：pnpm lint:web 净；pnpm test 25 文件 110 例全过（基线 22 文件 99 例 + bootTiming 3 + MessageList 7 + MarkdownContent 1）；pnpm build 实测主入口 gzip 约 101KB（ADR-0010 单包 124.95KB，降约 17~21KB），markdown 34.38+14.30KB、JS 总量 155.47KB、CSS 9.18KB，pnpm bundle:budget 全 within limits。

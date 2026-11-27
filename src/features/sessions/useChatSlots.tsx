@@ -239,6 +239,7 @@ export function useChatSlots(): ChatSlots {
             hasMoreHistory={chat.hasMoreHistory}
             loadingOlder={chat.loadingOlder}
             onLoadOlder={() => void chat.loadOlder()}
+            {...(activeId ? { resetKey: activeId } : {})}
           />
         </div>
 

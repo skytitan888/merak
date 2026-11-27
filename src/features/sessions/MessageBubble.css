@@ -67,6 +67,13 @@
   }
 }
 
+/* Markdown chunk 懒加载占位：M1S4 首条 assistant 消息等待分包时不引起布局跳动。 */
+.mk-message__markdown-loading {
+  min-height: 1.25rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+}
+
 /* Markdown 排版：标题/列表/代码块/引用，全部走语义 token。 */
 .mk-message__markdown > :first-child {
   margin-top: 0;

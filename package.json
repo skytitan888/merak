@@ -24,6 +24,7 @@
     "lint:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
     "license:check": "node scripts/check-license-headers.mjs",
     "license:fix": "node scripts/check-license-headers.mjs --fix",
+    "bundle:budget": "node scripts/check-bundle-budget.mjs",
     "format": "prettier . --write && cargo fmt --manifest-path src-tauri/Cargo.toml",
     "prepare": "husky"
   },
