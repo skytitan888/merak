@@ -1,0 +1,101 @@
+# Merak M1S5 签名发布流水线（骨架，tag 触发）。
+#
+# 设计约束（见 docs/adr/0057-signed-release-workflow.md）：
+# - 与 ci.yml 完全独立：日常 push/PR 的 tauri:build 不带签名密钥，绝不能因为缺 key 而失败。
+#   签名产物（.sig / updater artifact）只在本 workflow 用 --config 覆盖开启，不修改 tauri.conf.json。
+# - 私钥仅存在于 GitHub Secrets（TAURI_SIGNING_PRIVATE_KEY / ..._PASSWORD），agent 与仓库源码
+#   永不接触；缺 key 时 fail-closed 直接报错退出，绝不发布未签名安装包。
+# - 发布资产经 softprops/action-gh-release 挂到 tag 对应的 GitHub Release；contents: write 仅本 workflow。
+# - 本文件是流水线骨架：真实 tag 发布与密钥配置是人工移交项（见 docs/release.md），卡保持 todo。
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  # 允许手动试跑（无 tag 时不创建 Release，只验证构建与签名链路）。
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    name: windows / signed installer
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install frontend dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      # fail-closed：tag 发布缺签名私钥立即失败，避免产出无法验证来源的安装包。
+      - name: Verify signing secrets are present
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+            Write-Error 'TAURI_SIGNING_PRIVATE_KEY secret 未配置：拒绝发布未签名安装包。配置步骤见 docs/release.md。'
+            exit 1
+          }
+          Write-Output 'Signing key present.'
+
+      # --config 覆盖仅本构建开启 updater artifacts（.sig），tauri.conf.json 保持无签名默认值，
+      # 日常 ci.yml 的 tauri:build 行为零变化。Tauri CLI 从两个 TAURI_SIGNING_* env 自动读取密钥。
+      - name: Build signed Tauri app and Windows installer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          # 无密码私钥时该 secret 留空字符串即可，Tauri 允许空密码。
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm tauri:build -- --config '{"bundle":{"createUpdaterArtifacts":true}}'
+
+      - name: Upload signed installer artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: merak-signed-windows-installer
+          # 根 Cargo.toml 是 workspace，target 落在仓库根 target/（同 ci.yml 实测路径）。
+          path: |
+            target/release/bundle/**/*.msi
+            target/release/bundle/**/*.exe
+            target/release/bundle/**/*.sig
+          if-no-files-found: error
+          retention-days: 30
+
+      # 仅真实 tag 推送创建 Release；workflow_dispatch 试跑跳过（github.ref 是分支名）。
+      - name: Create GitHub Release (tag pushes only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            target/release/bundle/**/*.msi
+            target/release/bundle/**/*.exe
+            target/release/bundle/**/*.sig

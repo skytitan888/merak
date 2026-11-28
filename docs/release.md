@@ -1,0 +1,62 @@
+# Merak 签名发布操作手册（M1S5 人工移交项）
+
+> 本手册是 M1S5 流水线骨架（`.github/workflows/release.yml`）的人工配套步骤。
+> 私钥只在维护者本机生成并直接写入 GitHub Secrets，**任何 agent、CI 日志、仓库源码都不接触私钥明文**。
+> 在完成下列密钥配置前，release workflow 会在签名校验步骤 fail-closed 退出，不会产出未签名安装包。
+
+## 1. 一次性生成签名密钥对（维护者本机，离线）
+
+使用 Tauri 自带 signer（仓库已含 `@tauri-apps/cli`）：
+
+```powershell
+pnpm tauri signer generate -w "$env:USERPROFILE\.tauri\merak.key"
+```
+
+- 命令交互式要求设置一个私钥密码（可留空，但建议设置强密码）。
+- 产物：
+  - `merak.key`：**私钥**，保密，绝不提交、绝不贴进对话或 issue。
+  - 终端同时打印公钥（`Public key:` 后的字符串）与环境变量提示。
+- 备份：把 `merak.key` 与密码存入团队密码管理器（如 1Password/Bitwarden），丢失则无法再签发同一信任链的更新。
+
+## 2. 配置 GitHub Secrets
+
+仓库 `Settings → Secrets and variables → Actions → New repository secret`，新建两条：
+
+| Secret 名                            | 值                                   |
+| ------------------------------------ | ------------------------------------ |
+| `TAURI_SIGNING_PRIVATE_KEY`          | `merak.key` 文件的完整内容（私钥）   |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 生成时设置的密码；无密码则留空字符串 |
+
+> 免费计划私有仓支持 repository secrets；无需 environments。配置后可在 Actions 日志看到 `Signing key present.`，但日志不会回显密钥内容。
+
+## 3. 公钥与 updater 的衔接（未来启用自动更新时）
+
+当前 M1 只做**签名安装包来源可验证**，尚未启用 Tauri updater 插件与更新端点。后续启用自动更新时：
+
+1. 在 `tauri.conf.json` 增加 `plugins.updater`（`pubkey` 填第 1 步的公钥、`endpoints` 指向更新清单）。
+2. release.yml 已通过 `--config '{"bundle":{"createUpdaterArtifacts":true}}'` 让构建产出 `.sig` 签名旁车文件，无需再改 workflow。
+3. 公钥不是机密，可进仓库；私钥始终只在 secret 里。
+
+## 4. 发布一个版本
+
+```powershell
+# 版本号先在 package.json 与 src-tauri/tauri.conf.json 对齐（如 0.2.0），提交后：
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+- tag（`v*`）推送触发 release workflow 的 `build-windows` job。
+- 流程：装工具链 → 校验 secret 存在（缺失即 fail-closed）→ `pnpm tauri:build -- --config '{...createUpdaterArtifacts:true}'` 自动读取两个 `TAURI_SIGNING_*` env 签名 → 上传 artifact → `softprops/action-gh-release` 把 msi/nsis/exe/`.sig` 挂到该 tag 的 GitHub Release（自动生成 release notes）。
+- 安装包产物路径在仓库根 `target/release/bundle/**`（workspace 布局，非 `src-tauri/target`）。
+
+## 5. 发布后验证清单
+
+- [ ] Release 资产含 `.msi`/`.nsis`（或 `.exe`）与对应 `.sig`。
+- [ ] 本地安装后在 Windows 文件属性/ SmartScreen 看到签名主体（自签证书首次仍会有 SmartScreen 警告，信誉累积后消失；EV 证书是后续商业化事项，不在 M1 范围）。
+- [ ] CI 的常规 `ci.yml` 三矩阵仍全绿——它不依赖签名 secret，日常构建保持无签名默认行为。
+- [ ] 手动试跑：Actions → release → Run workflow（workflow_dispatch），此时不创建 Release，仅验证构建+签名链路。
+
+## 边界与诚实声明
+
+- 本手册与 release.yml 是 M1S5 的可交付骨架；**真实 tag 发布与密钥生成是人工动作**，agent 不代持私钥，故对应看板卡保持 todo，直到维护者完成一次真实签名发布作为验收证据。
+- 代码签名（Authenticode/EV 证书，区别于 Tauri updater 的 minisign 签名）需要向 CA 采购证书，属商业化阶段事项，M1 不覆盖；当前 `.sig` 保证更新包来源可校验，安装包级别的 OS 信任链留待证书采购。

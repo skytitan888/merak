@@ -178,6 +178,80 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # ---- M1S3：windows-gnu target 编译门禁（ADR-0004 gnu 受限预案的 CI 落地）----
+  # 独立 job 而非 OS 矩阵项：gnu 是 target 维度。windows-latest 自带 MSYS2 MinGW-w64
+  # （x86_64-w64-mingw32-gcc 与 windres），embed-resource 在 gnu 下经 windres 注入同一份
+  # Common-Controls v6 manifest（build.rs compile_for_everything），在此验证 0xC0000139 不回归。
+  # 本地开发默认且仅装 MSVC（rust-toolchain.toml 不写 targets），gnu 只在 CI 按需安装。
+  gnu-check:
+    name: windows-gnu / cargo check (fallback toolchain guard)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install GNU target and MinGW-w64
+        shell: pwsh
+        run: |
+          rustup target add x86_64-pc-windows-gnu
+          # GHA windows 镜像预装 MSYS2；把 mingw64（gcc/windres）加入 PATH 供 gnu linker/embed-resource。
+          Add-Content -Path $env:GITHUB_PATH -Value 'C:\msys64\mingw64\bin'
+          x86_64-w64-mingw32-gcc --version
+          windres --version
+
+      - name: Cargo check (gnu target, all targets)
+        working-directory: src-tauri
+        # --all-targets 让 build.rs 对 lib/bin/test/example 全量跑 windres manifest 注入。
+        run: cargo check --target x86_64-pc-windows-gnu --all-targets
+
+  # ---- M1S3：真实 provider 冒烟（手动触发 + secrets 门控，密钥绝不进日志/仓库）----
+  # provider_live_smoke.rs 在三个 MERAK_PROVIDER_* 缺失时自身优雅 skip；本 job 仅 workflow_dispatch
+  # 手动运行，push/PR 不触发（省 runner 且无密钥时 skip 无意义）。配好仓库 Secrets 后即真跑
+  # TLS+Bearer+SSE 端到端；测试断言只比较结构，不打印鉴权头或环境值。
+  provider-smoke:
+    name: windows / live provider smoke (manual, secrets-gated)
+    runs-on: windows-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Explain skip when secrets are absent
+        shell: pwsh
+        env:
+          MERAK_PROVIDER_API_KEY: ${{ secrets.MERAK_PROVIDER_API_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:MERAK_PROVIDER_API_KEY)) {
+            Write-Output 'MERAK_PROVIDER_API_KEY 未配置：provider_live_smoke 将自动 skip。'
+            Write-Output '在仓库 Settings → Secrets and variables → Actions 配置 MERAK_PROVIDER_BASE_URL / API_KEY / 可选 MODEL 后重跑。'
+          }
+
+      - name: Live OpenAI-compatible provider E2E
+        working-directory: src-tauri
+        env:
+          MERAK_PROVIDER_BASE_URL: ${{ secrets.MERAK_PROVIDER_BASE_URL }}
+          MERAK_PROVIDER_API_KEY: ${{ secrets.MERAK_PROVIDER_API_KEY }}
+          MERAK_PROVIDER_MODEL: ${{ secrets.MERAK_PROVIDER_MODEL }}
+        run: cargo test --test provider_live_smoke -- --nocapture
+
 # ---- 发布占位（M0 不启用，留待签名/release Story）----
 # 1. 代码签名：在仓库 Secrets 配 TAURI_SIGNING_PRIVATE_KEY 与 TAURI_SIGNING_PRIVATE_KEY_PASSWORD，
 #    并在 tauri.conf.json 启用 bundle.createUpdaterArtifacts；Windows EV 证书需额外 runner 证书库步骤。

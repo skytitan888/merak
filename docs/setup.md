@@ -818,3 +818,23 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 诚实边界：≤30MB/≤2s 标为 target 非实测（仅 FTS5 搜索有 ADR-0043 的120会话自动化背书）；未签名 release/VLM/广泛跨应用 computer-use/外部 provider CI 一律表述为 roadmap；公开仓 URL/反馈渠道留占位不编造；截图/GIF 待人工按 shotlist 制作；标题栏徽章集成留后。
 - 测试：新增 `PrivacyBadge.test.tsx` 3 例（全关三 success/全开三 warning/混合独立反映），render 包 I18nProvider；全量 vitest 28 文件 124 例全绿（首跑 role group 3 失败、一次偶发时序失败，重跑归零）；pnpm lint:web 与 check-i18n-hardcode（70 源文件零命中）双净。
 - 本卡零 Rust/零 IPC/零新生产依赖；标题栏 F16 徽章面、真实发帖与截图资产制作明确移交人工/后续。
+
+## 64. M1S3 跨 target 编译门禁与 secrets 门控 provider 冒烟（2026-11-28，部分闭环，详见 ADR-0056）
+
+- 范围：卡 765517ab 验收=gnu cargo check 入矩阵 + 带真实 provider key 冒烟且密钥不落日志。本地仅 MSVC（rustup 实测 stable-x86_64-pc-windows-msvc，target 只装 msvc，无 MinGW/windres），真实 key 属用户机密；两部分均天然在 CI/外部资源，本地强装 MinGW 或臆造 key 只会产生不可信绿色。
+- gnu 落地：`.github/workflows/ci.yml` 新增独立 `gnu-check` job（target 维度非 OS 矩阵项），windows-latest 上 `rustup target add x86_64-pc-windows-gnu`，把镜像预装 MSYS2 `C:\msys64\mingw64\bin`（x86_64-w64-mingw32-gcc/windres）加 GITHUB_PATH，跑 `cargo check --target x86_64-pc-windows-gnu --all-targets`。
+- manifest 复用：gnu 不另写 env/rc 定位，走 build.rs 既有 `embed_resource::compile_for_everything()`（ADR-0004 第 3 条），windres 由 embed-resource 内部按 target 选择，同一份 Common-Controls v6 manifest 注入 lib/bin/test/example，回归 0xC0000139。
+- provider 冒烟：新增 `provider-smoke` job，`if: github.event_name == 'workflow_dispatch'` 仅手动触发；复用 tests/provider_live_smoke.rs 既有 env 门控（MERAK_PROVIDER_BASE_URL/API_KEY 缺即 eprintln skip 正常返回，不失败）；三 MERAK_PROVIDER_* 经 step 级 env 从 secrets 注入，测试只比结构不打印鉴权头/环境值。
+- 本地可验证项：YAML 经 node + yaml 包解析确认三 job（build/gnu-check/provider-smoke）、gnu 5 步、smoke if 门控正确；prettier --check 净。Rust/前端零源码改动（纯 CI+文档），不跑 cargo/pnpm test。
+- 踩坑：rustup 不在默认 PATH，须用 `%USERPROFILE%\.cargo\bin\rustup.exe` 全路径；rust-toolchain.toml 继续不写 targets（保护 mac/linux 贡献者，gnu 仅 CI 按需安装）。
+- 部分闭环边界（诚实声明）：gnu job 首次在真实 runner 跑若 MSYS2 路径/windres 行为有差异可能需一次 YAML 微调（本地无 gnu 工具链无法预跑）；provider-smoke 在用户配 secret 前永远 skip。卡保持 todo，不虚假标 done；配 secret 步骤=GitHub 仓库 Settings→Secrets and variables→Actions 加 MERAK_PROVIDER_BASE_URL/API_KEY（可选 MODEL）后手动 dispatch。
+
+## 65. M1S5 tag 触发签名发布流水线骨架（2026-11-28，详见 ADR-0057 与 docs/release.md）
+
+- 范围（诚实部分闭环，卡保持 todo）：新建 `.github/workflows/release.yml`（10 步，tag `v*` + workflow_dispatch 触发，单 `build-windows` job）与人工移交手册 `docs/release.md`；不接触私钥，真实 tag 发布留维护者。
+- 与主 CI 隔离：release.yml 单独 `permissions: contents: write`，ci.yml 维持 read；发布构建用 `pnpm tauri:build -- --config '{"bundle":{"createUpdaterArtifacts":true}}'` 内联覆盖只在该构建产 `.sig`，不改 tauri.conf.json，日常无 key 构建零行为变化。
+- fail-closed：构建前一步校验 `TAURI_SIGNING_PRIVATE_KEY` 非空，缺失即 exit 1，绝不发未签名包；两密钥只在 step env 从 secrets 取，Tauri CLI 自动读同名 env，不回显。
+- 产物：根 `target/release/bundle/**` 的 msi/nsis/exe/`.sig` 同时传 upload-artifact@v7（30 天）与 softprops/action-gh-release@v2（仅 tag 时建 Release，dispatch 试跑只构建不发布）。
+- 手册要点：`pnpm tauri signer generate -w "$env:USERPROFILE\.tauri\merak.key"` 离线生成，配两条 repository secret；updater 公钥未来入 tauri.conf.json（公钥非机密）；自签 minisign 只保更新来源，Authenticode/EV 证书（消 SmartScreen）属商业化 M1 不覆盖。
+- 校验：本地用 node_modules 内 yaml 包解析确认 on/permissions/jobs/10 步，prettier 净；纯 CI/文档零源码改动不跑 Rust/前端门禁，真实 runner 行为留首次发布验证。
+- 边界：卡 b4eea857 保持 todo，直到维护者按 release.md 完成一次真实签名 tag 发布作为验收证据；与 M1S3 同类的显式 CI 移交。
