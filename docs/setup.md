@@ -849,3 +849,14 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 编译坑（windows 0.62.2 严格类型）：SelectObject/DeleteObject 收 HGDIOBJ，HBITMAP 须显式 `.into()`；BitBlt 目标 HDC 按值传、源才是 Option<HDC>；HDC/HBITMAP 用 is_invalid() 判空；Set-Content -Encoding UTF8（PS5.1）会加 BOM 且 GBK 控制台显示乱码，重写文件用 write 工具保无 BOM（首字节 47,47,32="// "）。
 - 门禁：check --lib 0、clippy --all-targets -D warnings 0（测试里 ComputerUseError 非 Clone，ScriptedLocator 改持裸 LocatedElement 不持 Result）、fmt --check 0、全量 cargo test **275 passed/0 failed**（基线 270+5 新增：vision 4+vision_win 1+vision_stub 计入、错误码测试扩 1）。
 - 不做（移交项）：真实 VLM 供应商 VisualLocator 实现（模型/API key/提示词/网络错误）、帧编码 PNG/JPEG 与 specta IPC/前端消费（本卡无 UI 消费方不挂命令防半接线）、黑帧检测（DRM/全屏游戏 GDI 可能截黑，备选 Windows.Graphics.Capture）、多显示器选屏。
+
+## 67. 跨平台 CI 泄漏守卫修复：Windows-only example no-op main 与短名 temp 夹具（2026-11-28，详见 ADR-0059）
+
+- 触发：M1S26 合并后远端 CI 连续 5 次 failure，本地 Windows MSVC 全量门禁始终全绿；逐 run 定位到两个本地无法复现的跨平台/跨环境独立问题。
+- 问题一（E0601 空 example crate）：uia_spike.rs/uia_selftest.rs/computeruse_demo.rs 原用 crate 级 `#![cfg(target_os = "windows")]` 置空，非 Windows 整 crate 无 main，mac/Ubuntu `cargo check --all-targets` 报 `error[E0601]: main function not found`。修法：删 crate 级 cfg，Windows 主体包进 `#[cfg(windows)] #[allow(unsafe_code)] mod platform { pub fn main() ... }`，文件末尾放始终存在的根 `fn main()`（Windows 转调 platform::main，非 Windows 仅 println 跳过提示）。
+- 踩坑 E0603：mod 内 main 默认私有，根 main 调 `platform::main()` 报 function main is private，内部须 `pub fn main`。
+- 问题二（GHA 短名 temp 路径）：`mcp::local_backend::tests::read_text_file_enforces_scope_and_size_cap` 在 runner panic `Local(NotGranted{ path: "C:\\Users\\RUNNER~1\\..." })`。runner 的 `std::env::temp_dir()` 返回 8.3 短名（RUNNER~1），而 `is_physically_contained` 的 canonicalize 解析长名（runneradmin），短/长形态对拍失败关闭；本地 temp 本就是长名无法复现，同模块目录用例通过、仅文件用例挂佐证是环境差异非生产缺陷。
+- 修法（仅测试夹具，不碰生产双闸门）：`local_backend.rs` 测试 `temp_root()` 在 create_dir_all 后加 `dir.canonicalize().unwrap_or(dir)`，夹具根统一真实长路径，授权 scope 与派生 target 同形；normalize_absolute 不 canonicalize、is_physically_contained 失败关闭的生产语义零改动，沙箱 canonicalize 受限回退原始路径。
+- 验证：`cargo test --lib` 275 passed/0 failed、`clippy --all-targets -D warnings` 净、`fmt --all --check` 净；单测过滤跑 local_backend 8 例全 ok；symlink 逃逸测试是 `#[cfg(unix)]` 且同源派生不受影响。
+- 教训：CI 的 mac+ubuntu cargo check 泄漏守卫与 windows full-gate 是本地单平台开发的必要互补，条件编译空 crate、runner 短名路径这类问题只有跨平台/真实 runner 能暴露；后续涉及 canonicalize 物理护栏的文件级测试，夹具统一先 canonicalize 根目录或按 paths_guard 范式显式 skip。
+- 本次为跨 Story 工程债修复无独立看板卡，不改 M1S3/M1S5/M1S26 三张外部依赖卡保持 todo 的状态。

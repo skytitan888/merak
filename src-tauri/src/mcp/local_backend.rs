@@ -293,7 +293,12 @@ mod tests {
                 .as_nanos()
         ));
         fs::create_dir_all(&dir).unwrap();
-        dir
+        // CI（如 GitHub Actions 的 Windows runner）的 temp_dir() 可能返回 8.3 短名
+        // （C:\Users\RUNNER~1\...），而 canonicalize 解析出长名（...\runneradmin\...），
+        // 两者形态不一致会让物理包含护栏 is_physically_contained 失败关闭。这里把夹具根目录
+        // 统一规范化为真实长路径，保证授权 scope 与派生请求 target 始终同形。仅测试夹具处理，
+        // 不改动生产双闸门的失败关闭语义；canonicalize 受限的沙箱环境回退原始路径。
+        dir.canonicalize().unwrap_or(dir)
     }
 
     fn args(path: &str) -> serde_json::Map<String, serde_json::Value> {
