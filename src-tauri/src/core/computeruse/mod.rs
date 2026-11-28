@@ -16,6 +16,7 @@
 pub mod demo;
 pub mod error;
 pub mod sandbox;
+pub mod vision;
 
 pub use demo::{
     run_demo, AlwaysAllow, AlwaysDeny, CheckpointRecorder, DemoApp, DemoObserver, DemoPlan,
@@ -50,6 +51,21 @@ mod sandbox_stub;
 #[cfg(not(windows))]
 pub use sandbox_stub::{
     current_process_in_job, probe_isolation_support, require_os_boundary, IsolationProbe,
+};
+
+// 视觉兜底通道（M1S26）：Windows GDI 截图器，其他平台失败关闭桩；定位端口平台无关。
+#[cfg(windows)]
+mod vision_win;
+#[cfg(windows)]
+pub use vision_win::GdiScreenCapturer;
+
+#[cfg(not(windows))]
+mod vision_stub;
+#[cfg(not(windows))]
+pub use vision_stub::StubScreenCapturer;
+
+pub use vision::{
+    LocatedElement, ScreenCapturer, ScreenFrame, UnavailableVisualLocator, VisualLocator,
 };
 
 /// 元素定位选择器：所有字段可选，平台执行器按“全部给出的字段都匹配”过滤。

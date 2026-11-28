@@ -37,6 +37,10 @@ pub enum ComputerUseError {
     /// 隔离运行时在当前环境不可用（无法进入受限上下文，拒绝降级裸跑）。
     #[error("computer-use sandbox unavailable: {0}")]
     SandboxUnavailable(String),
+
+    /// 屏幕截图失败（无显示器/GDI 调用失败，M1S26 视觉兜底通道）。
+    #[error("computer-use screen capture failed: {0}")]
+    Capture(String),
 }
 
 impl ComputerUseError {
@@ -59,6 +63,7 @@ impl ComputerUseError {
             ComputerUseError::NotSupported(_) => "computeruse.not_supported",
             ComputerUseError::SandboxDenied { .. } => "computeruse.sandbox_denied",
             ComputerUseError::SandboxUnavailable(_) => "computeruse.sandbox_unavailable",
+            ComputerUseError::Capture(_) => "computeruse.capture_failed",
         }
     }
 }
@@ -103,6 +108,10 @@ mod tests {
             (
                 ComputerUseError::SandboxUnavailable("appcontainer".into()),
                 "computeruse.sandbox_unavailable",
+            ),
+            (
+                ComputerUseError::Capture("gdi".into()),
+                "computeruse.capture_failed",
             ),
         ];
         for (err, expected) in cases {

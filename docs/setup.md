@@ -838,3 +838,14 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 手册要点：`pnpm tauri signer generate -w "$env:USERPROFILE\.tauri\merak.key"` 离线生成，配两条 repository secret；updater 公钥未来入 tauri.conf.json（公钥非机密）；自签 minisign 只保更新来源，Authenticode/EV 证书（消 SmartScreen）属商业化 M1 不覆盖。
 - 校验：本地用 node_modules 内 yaml 包解析确认 on/permissions/jobs/10 步，prettier 净；纯 CI/文档零源码改动不跑 Rust/前端门禁，真实 runner 行为留首次发布验证。
 - 边界：卡 b4eea857 保持 todo，直到维护者按 release.md 完成一次真实签名 tag 发布作为验收证据；与 M1S3 同类的显式 CI 移交。
+
+## 66. M1S26 VLM 截图兜底本地骨架：GDI 帧来源与视觉定位端口（2026-11-28，部分闭环，详见 ADR-0058）
+
+- 范围（诚实部分闭环，卡保持 todo）：本地完整交付不依赖 VLM 供应商的帧来源与端口契约；真实模型接入需外部资源，记录为移交项。
+- 平台无关新模块 `core/computeruse/vision.rs`：`ScreenFrame`（32bpp BGRA、bottom-up，构造期校验 width×height×4/零维度/ usize 溢出）、`LocatedElement`（帧坐标矩形+[0,1] 置信度+`validate_against_frame` 越界校验+center_x/y）、trait `ScreenCapturer`/`VisualLocator`、失败关闭占位 `UnavailableVisualLocator`（恒返 computeruse.not_supported，不猜坐标）；4 个纯逻辑单测三平台可跑。
+- Windows 实现 `vision_win.rs`：仅给 windows 0.62.2 加 `Win32_Graphics_Gdi` feature（同缓存 crate 不联网），GetDC(NULL)→CreateCompatibleDC→CreateCompatibleBitmap→SelectObject→BitBlt(SRCCOPY)→GetDIBits；GdiBitmap/MemoryDc RAII 守卫，错误路径先还原 SelectObject 再 DeleteObject/DeleteDC；模块级 allow(unsafe_code)+逐块 SAFETY；1 个 GDI 集成测试只断言帧自洽不断言像素（无交互桌面容错 capture_failed）。
+- 非 Windows `vision_stub.rs`：StubScreenCapturer 恒 NotSupported，保三平台 cargo check 一致（macOS Core Graphics/Linux PipeWire 留后）。
+- 错误模型：`ComputerUseError::Capture(String)` 新变体+稳定码 `computeruse.capture_failed`，code() 穷举与错误码单测表同步更新。
+- 编译坑（windows 0.62.2 严格类型）：SelectObject/DeleteObject 收 HGDIOBJ，HBITMAP 须显式 `.into()`；BitBlt 目标 HDC 按值传、源才是 Option<HDC>；HDC/HBITMAP 用 is_invalid() 判空；Set-Content -Encoding UTF8（PS5.1）会加 BOM 且 GBK 控制台显示乱码，重写文件用 write 工具保无 BOM（首字节 47,47,32="// "）。
+- 门禁：check --lib 0、clippy --all-targets -D warnings 0（测试里 ComputerUseError 非 Clone，ScriptedLocator 改持裸 LocatedElement 不持 Result）、fmt --check 0、全量 cargo test **275 passed/0 failed**（基线 270+5 新增：vision 4+vision_win 1+vision_stub 计入、错误码测试扩 1）。
+- 不做（移交项）：真实 VLM 供应商 VisualLocator 实现（模型/API key/提示词/网络错误）、帧编码 PNG/JPEG 与 specta IPC/前端消费（本卡无 UI 消费方不挂命令防半接线）、黑帧检测（DRM/全屏游戏 GDI 可能截黑，备选 Windows.Graphics.Capture）、多显示器选屏。

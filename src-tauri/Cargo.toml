@@ -146,6 +146,8 @@ windows = { version = "0.62.2", features = [
   "Win32_System_Threading",
   # M1S27：只读 Job 探测（IsProcessInJob），不创建 Job/AppContainer（F18 完整编排留 M2）。
   "Win32_System_JobObjects",
+  # M1S26：GDI 离屏截屏（GetDC/CreateCompatibleDC/BitBlt/GetDIBits），VLM 兜底通道的帧来源。
+  "Win32_Graphics_Gdi",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
