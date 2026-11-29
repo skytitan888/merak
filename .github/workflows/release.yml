@@ -70,12 +70,14 @@ jobs:
 
       # --config 覆盖仅本构建开启 updater artifacts（.sig），tauri.conf.json 保持无签名默认值，
       # 日常 ci.yml 的 tauri:build 行为零变化。Tauri CLI 从两个 TAURI_SIGNING_* env 自动读取密钥。
+      # 用签入仓库的 merge 配置文件而非内联 JSON：Windows 上 pnpm 的 .cmd shim 会剥掉单引号内
+      # JSON 的内层双引号（实测内联串被压成 {bundle:{...}} 触发 TOML parse error），文件路径无引号问题。
       - name: Build signed Tauri app and Windows installer
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           # 无密码私钥时该 secret 留空字符串即可，Tauri 允许空密码。
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm tauri:build -- --config '{"bundle":{"createUpdaterArtifacts":true}}'
+        run: pnpm tauri:build -- --config src-tauri/tauri.release.conf.json
 
       - name: Upload signed installer artifacts
         uses: actions/upload-artifact@v7
