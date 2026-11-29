@@ -34,7 +34,7 @@ pnpm tauri signer generate -w "$env:USERPROFILE\.tauri\merak.key"
 当前 M1 只做**签名安装包来源可验证**，尚未启用 Tauri updater 插件与更新端点。后续启用自动更新时：
 
 1. 在 `tauri.conf.json` 增加 `plugins.updater`（`pubkey` 填第 1 步的公钥、`endpoints` 指向更新清单）。
-2. release.yml 通过 `--config src-tauri/tauri.release.conf.json`（merge 配置，含 `bundle.createUpdaterArtifacts:true`）让构建产出 `.sig` 签名旁车文件，无需改 workflow。不用内联 JSON——Windows 上 pnpm 的 `.cmd` shim 会剥掉内层双引号导致 TOML 解析失败。
+2. release.yml 通过 `--config tauri.release.conf.toml`（src-tauri 内的 TOML merge 配置，含 `[bundle] createUpdaterArtifacts=true`）让构建产出 `.sig` 签名旁车文件，无需改 workflow。文件名不带 `src-tauri/` 前缀——tauri-cli 的 `--config` 相对 tauri 项目目录解析；且该 CLI 按 TOML 解析 merge 文件（JSON 文件会报 could not parse TOML）。不用内联 JSON——Windows 上 pnpm 的 `.cmd` shim 会剥掉内层双引号导致 TOML 解析失败。
 3. 公钥不是机密，可进仓库；私钥始终只在 secret 里。
 
 ## 4. 发布一个版本
@@ -46,7 +46,7 @@ git push origin v0.2.0
 ```
 
 - tag（`v*`）推送触发 release workflow 的 `build-windows` job。
-- 流程：装工具链 → 校验 secret 存在（缺失即 fail-closed）→ `pnpm tauri:build -- --config src-tauri/tauri.release.conf.json` 自动读取两个 `TAURI_SIGNING_*` env 签名 → 上传 artifact → `softprops/action-gh-release` 把 msi/nsis/exe/`.sig` 挂到该 tag 的 GitHub Release（自动生成 release notes）。
+- 流程：装工具链 → 校验 secret 存在（缺失即 fail-closed）→ `pnpm tauri:build -- --config tauri.release.conf.toml` 自动读取两个 `TAURI_SIGNING_*` env 签名 → 上传 artifact → `softprops/action-gh-release` 把 msi/nsis/exe/`.sig` 挂到该 tag 的 GitHub Release（自动生成 release notes）。
 - 安装包产物路径在仓库根 `target/release/bundle/**`（workspace 布局，非 `src-tauri/target`）。
 
 ## 5. 发布后验证清单

@@ -832,8 +832,8 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 ## 65. M1S5 tag 触发签名发布流水线骨架（2026-11-28，详见 ADR-0057 与 docs/release.md）
 
 - 范围（诚实部分闭环，卡保持 todo）：新建 `.github/workflows/release.yml`（10 步，tag `v*` + workflow_dispatch 触发，单 `build-windows` job）与人工移交手册 `docs/release.md`；不接触私钥，真实 tag 发布留维护者。
-- 与主 CI 隔离：release.yml 单独 `permissions: contents: write`，ci.yml 维持 read；发布构建用 `pnpm tauri:build -- --config src-tauri/tauri.release.conf.json`（merge 文件含 `bundle.createUpdaterArtifacts:true`）只在该构建产 `.sig`，不改 tauri.conf.json，日常无 key 构建零行为变化。
-- 2026-11-29 修引号坑：首版用内联 JSON `--config '{"bundle":...}'`，在 Windows GHA runner 上经 pnpm `.cmd` shim 转发后内层双引号被剥，tauri 收到 `{bundle:{...}}` 报 `TOML parse error: invalid key-value pair`（run 46242652633）；密钥 fail-closed 检查已通过证明 secret 正常，改签入仓库的 `src-tauri/tauri.release.conf.json` 文件路径后规避，ADR-0057 决策 2 与后果同步修订。
+- 与主 CI 隔离：release.yml 单独 `permissions: contents: write`，ci.yml 维持 read；发布构建用 `pnpm tauri:build -- --config tauri.release.conf.toml`（src-tauri 内 TOML merge 文件含 `[bundle] createUpdaterArtifacts=true`）只在该构建产 `.sig`，不改 tauri.conf.json，日常无 key 构建零行为变化。
+- 2026-11-29 三层坑（本地探针与 CI 同错可复现，run 46242652633/46246002635）：①内联 JSON `--config '{"bundle":...}'` 经 pnpm `.cmd` shim 被剥内层双引号，tauri 收到 `{bundle:{...}}` 报 `TOML parse error: invalid key-value pair`；②`--config` 路径相对 tauri 项目目录（src-tauri）解析非进程 CWD，带 `src-tauri/` 前缀会被解析成不存在的 `src-tauri/src-tauri/...` 再回退 dotted-key 表达式报错；③tauri-cli 2.12.5 对 merge 文件按 TOML 解析，JSON 文件报 `could not parse TOML configuration`。最终用 src-tauri 内裸文件名 `tauri.release.conf.toml`，探针确认越过全部配置解析进入编译；fail-closed 密钥检查全程通过证明 secret 正常，ADR-0057 决策 2 与后果同步修订。
 - fail-closed：构建前一步校验 `TAURI_SIGNING_PRIVATE_KEY` 非空，缺失即 exit 1，绝不发未签名包；两密钥只在 step env 从 secrets 取，Tauri CLI 自动读同名 env，不回显。
 - 产物：根 `target/release/bundle/**` 的 msi/nsis/exe/`.sig` 同时传 upload-artifact@v7（30 天）与 softprops/action-gh-release@v2（仅 tag 时建 Release，dispatch 试跑只构建不发布）。
 - 手册要点：`pnpm tauri signer generate -w "$env:USERPROFILE\.tauri\merak.key"` 离线生成，配两条 repository secret；updater 公钥未来入 tauri.conf.json（公钥非机密）；自签 minisign 只保更新来源，Authenticode/EV 证书（消 SmartScreen）属商业化 M1 不覆盖。

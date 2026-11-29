@@ -1,0 +1,5 @@
+# M1S5 发布构建专用 merge 配置（见 ADR-0057）。
+# 仅在 release.yml 的签名构建经 `--config` 合并：开启 updater 旁车签名产物（.sig），
+# 不修改默认 tauri.conf.json，日常 ci.yml 的无 key 构建行为零变化。
+[bundle]
+createUpdaterArtifacts = true
