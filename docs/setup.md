@@ -829,16 +829,16 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 踩坑：rustup 不在默认 PATH，须用 `%USERPROFILE%\.cargo\bin\rustup.exe` 全路径；rust-toolchain.toml 继续不写 targets（保护 mac/linux 贡献者，gnu 仅 CI 按需安装）。
 - 部分闭环边界（诚实声明）：gnu job 首次在真实 runner 跑若 MSYS2 路径/windres 行为有差异可能需一次 YAML 微调（本地无 gnu 工具链无法预跑）；provider-smoke 在用户配 secret 前永远 skip。卡保持 todo，不虚假标 done；配 secret 步骤=GitHub 仓库 Settings→Secrets and variables→Actions 加 MERAK_PROVIDER_BASE_URL/API_KEY（可选 MODEL）后手动 dispatch。
 
-## 65. M1S5 tag 触发签名发布流水线骨架（2026-11-28，详见 ADR-0057 与 docs/release.md）
+## 65. M1S5 tag 触发签名发布流水线与 updater 插件集成（2026-11-28 初版；2026-11-30 完整签名链路，详见 ADR-0057 与 docs/release.md）
 
-- 范围（诚实部分闭环，卡保持 todo）：新建 `.github/workflows/release.yml`（10 步，tag `v*` + workflow_dispatch 触发，单 `build-windows` job）与人工移交手册 `docs/release.md`；不接触私钥，真实 tag 发布留维护者。
-- 与主 CI 隔离：release.yml 单独 `permissions: contents: write`，ci.yml 维持 read；发布构建用 `pnpm tauri:build -- --config tauri.release.conf.toml`（src-tauri 内 TOML merge 文件含 `[bundle] createUpdaterArtifacts=true`）只在该构建产 `.sig`，不改 tauri.conf.json，日常无 key 构建零行为变化。
-- 2026-11-29 三层坑（本地探针与 CI 同错可复现，run 46242652633/46246002635）：①内联 JSON `--config '{"bundle":...}'` 经 pnpm `.cmd` shim 被剥内层双引号，tauri 收到 `{bundle:{...}}` 报 `TOML parse error: invalid key-value pair`；②`--config` 路径相对 tauri 项目目录（src-tauri）解析非进程 CWD，带 `src-tauri/` 前缀会被解析成不存在的 `src-tauri/src-tauri/...` 再回退 dotted-key 表达式报错；③tauri-cli 2.12.5 对 merge 文件按 TOML 解析，JSON 文件报 `could not parse TOML configuration`。最终用 src-tauri 内裸文件名 `tauri.release.conf.toml`，探针确认越过全部配置解析进入编译；fail-closed 密钥检查全程通过证明 secret 正常，ADR-0057 决策 2 与后果同步修订。
+- 范围：`.github/workflows/release.yml`（tag `v*` + workflow_dispatch 触发，单 `build-windows` job）+ 人工移交手册 `docs/release.md` + tauri-plugin-updater 2.14.1 集成；不接触私钥，真实 tag 发布留维护者。
+- 与主 CI 隔离：release.yml 单独 `permissions: contents: write`，ci.yml 维持 read；构建按是否带密钥分两条脚本——`pnpm tauri:build`（= `tauri build --no-sign`，ci.yml 与本地无密钥用，`--no-sign` 在私钥硬校验前干净跳过不报错）与 `pnpm tauri:build:signed`（= 裸 `tauri build`，release.yml 带密钥用，产 `.sig`）。
+- 2026-11-30 最终机制（废弃 `--config` merge 方案，本地 A/B 实证+tauri-cli 2.12.5 源码钉死）：merge 路径对 `createUpdaterArtifacts` 不可靠——①内联 JSON 经 pnpm `.cmd` shim 被剥内层双引号（run 46242652633）；②JSON merge 被该 CLI 按 TOML 解析报 `could not parse TOML`（run 46246002635）；③TOML merge 能解析能构建但标志未进最终 config，`sign_updaters` 第一级 gate（`settings.updater()=None`）静默 return，run success 却零 `.sig`；④对照把 `bundle.createUpdaterArtifacts=true` 直写 base `tauri.conf.json` 后同机带私钥构建即产 `msi.sig`/`exe.sig`（各 432B，`Finished 2 updater signatures`）。最终：base conf 常驻该标志 + `package.json` 双脚本（`tauri:build` 带 `--no-sign`、新增 `tauri:build:signed`），删除 `src-tauri/tauri.release.conf.toml`；release.yml 改调 `pnpm tauri:build:signed`。详见 ADR-0057 决策 4。
 - fail-closed：构建前一步校验 `TAURI_SIGNING_PRIVATE_KEY` 非空，缺失即 exit 1，绝不发未签名包；两密钥只在 step env 从 secrets 取，Tauri CLI 自动读同名 env，不回显。
 - 产物：根 `target/release/bundle/**` 的 msi/nsis/exe/`.sig` 同时传 upload-artifact@v7（30 天）与 softprops/action-gh-release@v2（仅 tag 时建 Release，dispatch 试跑只构建不发布）。
-- 手册要点：`pnpm tauri signer generate -w "$env:USERPROFILE\.tauri\merak.key"` 离线生成，配两条 repository secret；updater 公钥未来入 tauri.conf.json（公钥非机密）；自签 minisign 只保更新来源，Authenticode/EV 证书（消 SmartScreen）属商业化 M1 不覆盖。
+- 手册要点：`pnpm tauri signer generate -w "$env:USERPROFILE\.tauri\merak.key"` 离线生成，配两条 repository secret；updater 插件（tauri-plugin-updater 2.14.1）与 `plugins.updater.pubkey` 已入 tauri.conf.json（公钥非机密），`lib.rs` 已注册插件、capabilities 刻意不授 `updater:*`；自签 minisign 只保更新来源，Authenticode/EV 证书（消 SmartScreen）属商业化 M1 不覆盖。
 - 校验：本地用 node_modules 内 yaml 包解析确认 on/permissions/jobs/10 步，prettier 净；纯 CI/文档零源码改动不跑 Rust/前端门禁，真实 runner 行为留首次发布验证。
-- 边界：卡 b4eea857 保持 todo，直到维护者按 release.md 完成一次真实签名 tag 发布作为验收证据；与 M1S3 同类的显式 CI 移交。
+- 边界：`.sig` 已在本机带私钥构建实证（msi.sig/exe.sig 各 432B）；CI 侧以一次 release workflow_dispatch run 的 artifact 下载（含 `.sig`）为最终验收证据。真实 tag 发布仍是维护者人工动作（对齐版本号+打 tag），agent 不代持私钥；Authenticode/EV 证书属商业化 M1 不覆盖。
 
 ## 66. M1S26 VLM 截图兜底本地骨架：GDI 帧来源与视觉定位端口（2026-11-28，部分闭环，详见 ADR-0058）
 

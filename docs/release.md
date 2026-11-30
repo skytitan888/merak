@@ -34,7 +34,10 @@ pnpm tauri signer generate -w "$env:USERPROFILE\.tauri\merak.key"
 updater 插件（tauri-plugin-updater 2.14.1）已集成，构建期签名链路完整：
 
 1. `tauri.conf.json` 已含 `plugins.updater.pubkey`（填第 1 步生成的 minisign 公钥；公钥非机密可入仓）。`lib.rs` 已注册插件，`capabilities/default.json` 刻意不授 `updater:*` 权限——M1 只做构建期 `.sig` 签名，前端不调用检查/下载/安装命令。
-2. release.yml 通过 `--config tauri.release.conf.toml`（src-tauri 内的 TOML merge 配置，含 `[bundle] createUpdaterArtifacts=true`）让构建产出 `.sig` 签名旁车文件，无需改 workflow。文件名不带 `src-tauri/` 前缀——tauri-cli 的 `--config` 相对 tauri 项目目录解析；且该 CLI 按 TOML 解析 merge 文件（JSON 文件会报 could not parse TOML）。不用内联 JSON——Windows 上 pnpm 的 `.cmd` shim 会剥掉内层双引号导致 TOML 解析失败。
+2. 构建脚本按是否带密钥分两条（见 ADR-0057 决策 4 的实测依据，早期 `--config` merge 方案在 tauri-cli 2.12.5 对该字段不可靠，已废弃）：
+   - `pnpm tauri:build`（= `tauri build --no-sign`）：日常与 `ci.yml` 用，无密钥也能构建安装包，`--no-sign` 在签名私钥硬校验之前干净跳过，不产 `.sig` 也不报错。
+   - `pnpm tauri:build:signed`（= 裸 `tauri build`）：release.yml 用，配合两个 `TAURI_SIGNING_*` env 对 msi/nsis 产出 `.sig` 旁车签名（本地带私钥实测各 432B，日志 `Finished 2 updater signatures`）。
+   - `tauri.conf.json` 已直写 `bundle.createUpdaterArtifacts=true` 并含 `plugins.updater.pubkey`，不需要任何 merge 配置文件。
 3. 私钥始终只在 GitHub secret 里，不进仓库、不进日志。
 4. **尚未实现的部分（后续里程碑）**：运行时自动更新。届时补 `plugins.updater.endpoints`（指向更新清单 URL，updater Config 的 endpoints 有 serde default，当前省略为空）、在 `capabilities` 授权 `updater:default`、前端接入检查/下载/安装交互，并补对应测试。
 
@@ -47,7 +50,7 @@ git push origin v0.2.0
 ```
 
 - tag（`v*`）推送触发 release workflow 的 `build-windows` job。
-- 流程：装工具链 → 校验 secret 存在（缺失即 fail-closed）→ `pnpm tauri:build -- --config tauri.release.conf.toml` 自动读取两个 `TAURI_SIGNING_*` env 签名 → 上传 artifact → `softprops/action-gh-release` 把 msi/nsis/exe/`.sig` 挂到该 tag 的 GitHub Release（自动生成 release notes）。
+- 流程：装工具链 → 校验 secret 存在（缺失即 fail-closed）→ `pnpm tauri:build:signed` 自动读取两个 `TAURI_SIGNING_*` env 签名，对 msi/nsis 产出 `.sig` → 上传 artifact → `softprops/action-gh-release` 把 msi/nsis/exe/`.sig` 挂到该 tag 的 GitHub Release（自动生成 release notes）。
 - 安装包产物路径在仓库根 `target/release/bundle/**`（workspace 布局，非 `src-tauri/target`）。
 
 ## 5. 发布后验证清单

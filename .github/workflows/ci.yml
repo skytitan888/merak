@@ -252,10 +252,10 @@ jobs:
           MERAK_PROVIDER_MODEL: ${{ secrets.MERAK_PROVIDER_MODEL }}
         run: cargo test --test provider_live_smoke -- --nocapture
 
-# ---- 发布占位（M0 不启用，留待签名/release Story）----
-# 1. 代码签名：在仓库 Secrets 配 TAURI_SIGNING_PRIVATE_KEY 与 TAURI_SIGNING_PRIVATE_KEY_PASSWORD，
-#    并在 tauri.conf.json 启用 bundle.createUpdaterArtifacts；Windows EV 证书需额外 runner 证书库步骤。
-# 2. 正式 release：加 softprops/action-gh-release 或 tauri-apps/tauri-action，按 tag 发布并把
-#    permissions.contents 提为 write；当前 workflow 刻意保持 contents: read、零发布副作用。
-# 3. 分支保护（GitHub 仓库 Settings → Branches，非 YAML）：要求本 workflow 三矩阵全绿、
+# ---- 发布说明（M1S5 已落地，见独立 .github/workflows/release.yml 与 ADR-0057）----
+# 1. 本 workflow 刻意保持 contents: read、零发布副作用；日常 tauri:build 内置 --no-sign，无密钥也不失败。
+# 2. 签名与 release 在独立 release.yml：tauri.conf.json 已启用 bundle.createUpdaterArtifacts 与
+#    plugins.updater.pubkey；release 构建走 pnpm tauri:build:signed（裸 tauri build）读 TAURI_SIGNING_*
+#    secrets 产 .sig；Windows EV/Authenticode 证书（消 SmartScreen）属商业化阶段，M1 不覆盖。
+# 3. 分支保护（GitHub 仓库 Settings → Branches，非 YAML）：要求本 workflow 矩阵全绿、
 #    Require branches to be up to date before merging；详见 docs/setup.md §34。

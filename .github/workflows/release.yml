@@ -1,12 +1,14 @@
-# Merak M1S5 签名发布流水线（骨架，tag 触发）。
+# Merak M1S5 签名发布流水线（tag 触发）。
 #
 # 设计约束（见 docs/adr/0057-signed-release-workflow.md）：
-# - 与 ci.yml 完全独立：日常 push/PR 的 tauri:build 不带签名密钥，绝不能因为缺 key 而失败。
-#   签名产物（.sig / updater artifact）只在本 workflow 用 --config 覆盖开启，不修改 tauri.conf.json。
+# - 与 ci.yml 完全独立：日常 push/PR 的 pnpm tauri:build 内置 --no-sign，不接触签名密钥，
+#   缺 key 也不会失败；本 workflow 用 pnpm tauri:build:signed（裸 tauri build）走真实签名。
+# - base tauri.conf.json 直写 bundle.createUpdaterArtifacts=true（实测 merge 文件在 tauri-cli
+#   2.12.5 不可靠，详见 ADR-0057）；是否签名由 --no-sign 与 TAURI_SIGNING_* env 共同决定。
 # - 私钥仅存在于 GitHub Secrets（TAURI_SIGNING_PRIVATE_KEY / ..._PASSWORD），agent 与仓库源码
 #   永不接触；缺 key 时 fail-closed 直接报错退出，绝不发布未签名安装包。
 # - 发布资产经 softprops/action-gh-release 挂到 tag 对应的 GitHub Release；contents: write 仅本 workflow。
-# - 本文件是流水线骨架：真实 tag 发布与密钥配置是人工移交项（见 docs/release.md），卡保持 todo。
+# - 真实 tag 发布是人工移交项（见 docs/release.md）；workflow_dispatch 可无 tag 试跑验证签名链路。
 name: release
 
 on:
@@ -68,17 +70,16 @@ jobs:
           }
           Write-Output 'Signing key present.'
 
-      # --config 覆盖仅本构建开启 updater artifacts（.sig），tauri.conf.json 保持无签名默认值，
-      # 日常 ci.yml 的 tauri:build 行为零变化。Tauri CLI 从两个 TAURI_SIGNING_* env 自动读取密钥。
-      # 两个 Windows 实测坑（本地探针复现，见 ADR-0057）：①内联 JSON 经 pnpm .cmd shim 被剥内层
-      # 双引号（{bundle:{...}} TOML 报错）；②--config 路径相对 tauri 项目目录(src-tauri)解析而非
-      # CWD，且该 CLI 版本按 TOML 解析 merge 文件。故用 src-tauri 内的 .toml 文件名，不带目录前缀。
+      # base tauri.conf.json 已直写 bundle.createUpdaterArtifacts=true（merge 文件在 tauri-cli 2.12.5
+      # 实测不可靠，见 ADR-0057）。本步用裸 tauri build（pnpm tauri:build:signed，不带 --no-sign），
+      # 配合两个 TAURI_SIGNING_* env 自动对 msi/nsis 产出 .sig 旁车签名；日常 ci.yml 走
+      # pnpm tauri:build（内置 --no-sign），无密钥环境安全跳过签名不报错。
       - name: Build signed Tauri app and Windows installer
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           # 无密码私钥时该 secret 留空字符串即可，Tauri 允许空密码。
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm tauri:build -- --config tauri.release.conf.toml
+        run: pnpm tauri:build:signed
 
       - name: Upload signed installer artifacts
         uses: actions/upload-artifact@v7
