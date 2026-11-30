@@ -861,3 +861,13 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 验证：`cargo test --lib` 275 passed/0 failed、`clippy --all-targets -D warnings` 净、`fmt --all --check` 净；单测过滤跑 local_backend 8 例全 ok；symlink 逃逸测试是 `#[cfg(unix)]` 且同源派生不受影响。
 - 教训：CI 的 mac+ubuntu cargo check 泄漏守卫与 windows full-gate 是本地单平台开发的必要互补，条件编译空 crate、runner 短名路径这类问题只有跨平台/真实 runner 能暴露；后续涉及 canonicalize 物理护栏的文件级测试，夹具统一先 canonicalize 根目录或按 paths_guard 范式显式 skip。
 - 本次为跨 Story 工程债修复无独立看板卡，不改 M1S3/M1S5/M1S26 三张外部依赖卡保持 todo 的状态。
+
+## 68. M1S5 补全：tauri-plugin-updater 集成与 lock 版本治理（2026-11-30，详见 ADR-0057 与 docs/release.md）
+
+- 触发：release run 46261420626（head f56323b）状态 success，但下载 artifact 解包只有 msi/exe 无 `.sig`。upload-artifact 的 if-no-files-found:error 仅在全部 glob 无匹配才失败，.sig 静默落空不报错，故 run 成功不等于签名达标。根因：Tauri 2 的 `.sig` 由 updater 插件签名流程驱动，仅 createUpdaterArtifacts=true + 私钥 env、无插件时 bundler 静默不产签名；项目此前无任何 tauri-plugin-*。
+- 选型：tauri-plugin-updater 2.14.1（Tauri 2 稳定线最新；3.0.0-alpha 属 Tauri 3 不可用；rust-version 1.90，本机 rustc 1.100 满足）。default-features=false + features=["rustls-tls"]（rustls/ring 对齐项目 reqwest 路线，剔除 system-proxy/zip）。
+- 三处接线：Cargo.toml 加依赖；lib.rs 在 tauri::Builder 链注册 tauri_plugin_updater::Builder::new().build()（pubkey 从配置读不硬编码，M1 只做构建期签名不写运行时检查逻辑）；tauri.conf.json 加 plugins.updater.pubkey（minisign 公钥非机密可入仓，endpoints 有 serde default 省略为空）。capabilities/default.json 刻意不授 updater:* 权限，前端不调 check/download/install，权限面最小。
+- 依赖治理（关键坑）：cargo add 默认全图重解析，会把 tauri 2.12.6→2.13.0 及 wry/tao/muda/tray-icon/tauri-build 等 57 包顺带 minor 升级（lock 改 935 行）。正解：临时在 Cargo.toml 用 =2.12.6/=2.7.5 硬约束跑 cargo update，让 resolver 在 2.12 闭包选 tauri-plugin 2.7.4/tauri-utils 2.10.4，再放宽 manifest、对无关 bump 逐条 cargo update -p X --precise 钉回。最终 lock 仅新增 8 个 updater 子树包（tauri-plugin-updater/minisign-verify/tar/osakit/objc2-osa-kit/filetime/xattr/tauri-plugin）+13 个新闭包强制 patch/minor，tauri 本体保持 2.12.6 零 major 漂移。cargo update --precise 单条命令只能一次、只改已入锁包；manifest =x.y.z 是强制 resolver 选旧版的可靠手段。
+- updater Config 源码核实（registry tauri-plugin-updater-2.14.1/src/config.rs）：pubkey 必填无 default、endpoints 有 default（空 Vec）、validate_endpoints 仅在非 debug 强制 https，故最小配置只给 pubkey 即可通过解析。
+- 门禁：cargo check --all-targets 0（build.rs 解析含 plugins.updater 的新 conf 成功）、clippy --all-targets -D warnings 0、fmt --check 0、cargo test --lib **275 passed/0 failed**（与集成前基线一致，updater 零回归）。本机 360 即时锁新测试 exe 报 could not execute process ... os error 5 (never executed)，重试即过，CI runner 无此软件。
+- 不做（移交项）：运行时自动更新（endpoints URL、前端检查/下载/安装交互、updater capability 授权）留后续里程碑；.sig 真实产出以下一次 release workflow run 的 artifact 下载实证为准，拿到证据前 M1S5 卡不标 done。

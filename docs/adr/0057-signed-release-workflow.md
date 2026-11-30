@@ -1,24 +1,36 @@
-# ADR-0057：tag 触发的签名发布流水线（密钥外置，fail-closed）
+# ADR-0057：tag 触发的签名发布流水线与 updater 插件集成（密钥外置，fail-closed）
 
 - 状态：Accepted
-- 日期：2026-11-28
+- 日期：2026-11-28（初版）；2026-11-30 修订（从骨架升级为完整 updater 插件集成）
 - 关联：M1S5（签名与 release 流水线）、ADR-0026（CI 流水线）、ADR-0004（MSVC 默认工具链）、`.github/workflows/release.yml`、`docs/release.md`
 
 ## 背景
 
 M1S5 要求 tag 自动产出可验证来源的签名安装包与 release 资产，但 `TAURI_SIGNING_PRIVATE_KEY` 是维护者持有的机密，不能进入 agent 面、仓库源码或 CI 日志。同时日常 push/PR 的 `ci.yml` 在没有密钥的环境运行，不能因为缺签名 key 而失败。需要把"日常无签名构建"与"发布期签名构建"彻底隔离，并让缺密钥的发布尝试显式失败而非静默降级为未签名包。
 
+初版只交付了 release workflow 骨架（TOML merge 开启 `createUpdaterArtifacts`），假设"Tauri 仅凭该标志+私钥 env 就能产出 `.sig`"。真实 CI 三次运行证伪了该假设：没有 updater 插件与 pubkey 时，bundler 静默不产 `.sig`，且 `if-no-files-found: error` 因仍有 msi/exe 命中而不报错，run 显示 success 却无签名产物。本修订补齐插件集成。
+
 ## 决策
 
-1. **独立 release workflow，与 ci.yml 零耦合。** 新建 `.github/workflows/release.yml`，仅在 `v*` tag 推送（外加 workflow_dispatch 试跑）触发；`permissions: contents: write` 只在此文件声明，主 CI 维持 `contents: read`、零发布副作用。
-2. **不改 tauri.conf.json，用 `--config` 指向独立 TOML merge 文件开启签名产物。** 发布构建执行 `pnpm tauri:build -- --config tauri.release.conf.toml`，该文件只含 `[bundle] createUpdaterArtifacts = true`，只在发布构建产出 `.sig` 旁车签名；默认配置保持无签名，ci.yml 的 `tauri:build` 行为完全不变，避免无 key 环境报错。该写法经三层实测确定（本地探针与 CI 同错可复现）：①内联 JSON 经 Windows pnpm `.cmd` shim 被剥内层双引号，tauri 收到 `{bundle:{...}}` 报 `TOML parse error: invalid key-value pair`（run 46242652633）；②`--config` 路径相对 tauri 项目目录（src-tauri）解析而非进程 CWD，带 `src-tauri/` 前缀会被解析成不存在的 `src-tauri/src-tauri/...`，回退成 dotted-key 表达式再报错（run 46246002635）；③tauri-cli 2.12.5 对 merge 文件按 TOML 解析，JSON 文件报 `could not parse TOML configuration`。最终用 src-tauri 内的裸文件名 `.toml`，探针确认能越过全部配置解析进入编译阶段。
-3. **密钥只走 GitHub Secrets，fail-closed 校验前置。** 两个 `TAURI_SIGNING_PRIVATE_KEY*` 变量在 step 级 env 从 secrets 取值；构建前单独一步校验私钥非空，缺失即 `exit 1` 终止，绝不发布无法验证来源的安装包。Tauri CLI 自动从同名 env 读取，无需在命令行回显。
-4. **私钥生成与配置是人工移交项，agent 不接触。** `docs/release.md` 写明 `pnpm tauri signer generate` 离线生成、写入两条 repository secret 的完整步骤、updater 公钥未来衔接点、发布后验证清单。本卡交付流水线骨架+手册，真实 tag 发布由维护者执行。
-5. **发布资产经 softprops/action-gh-release 挂到 tag Release。** 仅在 `startsWith(github.ref,'refs/tags/')` 时创建 Release（workflow_dispatch 试跑只构建不发布）；msi/nsis/exe/`.sig` 同时传 artifact（保留 30 天）与 Release 资产。
+1. **独立 release workflow，与 ci.yml 零耦合。** `.github/workflows/release.yml` 仅在 `v*` tag 推送（外加 workflow_dispatch 试跑）触发；`permissions: contents: write` 只在此文件声明，主 CI 维持 `contents: read`、零发布副作用。
+
+2. **完整集成 tauri-plugin-updater（2.14.1，Tauri 2 稳定线），不再把 updater 当"未来项"。** 三处接线：
+   - `Cargo.toml` 加 `tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls"] }`，走 rustls/ring 路线对齐项目既有 reqwest 配置，剔除 `system-proxy`（不走 schannel）与 `zip`（Windows 用原生 msi/nsis，不需归档解包）。3.0.0-alpha 属 Tauri 3 线，不用。
+   - `lib.rs` 在 `tauri::Builder` 链注册 `tauri_plugin_updater::Builder::new().build()`；pubkey 从配置读取，不在代码硬编码。
+   - `tauri.conf.json` 加 `plugins.updater.pubkey`（minisign 公钥，非机密可入仓）。updater `Config` 的 `endpoints` 有 serde default（空 Vec），M1 只做构建期签名、不做运行时检查更新，故省略 endpoints。
+
+3. **最小权限：不授 updater capability。** 插件注册的 `check/download/install` 命令前端不调用，`capabilities/default.json` 因此不追加任何 `updater:*` 权限，构建期 `.sig` 签名不依赖 capability，保持权限面最小。运行时自动更新（含 endpoints 与前端调用）留后续里程碑。
+
+4. **`createUpdaterArtifacts` 仍由发布期 TOML merge 开启，默认配置保持无签名。** `src-tauri/tauri.release.conf.toml`（只含 `[bundle] createUpdaterArtifacts = true`）经 `--config tauri.release.conf.toml` 仅在 release 构建合并；主 `tauri.conf.json` 不打开该标志，ci.yml 的 `tauri:build` 行为不变、无 key 环境不报错。该写法经三层实测定型：①内联 JSON 被 Windows pnpm `.cmd` shim 剥内层双引号，报 `TOML parse error: invalid key-value pair`（run 46242652633）；②`--config` 路径相对 tauri 项目目录（src-tauri）解析而非进程 CWD，带 `src-tauri/` 前缀会回退成 dotted-key 表达式报错（run 46246002635）；③tauri-cli 2.12.5 对 merge 文件按 TOML 解析，JSON 文件报 `could not parse TOML configuration`。
+
+5. **密钥只走 GitHub Secrets，fail-closed 校验前置。** 两个 `TAURI_SIGNING_PRIVATE_KEY*` 变量在 step 级 env 从 secrets 取值；构建前单独一步校验私钥非空，缺失即 `exit 1`。私钥生成与配置是人工移交项（见 `docs/release.md`），agent 不接触私钥明文。
+
+6. **依赖治理：强制 resolver 钉版本，拒绝整树 minor 漂移。** `cargo add` 默认全图重解析，会把 tauri 2.12.6→2.13.0 及 wry/tao/muda 等 57 包顺带升级（lock 改 935 行）。治理手段：临时在 Cargo.toml 用 `=2.12.6`/`=2.7.5` 硬约束跑 `cargo update`，让 resolver 在 tauri 2.12 闭包内选 tauri-plugin 2.7.4/tauri-utils 2.10.4，再放宽 manifest、对无关 bump 逐条 `cargo update -p X --precise` 钉回。最终 lock 相对 HEAD 仅新增 8 个 updater 子树包（tauri-plugin-updater/minisign-verify/tar/osakit/objc2-osa-kit/filetime/xattr/tauri-plugin）+ 13 个新闭包强制的 patch/minor（tauri 本体保持 2.12.6，零 major 漂移）。
 
 ## 后果
 
-- 看板卡保持 todo：在维护者按 `docs/release.md` 完成一次真实签名 tag 发布前，没有可引用的签名产物证据，不虚假标 done。
-- 自签 minisign 密钥只保证更新包来源可校验；操作系统级 Authenticode/EV 代码签名（消除 SmartScreen 警告）需向 CA 采购证书，属商业化阶段，M1 显式不覆盖，手册中诚实标注。
-- 覆盖项当前仅 `bundle.createUpdaterArtifacts` 一个键，放在 `src-tauri/tauri.release.conf.toml`（TOML merge 文件，原 ADR 预留的演进选项因 Windows 两层 shell/CLI 解析坑而提前启用并定型为 TOML）；Tauri 按 merge 语义与默认 `tauri.conf.json` 合并，覆盖项增多时继续在该文件扩展，不双源漂移。
-- 本卡纯 CI/文档变更，零 Rust/前端源码改动、零新依赖、不影响本地门禁；YAML 结构经本地 yaml 解析与 prettier 校验，真实 runner 行为留首次发布验证（与 M1S3 gnu job 同类的、显式声明的 CI 边界）。
+- 本地全门禁通过：`cargo check --all-targets`、`clippy --all-targets -D warnings`、`fmt --check` 净，`cargo test --lib` 275 passed/0 failed（与集成前基线一致，updater 零回归）。
+- 本机 360 安全软件会即时锁定重新生成的测试 exe（`could not execute process ... os error 5 (never executed)`），属环境问题非断言失败，重试即过；CI Windows runner 无此软件。
+- `.sig` 真实产出仍以下一次 release workflow run 的 artifact 下载实证为准（插件+pubkey+私钥 env+createUpdaterArtifacts 四者齐备后方成立）；在拿到含 `.sig` 的 artifact 证据前，看板卡不标 done。
+- 自签 minisign 密钥只保证更新包来源可校验；操作系统级 Authenticode/EV 代码签名（消除 SmartScreen 警告）需向 CA 采购证书，属商业化阶段，M1 显式不覆盖，手册诚实标注。
+- 运行时自动更新（endpoints、前端检查/下载/安装交互、updater capability 授权）尚未实现，本卡只闭环"构建期签名产物可验证来源"。

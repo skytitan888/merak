@@ -29,13 +29,14 @@ pnpm tauri signer generate -w "$env:USERPROFILE\.tauri\merak.key"
 
 > 免费计划私有仓支持 repository secrets；无需 environments。配置后可在 Actions 日志看到 `Signing key present.`，但日志不会回显密钥内容。
 
-## 3. 公钥与 updater 的衔接（未来启用自动更新时）
+## 3. 公钥与 updater 插件的衔接
 
-当前 M1 只做**签名安装包来源可验证**，尚未启用 Tauri updater 插件与更新端点。后续启用自动更新时：
+updater 插件（tauri-plugin-updater 2.14.1）已集成，构建期签名链路完整：
 
-1. 在 `tauri.conf.json` 增加 `plugins.updater`（`pubkey` 填第 1 步的公钥、`endpoints` 指向更新清单）。
+1. `tauri.conf.json` 已含 `plugins.updater.pubkey`（填第 1 步生成的 minisign 公钥；公钥非机密可入仓）。`lib.rs` 已注册插件，`capabilities/default.json` 刻意不授 `updater:*` 权限——M1 只做构建期 `.sig` 签名，前端不调用检查/下载/安装命令。
 2. release.yml 通过 `--config tauri.release.conf.toml`（src-tauri 内的 TOML merge 配置，含 `[bundle] createUpdaterArtifacts=true`）让构建产出 `.sig` 签名旁车文件，无需改 workflow。文件名不带 `src-tauri/` 前缀——tauri-cli 的 `--config` 相对 tauri 项目目录解析；且该 CLI 按 TOML 解析 merge 文件（JSON 文件会报 could not parse TOML）。不用内联 JSON——Windows 上 pnpm 的 `.cmd` shim 会剥掉内层双引号导致 TOML 解析失败。
-3. 公钥不是机密，可进仓库；私钥始终只在 secret 里。
+3. 私钥始终只在 GitHub secret 里，不进仓库、不进日志。
+4. **尚未实现的部分（后续里程碑）**：运行时自动更新。届时补 `plugins.updater.endpoints`（指向更新清单 URL，updater Config 的 endpoints 有 serde default，当前省略为空）、在 `capabilities` 授权 `updater:default`、前端接入检查/下载/安装交互，并补对应测试。
 
 ## 4. 发布一个版本
 

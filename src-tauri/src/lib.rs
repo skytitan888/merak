@@ -76,6 +76,9 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(Arc::clone(&event_bus))
+        // M1S5：注册 updater 插件以启用构建期 .sig 签名产物（pubkey 读 tauri.conf.json 的
+        // plugins.updater）。M1 仅做构建期签名，不写运行时检查更新逻辑，故不授 updater capability。
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(specta_builder.invoke_handler())
         .setup(move |app| {
             // 事件频道挂载（E3S6 事件总线复用同一注册面）。
