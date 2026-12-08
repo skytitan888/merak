@@ -73,6 +73,11 @@ reqwest = { version = "0.13.5", default-features = false, features = [
 # 靠这个依赖在进程内装配 ring + webpki-roots，运行期不读系统证书库（见 providers/http_tls.rs）。
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 webpki-roots = "1"
+# M1S26：VLM 视觉兜底通道的帧编码。两 crate 已在依赖图内（tauri/updater 反向链传递，
+# 见 Cargo.lock），提升为直接依赖纯离线、不新增版本；仅集成层使用，core/computeruse 保持零图像库（ADR-0058）。
+# png：GDI BGRA 位图 → PNG；base64：PNG → data URL 供多模态 image_url。
+base64 = "0.23.1"
+png = "0.18.1"
 # E4S2：把 reqwest 的 ByteStream 按行折叠成 SSE 解码输入（对齐 Cargo.lock 的 0.7.20）。
 tokio-util = { version = "0.7.20", features = ["io"] }
 # E4S2：reqwest 的 ByteStream 实现 futures Stream，需要 StreamExt::next 按行拉取 SSE。

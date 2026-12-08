@@ -41,6 +41,10 @@ pub enum ComputerUseError {
     /// 屏幕截图失败（无显示器/GDI 调用失败，M1S26 视觉兜底通道）。
     #[error("computer-use screen capture failed: {0}")]
     Capture(String),
+
+    /// VLM 视觉定位调用失败（网络/非 2xx/响应无法解析，M1S26 视觉兜底通道）。
+    #[error("computer-use vision locator failure: {0}")]
+    Vision(String),
 }
 
 impl ComputerUseError {
@@ -64,6 +68,7 @@ impl ComputerUseError {
             ComputerUseError::SandboxDenied { .. } => "computeruse.sandbox_denied",
             ComputerUseError::SandboxUnavailable(_) => "computeruse.sandbox_unavailable",
             ComputerUseError::Capture(_) => "computeruse.capture_failed",
+            ComputerUseError::Vision(_) => "computeruse.vision_failed",
         }
     }
 }
@@ -112,6 +117,10 @@ mod tests {
             (
                 ComputerUseError::Capture("gdi".into()),
                 "computeruse.capture_failed",
+            ),
+            (
+                ComputerUseError::Vision("decode".into()),
+                "computeruse.vision_failed",
             ),
         ];
         for (err, expected) in cases {

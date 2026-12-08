@@ -15,8 +15,10 @@
 
 pub mod demo;
 pub mod error;
+pub mod frame_codec;
 pub mod sandbox;
 pub mod vision;
+pub mod vlm;
 
 pub use demo::{
     run_demo, AlwaysAllow, AlwaysDeny, CheckpointRecorder, DemoApp, DemoObserver, DemoPlan,
@@ -67,6 +69,7 @@ pub use vision_stub::StubScreenCapturer;
 pub use vision::{
     LocatedElement, ScreenCapturer, ScreenFrame, UnavailableVisualLocator, VisualLocator,
 };
+pub use vlm::{parse_rect_reply, VlmLocatorConfig, VlmVisualLocator};
 
 /// 元素定位选择器：所有字段可选，平台执行器按“全部给出的字段都匹配”过滤。
 ///

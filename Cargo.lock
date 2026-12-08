@@ -2324,10 +2324,12 @@ version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
  "async-trait",
+ "base64 0.23.1",
  "embed-resource",
  "futures-util",
  "keyring",
  "keyring-core",
+ "png",
  "reqwest",
  "rmcp",
  "rusqlite",

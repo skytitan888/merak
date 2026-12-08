@@ -871,3 +871,14 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - updater Config 源码核实（registry tauri-plugin-updater-2.14.1/src/config.rs）：pubkey 必填无 default、endpoints 有 default（空 Vec）、validate_endpoints 仅在非 debug 强制 https，故最小配置只给 pubkey 即可通过解析。
 - 门禁：cargo check --all-targets 0（build.rs 解析含 plugins.updater 的新 conf 成功）、clippy --all-targets -D warnings 0、fmt --check 0、cargo test --lib **275 passed/0 failed**（与集成前基线一致，updater 零回归）。本机 360 即时锁新测试 exe 报 could not execute process ... os error 5 (never executed)，重试即过，CI runner 无此软件。
 - 不做（移交项）：运行时自动更新（endpoints URL、前端检查/下载/安装交互、updater capability 授权）留后续里程碑；.sig 真实产出以下一次 release workflow run 的 artifact 下载实证为准，拿到证据前 M1S5 卡不标 done。
+
+## 69. M1S26 VLM 视觉定位器：OpenAI 兼容多模态定位与帧编码（2026-12-08，详见 ADR-0060）
+
+- 触发：ADR-0058 的截图骨架（GDI `ScreenCapturer` + `VisualLocator` 端口 + `UnavailableVisualLocator`）只闭环了帧来源，真实多模态定位是显式移交项。用户选型决定复用现有 OpenAI 兼容 provider（不新增供应商/密钥体系），模型 ID 运行期注入，本卡完整收口 M1S26。
+- 破坏性变更：`VisualLocator` trait 加 `#[async_trait::async_trait]`，`locate` 改 `async fn`（VLM 本质是 HTTP 往返，同步 trait 会逼调用方自行 block_on）；`UnavailableVisualLocator` 与测试 `ScriptedLocator` 同步加宏，相关单测改 `#[tokio::test]` + `.await`（漏给 impl 加宏会报 E0195 lifetime 不匹配）。
+- 帧编码独立模块 `core/computeruse/frame_codec.rs`：守住 ADR-0058 核心层零图像库边界——`vision.rs` 仍只存 GDI 原生 BGRA/bottom-up；`encode_png` 行倒序转 top-down RGBA 后用 `png` 编码，`encode_data_url` 加 `data:image/png;base64,` 前缀。`png 0.18.1`/`base64 0.23.1` 本就是 tauri 反向链传递依赖（Cargo.lock 已在），提升为直接依赖零联网。
+- 真实定位器 `core/computeruse/vlm.rs`：`VlmVisualLocator::new(VlmLocatorConfig{id,base_url,api_key,model})`，HTTP client 复用 `providers::http_tls::build_http_client()`（ring+webpki-roots+.no_proxy，与文本 provider 同一 TLS 栈）；POST `{base_url}/chat/completions` 非流式多模态请求，content 含 text（要求只回 minified JSON 矩形，找不到回 `{"not_found":true}`）+ image_url data URL；Bearer 密钥只进请求头不进日志。
+- 解析与网络分离：纯函数 `parse_rect_reply(reply,frame)` 按 `{`/`}` 截取剥 ```json 围栏/散文，`not_found`→`ElementNotFound`，缺字段/非负整数→新错误码 `computeruse.vision_failed`（`ComputerUseError::Vision(String)`，code() 与错误码单测同步），成功矩形一律再走 `validate_against_frame` 越界兜底。clippy map_flatten 用 `and_then` 不用 map+flatten。
+- 真实调用 env 门控：新 `tests/vlm_live_smoke.rs`，`VlmHarness::from_env` 读 `MERAK_PROVIDER_BASE_URL`/`MERAK_PROVIDER_API_KEY`/`MERAK_VLM_MODEL`（比文本冒烟多一个模型变量，纯文本模型不能看图），任一缺失 eprintln skip 正常返回；同文件另有不触网的纯解析回归。clippy useless_vec：数组 repeat 用 `[u8;4].repeat(4)` 不用 `vec![..].repeat`。
+- 门禁：cargo check --lib 0（rc.exe 须加 PATH，仅 `$env:RC` 不够，kit=`C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64`，治 tauri-winres 0.3.7 panic）、clippy --all-targets -D warnings 0、fmt --check 0、cargo test **lib 284 passed/0 failed**（基线 275+frame_codec 3+vlm 6），mcp_e2e 4/paths_guard 1/rmcp 1/provider_live_smoke 2/vlm_live_smoke 1（无密钥 skip）全 ok；360 os error5 never executed 重试即过。
+- 不做（移交项）：specta IPC/前端可视化（无 UI 消费方避免半接线）、多显示器选屏、黑帧检测（Windows.Graphics.Capture 备选）、运行期 VLM 调度；准确率基线待配真实视觉模型后用 live 测试+真实截图集建立，本卡交付可复现测量通道而非准确率数字。

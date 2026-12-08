@@ -150,13 +150,17 @@ pub trait ScreenCapturer: Send + Sync {
 ///
 /// 实现方负责调用具体 VLM（或未来的本地多模态模型）；核心层只定义契约。
 /// 提示语示例：`"the Send button in the chat composer"`。
+///
+/// M1S26：定位器的真实实现是一次多模态 HTTP 调用，故 trait 为 async
+/// （[`async_trait`]）；纯逻辑测试用脚本化实现，无网络。
+#[async_trait::async_trait]
 pub trait VisualLocator: Send + Sync {
     /// 在给定帧中定位与提示匹配的元素；找不到返回
     /// [`ComputerUseError::ElementNotFound`]，不得用猜测坐标兜底。
     ///
     /// # Errors
     /// 供应商调用失败、响应无法解析或元素未命中时返回对应稳定错误码。
-    fn locate(&self, frame: &ScreenFrame, prompt: &str) -> ComputerUseResult<LocatedElement>;
+    async fn locate(&self, frame: &ScreenFrame, prompt: &str) -> ComputerUseResult<LocatedElement>;
 }
 
 /// 未配置真实 VLM 时的失败关闭占位定位器。
@@ -166,8 +170,13 @@ pub trait VisualLocator: Send + Sync {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnavailableVisualLocator;
 
+#[async_trait::async_trait]
 impl VisualLocator for UnavailableVisualLocator {
-    fn locate(&self, _frame: &ScreenFrame, _prompt: &str) -> ComputerUseResult<LocatedElement> {
+    async fn locate(
+        &self,
+        _frame: &ScreenFrame,
+        _prompt: &str,
+    ) -> ComputerUseResult<LocatedElement> {
         Err(ComputerUseError::NotSupported(
             "no VLM visual locator configured; vision fallback is an M2 supplier integration"
                 .to_string(),
@@ -260,23 +269,29 @@ mod tests {
         reply: LocatedElement,
     }
 
+    #[async_trait::async_trait]
     impl VisualLocator for ScriptedLocator {
-        fn locate(&self, _frame: &ScreenFrame, _prompt: &str) -> ComputerUseResult<LocatedElement> {
+        async fn locate(
+            &self,
+            _frame: &ScreenFrame,
+            _prompt: &str,
+        ) -> ComputerUseResult<LocatedElement> {
             Ok(self.reply)
         }
     }
 
-    #[test]
-    fn unavailable_locator_fails_closed_with_stable_code() {
+    #[tokio::test]
+    async fn unavailable_locator_fails_closed_with_stable_code() {
         let frame = ScreenFrame::new(4, 4, vec![0u8; 64]).unwrap();
         let err = UnavailableVisualLocator
             .locate(&frame, "the submit button")
+            .await
             .unwrap_err();
         assert_eq!(err.code(), "computeruse.not_supported");
     }
 
-    #[test]
-    fn locator_trait_is_injectable_and_returns_validated_rect() {
+    #[tokio::test]
+    async fn locator_trait_is_injectable_and_returns_validated_rect() {
         let frame = ScreenFrame::new(8, 8, vec![0u8; 256]).unwrap();
         let locator = ScriptedLocator {
             reply: LocatedElement {
@@ -287,7 +302,7 @@ mod tests {
                 confidence: 1.0,
             },
         };
-        let got = locator.locate(&frame, "edit").unwrap();
+        let got = locator.locate(&frame, "edit").await.unwrap();
         got.validate_against_frame(&frame).unwrap();
         assert_eq!(got.center_x(), 2);
     }
