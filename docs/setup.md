@@ -882,3 +882,14 @@ E2S1 运行时验收（网络恢复后补做）：`pnpm dev` 访问 `#/style-gui
 - 真实调用 env 门控：新 `tests/vlm_live_smoke.rs`，`VlmHarness::from_env` 读 `MERAK_PROVIDER_BASE_URL`/`MERAK_PROVIDER_API_KEY`/`MERAK_VLM_MODEL`（比文本冒烟多一个模型变量，纯文本模型不能看图），任一缺失 eprintln skip 正常返回；同文件另有不触网的纯解析回归。clippy useless_vec：数组 repeat 用 `[u8;4].repeat(4)` 不用 `vec![..].repeat`。
 - 门禁：cargo check --lib 0（rc.exe 须加 PATH，仅 `$env:RC` 不够，kit=`C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64`，治 tauri-winres 0.3.7 panic）、clippy --all-targets -D warnings 0、fmt --check 0、cargo test **lib 284 passed/0 failed**（基线 275+frame_codec 3+vlm 6），mcp_e2e 4/paths_guard 1/rmcp 1/provider_live_smoke 2/vlm_live_smoke 1（无密钥 skip）全 ok；360 os error5 never executed 重试即过。
 - 不做（移交项）：specta IPC/前端可视化（无 UI 消费方避免半接线）、多显示器选屏、黑帧检测（Windows.Graphics.Capture 备选）、运行期 VLM 调度；准确率基线待配真实视觉模型后用 live 测试+真实截图集建立，本卡交付可复现测量通道而非准确率数字。
+
+## 70. M2S1 ACP 外部 CLI agent 接入可行性 spike：GO 判定与首选 CLI（2026-12-09，详见 ADR-0061）
+
+- 触发：M2 最高风险前置门 F17。Merak 不自研编码 agent，作为 client 编排第三方 CLI 在独立 worktree 并行跑子任务。本卡只做调研与决策、零产品代码，回答协议可行性、2026 支持度、GO/NO-GO 与首选 CLI（收口 OQ-M2-1）。
+- 取数纪律：web_fetch 直连失败，清 4 代理 env + NO_PROXY=* 后用 gh api/Invoke-RestMethod。权威源=ACP 规范仓库 agentclientprotocol/agent-client-protocol（原 zed-industries 301 迁来，4845 star，2026-12 仍活跃）、官方 CDN registry.json（47 个 agent）、crates.io Rust SDK。来源全部可复核。
+- 协议结论：稳定 transport 仅 stdio（换行分隔 JSON-RPC 2.0 over stdin/stdout，禁内嵌换行，stderr 仅日志，不支持 batch，保序，关 stdin 结束连接；HTTP/WebSocket 远程 transport 仍是 RFD）。initialize 用整数 protocolVersion 协商 major + capabilities；v2 最新仅 2.0.0-beta.5（Rust SDK 关在 unstable_protocol_v2 feature），v1 是唯一生产稳定版→决策基于 v1 不押 beta。
+- 官方 Rust crate agent-client-protocol 5.7.0（未 yanked，features stdio/process/schemars，Tokio 驱动，client 开 process spawn 子进程）。Merak 已有 tokio（process/io-util 等）、serde_json、rmcp，无新运行时硬阻塞；引入按 M1 纪律核许可/体积/lock 最小更新，禁 cargo generate-lockfile 全图重解析。
+- 矩阵与首选（registry.json 实测）：goose 1.62.0 Apache-2.0 提供原生 windows-x86_64 zip（附 sha256，goose.exe acp，无 Node 依赖）→首选，运行时下载校验不打进安装包不膨胀 30MB；codex-acp 2.13.0 Apache-2.0 仅 npx 需 Node→次选；gemini 同 npx；copilot/claude-acp proprietary 且 claude 无原生 Windows→排除；pi-acp 个人 0.0.x 不成熟→排除。registry 另有大量原生 Windows 开源/商业 agent（opencode/cursor/devin 等），生态不绑死单一厂商。
+- 安全桥接（规范安全章）：ACP 不沙箱、agent 以子进程权限运行；权限回调 session/request_permission 的 reject 由 agent 执行但 client 无法阻止恶意 agent；initialize 的 info 自报不可信。落地约束：权限回调统一桥接 M1 PolicyEngine/ApprovalGate 与审批 IPC（ADR-0030）复用 PolicyDecision 不造枚举；agent 产出全当不可信（净化 HTML、非 http(s) 链接确认）；身份只信 Merak launch 配置；沙箱归 M2S29。
+- Windows 约束：仅需 stdio 不强制 pty，规避 ConPTY；stdout/stderr 严格分离防日志污染协议帧；无 SIGTERM，终止走任务树杀（taskkill /T 等价物）。
+- 判定 GO，NO-GO 备选（MCP-only 编排）不启用。本卡交付=ADR-0061 + 本节，无代码故不跑 Rust 门禁；prettier 校验 markdown。解锁 M2S2（进程生命周期/隔离）、M2S3（stdio 适配+能力协商）。
