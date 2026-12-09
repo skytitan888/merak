@@ -36,4 +36,52 @@ impl AgentLaunchSpec {
             env: BTreeMap::new(),
         }
     }
+
+    /// 从注册表的持久化配置与已解析的完整环境变量装配启动规格（M2S3）。
+    ///
+    /// `resolved_env` 由 `AgentRegistryStore::resolved_env` 产出（明文 env + vault 注入合并结果），
+    /// 本函数只做纯数据搬运，不接触保险库、不记录 env 值，保证 core 不反向依赖传输层。
+    #[must_use]
+    pub fn from_registered(
+        config: &crate::core::acp::ExternalAgentConfig,
+        resolved_env: BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            agent_id: config.id.clone(),
+            command: config.command.clone(),
+            args: config.args.clone(),
+            cwd: config.cwd.clone(),
+            env: resolved_env,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn from_registered_copies_all_fields_and_resolved_env() {
+        let config = crate::core::acp::ExternalAgentConfig {
+            id: "goose".into(),
+            display_name: "Goose".into(),
+            command: "goose".into(),
+            args: vec!["acp".into()],
+            cwd: Some(PathBuf::from("C:/work")),
+            env: BTreeMap::from([("PLAIN".to_string(), "1".to_string())]),
+            secret_env_keys: vec!["TOKEN".to_string()],
+        };
+        let resolved = BTreeMap::from([
+            ("PLAIN".to_string(), "1".to_string()),
+            ("TOKEN".to_string(), "sk-secret".to_string()),
+        ]);
+
+        let spec = AgentLaunchSpec::from_registered(&config, resolved.clone());
+        assert_eq!(spec.agent_id, "goose");
+        assert_eq!(spec.command, "goose");
+        assert_eq!(spec.args, vec!["acp".to_string()]);
+        assert_eq!(spec.cwd, Some(PathBuf::from("C:/work")));
+        assert_eq!(spec.env, resolved);
+    }
 }

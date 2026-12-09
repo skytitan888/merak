@@ -199,6 +199,39 @@ ALTER TABLE sessions ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX idx_sessions_active_recent ON sessions(updated_at DESC) WHERE archived = 0;
 ";
 
+/// schema v9：外部 ACP agent 注册表与活动选择（M2S3）。
+///
+/// 安全边界与 v2 `mcp_servers`、v3 `provider_configs` 一致，本表只存非敏感数据：
+/// - `env_json`：明文环境变量（JSON 对象），只允许放非密钥值；
+/// - `secret_env_keys_json`：需从保险库注入的环境变量**键名数组**（JSON 数组），
+///   对应值只存在 SecretStore（keyring），键约定 `acp.<agent_id>.env.<var>`，
+///   数据库、配置文件、日志与 Debug 输出里永不出现密钥值。
+/// - `cwd` 可空：None 表示继承当前进程工作目录（对齐 `acp::AgentLaunchSpec`）。
+///
+/// `active_agent` 用固定单行（`id=1`）表表达"当前活动外部 agent"这一应用级选择，
+/// 经触发器把外键约束在单行内：指向的 agent 删除时该选择自动清空（ON DELETE SET NULL），
+/// 不把应用状态塞进 AppConfig JSON（避免再开一条配置迁移链）。
+const SCHEMA_V9: &str = "
+CREATE TABLE external_agents (
+    id                     TEXT PRIMARY KEY,
+    display_name           TEXT NOT NULL,
+    command                TEXT NOT NULL,
+    args_json              TEXT NOT NULL DEFAULT '[]',
+    cwd                    TEXT,
+    env_json               TEXT NOT NULL DEFAULT '{}',
+    secret_env_keys_json   TEXT NOT NULL DEFAULT '[]',
+    created_at             REAL NOT NULL,
+    updated_at             REAL NOT NULL
+);
+CREATE INDEX idx_external_agents_name ON external_agents(display_name);
+
+CREATE TABLE active_agent (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    agent_id   TEXT REFERENCES external_agents(id) ON DELETE SET NULL
+);
+INSERT INTO active_agent (id, agent_id) VALUES (1, NULL);
+";
+
 /// 构建全量迁移序列。新增 schema 版本时向 Vec 末尾追加 `M::up(...)`，禁止改动既有项。
 #[must_use]
 pub fn migrations() -> Migrations<'static> {
@@ -211,6 +244,7 @@ pub fn migrations() -> Migrations<'static> {
         M::up(SCHEMA_V6),
         M::up(SCHEMA_V7),
         M::up(SCHEMA_V8),
+        M::up(SCHEMA_V9),
     ])
 }
 
@@ -234,9 +268,11 @@ mod tests {
             .map(Result::unwrap)
             .collect();
         for expected in [
+            "active_agent",
             "audit_events",
             "checkpoints",
             "directory_snapshots",
+            "external_agents",
             "local_mcp_grants",
             "mcp_servers",
             "messages",
@@ -251,11 +287,11 @@ mod tests {
             );
         }
 
-        // 迁移版本停在 8。
+        // 迁移版本停在 9。
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 8);
+        assert_eq!(user_version, 9);
     }
 
     #[test]
@@ -267,6 +303,6 @@ mod tests {
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 8);
+        assert_eq!(user_version, 9);
     }
 }
