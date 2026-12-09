@@ -18,10 +18,23 @@ use super::error::{AcpRuntimeError, AcpRuntimeResult};
 /// 一行 JSON-RPC 消息分类后的结果。
 ///
 /// 仅承载信封判别与原始 `Value`，负载的强类型解析留给状态机按需进行。
+///
+/// 三分流依据 JSON-RPC 2.0 的结构不变量：**请求对象必带 `method`，响应对象只带
+/// `result`/`error` 而绝无 `method`**。Merak 作为 client 既会收到对自己请求的响应，
+/// 也会收到 agent 反向发来的带 id 请求（M2S4 的 `session/request_permission`），
+/// 因此「有 id」不足以区分二者，必须再看是否携带 `method`。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WireMessage {
-    /// 带 id 的请求/响应信封，保留原始对象供进一步取字段。
+    /// 对 Merak 已发请求的响应：带 id、不带 method。`id` 已归一为在途表字符串键。
     Response { id: String, raw: Value },
+    /// agent → client 的反向请求：同时带 id 与 method（如权限请求）。`id` 保留原始
+    /// JSON 值（数字或字符串），以便在响应信封里原样回显；`id_key` 是其字符串形态。
+    IncomingRequest {
+        id: Value,
+        id_key: String,
+        method: String,
+        raw: Value,
+    },
     /// 无 id 的通知（含 method）。
     Notification { method: String, raw: Value },
 }
@@ -42,24 +55,39 @@ pub fn classify_line(agent_id: &str, line: &str) -> AcpRuntimeResult<WireMessage
         detail: "JSON-RPC message must be a JSON object".to_string(),
     })?;
 
-    // 通知：有 method 且无 id。请求响应：有 id。ACP 中 Merak 是 client，
-    // 对端 agent 不会向我们发带 id 的请求（权限请求等是通知/反向方法，M2 后续 Story 处理）。
-    if let Some(id) = object.get("id") {
-        let id_text = request_id_to_key(id)?;
-        Ok(WireMessage::Response {
-            id: id_text,
-            raw: value,
-        })
-    } else if let Some(method) = object.get("method").and_then(Value::as_str) {
-        Ok(WireMessage::Notification {
-            method: method.to_string(),
-            raw: value,
-        })
-    } else {
-        Err(AcpRuntimeError::Protocol {
-            agent_id: agent_id.to_string(),
-            detail: "message has neither a request id nor a method".to_string(),
-        })
+    // 三分流（JSON-RPC 2.0 结构不变量：请求必带 method，响应只带 result/error）：
+    // - 有 id 且有 method：agent 反向发来的请求（M2S4 起含 session/request_permission）；
+    // - 有 id 无 method：对 Merak 已发请求的响应；
+    // - 无 id 有 method：通知。三者之外（无 id 无 method）是协议错误。
+    match object.get("id") {
+        Some(id) => {
+            let id_key = request_id_to_key(id)?;
+            match object.get("method").and_then(Value::as_str) {
+                Some(method) => Ok(WireMessage::IncomingRequest {
+                    id: id.clone(),
+                    id_key,
+                    method: method.to_string(),
+                    raw: value,
+                }),
+                None => Ok(WireMessage::Response {
+                    id: id_key,
+                    raw: value,
+                }),
+            }
+        }
+        None => {
+            if let Some(method) = object.get("method").and_then(Value::as_str) {
+                Ok(WireMessage::Notification {
+                    method: method.to_string(),
+                    raw: value,
+                })
+            } else {
+                Err(AcpRuntimeError::Protocol {
+                    agent_id: agent_id.to_string(),
+                    detail: "message has neither a request id nor a method".to_string(),
+                })
+            }
+        }
     }
 }
 
@@ -93,6 +121,20 @@ pub fn build_request(id: i64, method: &str, params: Value) -> Value {
     if !params.is_null() {
         object.insert("params".to_string(), params);
     }
+    Value::Object(object)
+}
+
+/// 构造对 agent 反向请求的 JSON-RPC **响应**对象（尚未加尾换行）。
+///
+/// 与 [`build_request`] 相对：响应只带 `id` + `result`，绝无 `method`（这也是
+/// [`classify_line`] 区分请求与响应的结构依据）。`id` 原样回显对端发来的值（数字或字符串），
+/// `result` 由调用方按对应方法的 SDK 响应类型序列化后传入。
+#[must_use]
+pub fn build_response(id: &Value, result: Value) -> Value {
+    let mut object = serde_json::Map::new();
+    object.insert("jsonrpc".to_string(), Value::String("2.0".to_string()));
+    object.insert("id".to_string(), id.clone());
+    object.insert("result".to_string(), result);
     Value::Object(object)
 }
 
@@ -159,6 +201,53 @@ mod tests {
         };
         assert_eq!(method, "sessionUpdate");
         assert_eq!(raw["params"]["sessionId"], json!("s1"));
+    }
+
+    #[test]
+    fn classifies_agent_reverse_request_with_id_and_method() {
+        // agent 反向发来的权限请求：同时带 id 与 method，必须与 Merak 自己的响应分流。
+        let line = r#"{"jsonrpc":"2.0","id":42,"method":"session/request_permission","params":{}}"#;
+        match classify_line("a", line).unwrap() {
+            WireMessage::IncomingRequest {
+                id,
+                id_key,
+                method,
+                raw,
+            } => {
+                assert_eq!(id, json!(42));
+                assert_eq!(id_key, "42");
+                assert_eq!(method, "session/request_permission");
+                assert!(raw.get("method").is_some());
+            }
+            other => panic!("expected incoming request, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn response_with_id_but_no_method_is_not_an_incoming_request() {
+        // 对 Merak 请求的响应：有 id 但绝无 method，仍归 Response 而非 IncomingRequest。
+        let line = r#"{"jsonrpc":"2.0","id":7,"result":{"ok":true}}"#;
+        match classify_line("a", line).unwrap() {
+            WireMessage::Response { id, .. } => assert_eq!(id, "7"),
+            other => panic!("expected response, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn incoming_request_preserves_string_id_and_builds_matching_response() {
+        let line = r#"{"jsonrpc":"2.0","id":"perm-9","method":"session/request_permission"}"#;
+        let WireMessage::IncomingRequest { id, .. } = classify_line("a", line).unwrap() else {
+            panic!("expected incoming request");
+        };
+        let response = build_response(&id, json!({ "outcome": "cancelled" }));
+        // 响应原样回显字符串 id、带 result、无 method。
+        assert_eq!(response["id"], json!("perm-9"));
+        assert_eq!(response["result"]["outcome"], json!("cancelled"));
+        assert!(response.get("method").is_none());
+        let encoded = encode_line("a", &response).unwrap();
+        let parsed: Value =
+            serde_json::from_str(encoded.trim_end_matches('\n')).expect("single-line json");
+        assert_eq!(parsed["jsonrpc"], json!("2.0"));
     }
 
     #[test]

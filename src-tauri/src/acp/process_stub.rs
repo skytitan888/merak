@@ -7,6 +7,7 @@
 //! 任何 spawn 尝试都返回 [`AcpRuntimeError::NotSupported`]，不静默成功。
 //! 协议状态机（`session.rs`）与成帧（`codec.rs`）平台无关，仍可在所有平台单测。
 
+use super::approval::PermissionService;
 use super::error::{AcpRuntimeError, AcpRuntimeResult};
 use super::spec::AgentLaunchSpec;
 
@@ -25,9 +26,14 @@ impl std::fmt::Debug for TokioAcpHost {
 impl TokioAcpHost {
     /// 始终失败关闭：当前平台不支持 ACP 进程托管。
     ///
+    /// `_permission` 仅为与 Windows 实现保持同签名，桩实现不消费。
+    ///
     /// # 错误
     /// 恒为 [`AcpRuntimeError::NotSupported`]。
-    pub async fn spawn(_spec: &AgentLaunchSpec) -> AcpRuntimeResult<Self> {
+    pub async fn spawn(
+        _spec: &AgentLaunchSpec,
+        _permission: Option<std::sync::Arc<PermissionService>>,
+    ) -> AcpRuntimeResult<Self> {
         Err(AcpRuntimeError::NotSupported)
     }
 }

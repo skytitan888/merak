@@ -22,7 +22,9 @@ use agent_client_protocol::v1::schema::{
 };
 use serde_json::Value;
 
-use super::codec::{build_request, classify_line, encode_line, extract_result, WireMessage};
+use super::codec::{
+    build_request, build_response, classify_line, encode_line, extract_result, WireMessage,
+};
 use super::error::{AcpRuntimeError, AcpRuntimeResult};
 
 /// 方法名字面常量（SDK 内常量多为 `pub(crate)`，这里按 ACP v1 规范显式声明）。
@@ -37,6 +39,21 @@ pub mod method {
     pub const SESSION_PROMPT: &str = "session/prompt";
     /// agent → client 的流式更新通知。
     pub const SESSION_UPDATE: &str = "sessionUpdate";
+    /// agent → client 的反向权限请求（M2S4）。
+    pub const SESSION_REQUEST_PERMISSION: &str = "session/request_permission";
+}
+
+/// 一条待异步裁决的 agent 反向权限请求（sync 状态机只入队，不阻塞等人工）。
+///
+/// 平台读任务经 [`AcpSession::drain_permission_requests`] 取出后，在锁外完成人工裁决，
+/// 再用 [`AcpSession::send_permission_response`] 回写 JSON-RPC 响应，避免持有状态机锁
+/// 等待可能很长的人工操作。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingPermission {
+    /// 对端请求的原始 JSON-RPC id（数字或字符串），响应时原样回显。
+    pub id: Value,
+    /// 解析后的 ACP 权限请求领域视图。
+    pub request: super::approval::AcpPermissionRequest,
 }
 
 /// 传输端口：把一行已编码 JSON-RPC 消息写进 agent 的 stdin，并由实现负责读取 stdout
@@ -79,6 +96,8 @@ pub struct AcpSession<T: AcpTransport> {
     session_id: Option<SessionId>,
     /// 已收到的 sessionUpdate 通知（保持到达顺序），供调用方在 prompt 后读取。
     updates: Vec<SessionNotification>,
+    /// agent 反向发来、待异步人工裁决的权限请求队列（M2S4）。
+    permission_inbox: Vec<PendingPermission>,
     /// 最近一次按 id 解出的响应 result（测试与调用方取用），生产主要靠方法返回值。
     last_result: Option<Value>,
     /// 传输是否已断（子进程 EOF/管道关闭）。断连后拒绝新请求并让在途请求失败关闭。
@@ -108,6 +127,7 @@ impl<T: AcpTransport> AcpSession<T> {
             pending: HashMap::new(),
             session_id: None,
             updates: Vec::new(),
+            permission_inbox: Vec::new(),
             last_result: None,
             disconnected: false,
         }
@@ -255,7 +275,82 @@ impl<T: AcpTransport> AcpSession<T> {
         match message {
             WireMessage::Response { id, raw } => self.handle_response(id, raw),
             WireMessage::Notification { method, raw } => self.handle_notification(method, raw),
+            WireMessage::IncomingRequest {
+                id, method, raw, ..
+            } => self.handle_incoming_request(id, method, raw),
         }
+    }
+
+    /// 处理 agent 反向发来的带 id 请求。
+    ///
+    /// 目前只识别 `session/request_permission`：强类型解析后入 `permission_inbox`，
+    /// 由平台读任务在锁外异步裁决并回写，状态机本身不阻塞、不持锁等人工。
+    /// 未知反向方法立即回 JSON-RPC method-not-found 错误，避免对端因等不到响应而永久挂起。
+    fn handle_incoming_request(
+        &mut self,
+        id: Value,
+        method: String,
+        raw: Value,
+    ) -> AcpRuntimeResult<()> {
+        match method.as_str() {
+            method::SESSION_REQUEST_PERMISSION => {
+                let params = raw.get("params").cloned().unwrap_or(Value::Null);
+                let request = super::approval::AcpPermissionRequest::from_params_value(
+                    &self.agent_id,
+                    &params,
+                )?;
+                self.permission_inbox
+                    .push(PendingPermission { id, request });
+                Ok(())
+            }
+            other => {
+                let error = serde_json::json!({
+                    "code": -32601,
+                    "message": format!("method not found: {other}"),
+                });
+                self.write_response(id, Value::Null, Some(error))
+            }
+        }
+    }
+
+    /// 取走并清空待裁决的权限请求（平台读任务在锁外消费，保持到达顺序）。
+    #[must_use]
+    pub fn drain_permission_requests(&mut self) -> Vec<PendingPermission> {
+        std::mem::take(&mut self.permission_inbox)
+    }
+
+    /// 把一条权限请求的裁决结果序列化为 ACP 响应并写回传输。
+    ///
+    /// `result` 由 `approval::permission_response_value` 生成；本方法只负责信封与成帧。
+    pub fn send_permission_response(&mut self, id: &Value, result: Value) -> AcpRuntimeResult<()> {
+        self.write_response(id.clone(), result, None)
+    }
+
+    /// 回写一个 JSON-RPC 响应信封：成功带 `result`，失败带 `error`（二者互斥）。
+    fn write_response(
+        &mut self,
+        id: Value,
+        result: Value,
+        error: Option<Value>,
+    ) -> AcpRuntimeResult<()> {
+        if self.disconnected {
+            return Err(AcpRuntimeError::Disconnected {
+                agent_id: self.agent_id.clone(),
+                detail: "transport is closed; cannot send response".to_string(),
+            });
+        }
+        let envelope = match error {
+            Some(error) => {
+                let mut object = serde_json::Map::new();
+                object.insert("jsonrpc".to_string(), Value::String("2.0".to_string()));
+                object.insert("id".to_string(), id);
+                object.insert("error".to_string(), error);
+                Value::Object(object)
+            }
+            None => build_response(&id, result),
+        };
+        let line = encode_line(&self.agent_id, &envelope)?;
+        self.transport.write_line(&line)
     }
 
     fn handle_response(&mut self, id: String, raw: Value) -> AcpRuntimeResult<()> {
@@ -314,7 +409,8 @@ impl<T: AcpTransport> AcpSession<T> {
                 self.updates.push(notification);
             }
             _ => {
-                // 前向兼容：未知通知（权限请求、模式变更等后续 Story 处理）忽略而不断连。
+                // 前向兼容：未知通知（模式变更等）忽略而不断连。反向请求（权限请求）带 id，
+                // 走 handle_incoming_request，不会进入本分支。
             }
         }
         Ok(())
@@ -495,5 +591,89 @@ mod tests {
         assert_eq!(err.code(), "acp.rpc_error");
         // 失败响应也已从在途表移除，且握手未完成。
         assert_eq!(session.handshake_state(), HandshakeState::Initializing);
+    }
+
+    // ---- M2S4：agent 反向权限请求的入队、回写与未知方法兜底 ----
+
+    fn permission_request_line(id: u32, tool: &str) -> String {
+        format!(
+            r#"{{"jsonrpc":"2.0","id":{id},"method":"session/request_permission","params":{{
+                "sessionId":"sess-1",
+                "toolCall":{{"toolCallId":"call-1","name":"{tool}","title":"approve"}},
+                "options":[
+                    {{"optionId":"allow-once","name":"Allow","kind":"allow_once"}},
+                    {{"optionId":"reject-once","name":"Reject","kind":"reject_once"}}
+                ]
+            }}}}"#
+        )
+    }
+
+    #[test]
+    fn reverse_permission_request_is_queued_not_treated_as_response() {
+        let mut session = new_session();
+        // id=50 不在在途表：旧实现会报 unmatched_response；新实现按 id+method 识别为反向请求。
+        session
+            .handle_line(&permission_request_line(50, "delete_file"))
+            .unwrap();
+        let pending = session.drain_permission_requests();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].id, json!(50));
+        assert_eq!(pending[0].request.tool_name.as_deref(), Some("delete_file"));
+        assert_eq!(pending[0].request.session_id, "sess-1");
+        // drain 后清空。
+        assert!(session.drain_permission_requests().is_empty());
+    }
+
+    #[test]
+    fn permission_response_is_written_with_matching_id_and_no_method() {
+        let mut session = new_session();
+        session
+            .handle_line(&permission_request_line(7, "read_file"))
+            .unwrap();
+        let pending = session.drain_permission_requests();
+        let result = super::super::approval::permission_response_value(
+            &pending[0].request,
+            crate::core::audit::PolicyDecision::Allow,
+        );
+        session
+            .send_permission_response(&pending[0].id, result)
+            .unwrap();
+        let written: Value =
+            serde_json::from_str(session.transport.last_written().trim_end_matches('\n')).unwrap();
+        assert_eq!(written["jsonrpc"], json!("2.0"));
+        assert_eq!(written["id"], json!(7));
+        assert!(
+            written.get("method").is_none(),
+            "response must have no method"
+        );
+        // result = RequestPermissionResponse{ outcome: <internally tagged> }，故多一层。
+        assert_eq!(written["result"]["outcome"]["outcome"], json!("selected"));
+        assert_eq!(
+            written["result"]["outcome"]["optionId"],
+            json!("allow-once")
+        );
+    }
+
+    #[test]
+    fn unknown_incoming_method_gets_method_not_found_response_not_hang() {
+        let mut session = new_session();
+        session
+            .handle_line(r#"{"jsonrpc":"2.0","id":9,"method":"session/future_thing","params":{}}"#)
+            .unwrap();
+        let written: Value =
+            serde_json::from_str(session.transport.last_written().trim_end_matches('\n')).unwrap();
+        assert_eq!(written["id"], json!(9));
+        assert_eq!(written["error"]["code"], json!(-32601));
+        // 未入权限队列。
+        assert!(session.drain_permission_requests().is_empty());
+    }
+
+    #[test]
+    fn malformed_permission_params_fail_closed_without_enqueuing() {
+        let mut session = new_session();
+        let bad = r#"{"jsonrpc":"2.0","id":3,"method":"session/request_permission","params":{}}"#;
+        let err = session.handle_line(bad).unwrap_err();
+        assert_eq!(err.code(), "acp.protocol_error");
+        assert!(session.drain_permission_requests().is_empty());
     }
 }

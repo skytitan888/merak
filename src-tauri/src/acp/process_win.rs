@@ -18,6 +18,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::{mpsc, Mutex};
 
+use super::approval::PermissionService;
 use super::error::{AcpRuntimeError, AcpRuntimeResult};
 use super::session::AcpSession;
 use super::spec::AgentLaunchSpec;
@@ -61,9 +62,16 @@ impl std::fmt::Debug for TokioAcpHost {
 impl TokioAcpHost {
     /// 按规格拉起子进程并装配读写任务与状态机。
     ///
+    /// `permission` 提供 `session/request_permission` 的策略裁决、人工通道与审计闭环。
+    /// 传 `None` 时反向权限请求失败关闭（默认拒绝），保证无安全装配时绝不静默放行——
+    /// 生产装配（M2S6）始终注入真实 [`PermissionService`]。
+    ///
     /// # 错误
     /// 进程创建失败返回 [`AcpRuntimeError::Spawn`]；管道缺失按 IO 错误处理。
-    pub async fn spawn(spec: &AgentLaunchSpec) -> AcpRuntimeResult<Self> {
+    pub async fn spawn(
+        spec: &AgentLaunchSpec,
+        permission: Option<Arc<PermissionService>>,
+    ) -> AcpRuntimeResult<Self> {
         let mut command = Command::new(&spec.command);
         command.args(&spec.args);
         if let Some(cwd) = &spec.cwd {
@@ -101,7 +109,7 @@ impl TokioAcpHost {
         )));
 
         spawn_writer(write_rx, stdin);
-        spawn_reader(stdout, Arc::clone(&session));
+        spawn_reader(stdout, Arc::clone(&session), permission);
 
         Ok(Self {
             agent_id: spec.agent_id.clone(),
@@ -162,7 +170,15 @@ fn spawn_writer(mut rx: mpsc::Receiver<String>, mut stdin: ChildStdin) {
 }
 
 /// 后台读任务：按行读 stdout，每行喂入共享状态机；读到 EOF/错误即终止并标记断连。
-fn spawn_reader(stdout: ChildStdout, session: Arc<Mutex<AcpSession<ChannelTransport>>>) {
+///
+/// 反向权限请求（`session/request_permission`）由状态机入队，读任务在**状态机锁外**排空：
+/// 人工裁决可能长时间 await，锁只覆盖极短的 drain/回写，绝不阻塞后续帧解析。无权限服务时
+/// 这些请求失败关闭（默认拒绝响应），避免 agent 永久挂起或被静默放行。
+fn spawn_reader(
+    stdout: ChildStdout,
+    session: Arc<Mutex<AcpSession<ChannelTransport>>>,
+    permission: Option<Arc<PermissionService>>,
+) {
     tokio::spawn(async move {
         let mut reader = BufReader::new(stdout);
         let mut line = String::new();
@@ -175,9 +191,24 @@ fn spawn_reader(stdout: ChildStdout, session: Arc<Mutex<AcpSession<ChannelTransp
                     if trimmed.is_empty() {
                         continue;
                     }
-                    let mut guard = session.lock().await;
-                    // 协议解析错误不杀读循环：单行坏数据吞掉并继续，错误可由调用方观测。
-                    let _ = guard.handle_line(trimmed);
+                    // 1. 极短锁内喂帧；反向权限请求仅入队，不做任何可能 await 人工的工作。
+                    let pending = {
+                        let mut guard = session.lock().await;
+                        // 协议解析错误不杀读循环：单行坏数据吞掉并继续，错误可由调用方观测。
+                        let _ = guard.handle_line(trimmed);
+                        guard.drain_permission_requests()
+                    };
+
+                    // 2. 锁外逐条裁决并回写（service.handle 内部 await 人工通道）。
+                    for item in pending {
+                        let result = match &permission {
+                            Some(service) => service.handle(&item.request).await,
+                            // 无安全装配：失败关闭，回 cancelled 让 agent 中止而非挂起。
+                            None => super::approval::denied_response_value(),
+                        };
+                        let mut guard = session.lock().await;
+                        let _ = guard.send_permission_response(&item.id, result);
+                    }
                 }
                 Err(_) => break,
             }

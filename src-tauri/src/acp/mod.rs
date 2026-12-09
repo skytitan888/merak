@@ -13,6 +13,7 @@
 //! 设计边界：只借 `agent-client-protocol` crate 的 serde 协议类型（no-default-features，
 //! 不引入其 async-std 传输/连接层），传输与进程托管复用 Merak 自家 tokio 与 mcp 范式。
 
+pub mod approval;
 pub mod codec;
 pub mod error;
 pub mod session;
