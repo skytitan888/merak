@@ -89,6 +89,12 @@ rmcp = { version = "3.10.0", default-features = false, features = [
   "client",
   "transport-child-process",
 ] }
+# M2S2：Agent Client Protocol（Zed 主导，JSON-RPC over stdio）官方 Rust SDK，只用其协议
+# 消息类型/serde schema。刻意 default-features=false：它的 process/stdio feature 拖的是
+# async-std 生态（async-io/async-process/blocking/rustix），与本仓 tokio 运行时冲突；
+# 传输与进程托管复用 mcp/stdio.rs 的 tokio process + 换行成帧，不引第二套 async 运行时
+# （见 ADR-0061 决策③、ADR-0062）。MSRV 1.88 与本仓对齐，许可 Apache-2.0。
+agent-client-protocol = { version = "5.7.0", default-features = false }
 # E1S6：结构化日志 facade 与统一错误派生。版本对齐 Cargo.lock 既有传递版本（离线可编译，
 # 本地 registry 缓存已含）。刻意不引 tracing-subscriber/tracing-appender：本机离线拉取有
 # TLS/安全软件风险，改为自研轻量 Subscriber + 按天滚动 writer（见 core/logging.rs 与 ADR-0016）。

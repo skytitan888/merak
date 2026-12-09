@@ -1,22 +1,23 @@
 # 第三方依赖许可汇总（Third-Party License Report）
 
-> 由 `scripts/gen-license-report.mjs` 生成于 2026-11-26，可重复运行。
+> 由 `scripts/gen-license-report.mjs` 生成于 2026-12-09，可重复运行。
 > 项目自身代码以 MIT 许可发布，见根目录 [LICENSE](../LICENSE) 与 [ADR-0002](../docs/adr/0002-open-core-dual-licensing.md)。
 
-本文件汇总构建依赖图中的第三方包：Rust crates.io 依赖 **547** 个，
-前端 npm 依赖 **401** 个（已按 name@version 去重）。
+本文件汇总构建依赖图中的第三方包：Rust crates.io 依赖 **566** 个，
+前端 npm 依赖 **405** 个（已按 name@version 去重）。
 
 ## 许可计数（前端）
 
 | SPDX 许可         | 包数 |
 | ----------------- | ---: |
-| MIT               |  341 |
+| MIT               |  340 |
+| Apache-2.0        |   22 |
 | ISC               |   21 |
-| Apache-2.0        |   19 |
 | BSD-2-Clause      |    8 |
 | BSD-3-Clause      |    4 |
 | Apache-2.0 OR MIT |    3 |
 | BlueOak-1.0.0     |    3 |
+| MPL-2.0           |    2 |
 | CC-BY-4.0         |    1 |
 | Python-2.0        |    1 |
 
@@ -29,6 +30,9 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | --------------------------------- | ----------------------------- | ----------- |
 | adler2                            | 2.0.1                         | NOASSERTION |
 | aes                               | 0.9.4                         | NOASSERTION |
+| agent-client-protocol             | 5.7.0                         | NOASSERTION |
+| agent-client-protocol-derive      | 5.7.0                         | NOASSERTION |
+| agent-client-protocol-schema      | 1.23.1                        | NOASSERTION |
 | aho-corasick                      | 1.1.5                         | NOASSERTION |
 | alloc-no-stdlib                   | 3.0.0                         | NOASSERTION |
 | alloc-stdlib                      | 0.3.0                         | NOASSERTION |
@@ -89,6 +93,7 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | combine                           | 4.6.9                         | NOASSERTION |
 | concurrent-queue                  | 2.5.0                         | NOASSERTION |
 | const-oid                         | 0.10.3                        | NOASSERTION |
+| convert_case                      | 0.10.0                        | NOASSERTION |
 | cookie                            | 0.18.2                        | NOASSERTION |
 | core-foundation                   | 0.10.1                        | NOASSERTION |
 | core-foundation-sys               | 0.8.7                         | NOASSERTION |
@@ -122,7 +127,7 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | dlopen2                           | 0.8.2                         | NOASSERTION |
 | dlopen2_derive                    | 0.4.3                         | NOASSERTION |
 | dom_query                         | 0.28.0                        | NOASSERTION |
-| dom_query                         | 0.29.0                        | NOASSERTION |
+| dom_query                         | 0.30.0                        | NOASSERTION |
 | dpi                               | 0.1.2                         | NOASSERTION |
 | dtoa                              | 1.0.11                        | NOASSERTION |
 | dtoa-short                        | 0.3.5                         | NOASSERTION |
@@ -143,7 +148,9 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | fastrand                          | 2.5.0                         | NOASSERTION |
 | fdeflate                          | 0.3.7                         | NOASSERTION |
 | field-offset                      | 0.3.6                         | NOASSERTION |
+| filetime                          | 0.2.30                        | NOASSERTION |
 | find-msvc-tools                   | 0.1.15                        | NOASSERTION |
+| fixedbitset                       | 0.5.9                         | NOASSERTION |
 | flate2                            | 1.1.11                        | NOASSERTION |
 | fnv                               | 1.0.7                         | NOASSERTION |
 | foldhash                          | 0.2.0                         | NOASSERTION |
@@ -153,6 +160,7 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | form_urlencoded                   | 1.2.2                         | NOASSERTION |
 | futures                           | 0.3.34                        | NOASSERTION |
 | futures-channel                   | 0.3.34                        | NOASSERTION |
+| futures-concurrency               | 7.7.1                         | NOASSERTION |
 | futures-core                      | 0.3.34                        | NOASSERTION |
 | futures-executor                  | 0.3.34                        | NOASSERTION |
 | futures-io                        | 0.3.34                        | NOASSERTION |
@@ -182,7 +190,7 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | gtk3-macros                       | 0.18.2                        | NOASSERTION |
 | h2                                | 0.4.20                        | NOASSERTION |
 | hashbrown                         | 0.12.3                        | NOASSERTION |
-| hashbrown                         | 0.17.1                        | NOASSERTION |
+| hashbrown                         | 0.17.2                        | NOASSERTION |
 | hashlink                          | 0.12.2                        | NOASSERTION |
 | heck                              | 0.4.1                         | NOASSERTION |
 | heck                              | 0.5.0                         | NOASSERTION |
@@ -256,6 +264,7 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | memchr                            | 2.8.3                         | NOASSERTION |
 | memoffset                         | 0.9.1                         | NOASSERTION |
 | mime                              | 0.3.18                        | NOASSERTION |
+| minisign-verify                   | 0.3.0                         | NOASSERTION |
 | miniz_oxide                       | 0.8.9                         | NOASSERTION |
 | miniz_oxide                       | 0.9.1                         | NOASSERTION |
 | mio                               | 1.2.5                         | NOASSERTION |
@@ -289,6 +298,7 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | objc2-exception-helper            | 0.1.1                         | NOASSERTION |
 | objc2-foundation                  | 0.3.2                         | NOASSERTION |
 | objc2-io-surface                  | 0.3.2                         | NOASSERTION |
+| objc2-osa-kit                     | 0.3.2                         | NOASSERTION |
 | objc2-quartz-core                 | 0.3.2                         | NOASSERTION |
 | objc2-ui-kit                      | 0.3.2                         | NOASSERTION |
 | objc2-user-notifications          | 0.3.2                         | NOASSERTION |
@@ -297,6 +307,7 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | openssl-probe                     | 0.2.2                         | NOASSERTION |
 | option-ext                        | 0.2.0                         | NOASSERTION |
 | ordered-stream                    | 0.2.0                         | NOASSERTION |
+| osakit                            | 0.3.1                         | NOASSERTION |
 | pango                             | 0.18.3                        | NOASSERTION |
 | pango-sys                         | 0.18.0                        | NOASSERTION |
 | parking                           | 2.2.1                         | NOASSERTION |
@@ -315,6 +326,8 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | phf_macros                        | 0.14.0                        | NOASSERTION |
 | phf_shared                        | 0.13.1                        | NOASSERTION |
 | phf_shared                        | 0.14.0                        | NOASSERTION |
+| pin-project                       | 1.2.0                         | NOASSERTION |
+| pin-project-internal              | 1.2.0                         | NOASSERTION |
 | pin-project-lite                  | 0.2.17                        | NOASSERTION |
 | piper                             | 0.2.5                         | NOASSERTION |
 | pkg-config                        | 0.3.34                        | NOASSERTION |
@@ -394,7 +407,7 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | servo_arc                         | 0.4.3                         | NOASSERTION |
 | servo_arc                         | 0.5.0                         | NOASSERTION |
 | sha2                              | 0.10.9                        | NOASSERTION |
-| sha2                              | 0.11.1                        | NOASSERTION |
+| sha2                              | 0.11.2                        | NOASSERTION |
 | shlex                             | 2.0.1                         | NOASSERTION |
 | signal-hook-registry              | 1.4.8                         | NOASSERTION |
 | simd_cesu8                        | 1.2.0                         | NOASSERTION |
@@ -420,6 +433,8 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | string_cache_codegen              | 0.6.1                         | NOASSERTION |
 | string_cache_codegen              | 0.11.2                        | NOASSERTION |
 | strsim                            | 0.11.1                        | NOASSERTION |
+| strum                             | 0.28.0                        | NOASSERTION |
+| strum_macros                      | 0.28.0                        | NOASSERTION |
 | subtle                            | 2.6.1                         | NOASSERTION |
 | swift-rs                          | 1.0.9                         | NOASSERTION |
 | syn                               | 1.0.109                       | NOASSERTION |
@@ -428,18 +443,21 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | sync_wrapper                      | 1.0.2                         | NOASSERTION |
 | synstructure                      | 0.14.0                        | NOASSERTION |
 | system-deps                       | 6.2.2                         | NOASSERTION |
-| tao                               | 0.37.2                        | NOASSERTION |
+| tao                               | 0.37.3                        | NOASSERTION |
 | tao-macros                        | 0.1.4                         | NOASSERTION |
+| tar                               | 0.4.46                        | NOASSERTION |
 | target-lexicon                    | 0.12.16                       | NOASSERTION |
 | tauri                             | 2.12.6                        | NOASSERTION |
 | tauri-build                       | 2.7.5                         | NOASSERTION |
-| tauri-codegen                     | 2.7.5                         | NOASSERTION |
-| tauri-macros                      | 2.7.5                         | NOASSERTION |
-| tauri-runtime                     | 2.12.3                        | NOASSERTION |
-| tauri-runtime-wry                 | 2.12.4                        | NOASSERTION |
+| tauri-codegen                     | 2.7.6                         | NOASSERTION |
+| tauri-macros                      | 2.7.6                         | NOASSERTION |
+| tauri-plugin                      | 2.7.4                         | NOASSERTION |
+| tauri-plugin-updater              | 2.14.1                        | NOASSERTION |
+| tauri-runtime                     | 2.12.4                        | NOASSERTION |
+| tauri-runtime-wry                 | 2.12.5                        | NOASSERTION |
 | tauri-specta                      | 2.0.0-rc.29                   | NOASSERTION |
 | tauri-specta-macros               | 2.0.0-rc.29                   | NOASSERTION |
-| tauri-utils                       | 2.10.3                        | NOASSERTION |
+| tauri-utils                       | 2.10.4                        | NOASSERTION |
 | tauri-winres                      | 0.3.7                         | NOASSERTION |
 | tempfile                          | 3.27.0                        | NOASSERTION |
 | tendril                           | 0.5.1                         | NOASSERTION |
@@ -458,13 +476,13 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | tokio-stream                      | 0.1.19                        | NOASSERTION |
 | tokio-util                        | 0.7.20                        | NOASSERTION |
 | toml                              | 0.8.2                         | NOASSERTION |
-| toml                              | 1.2.1+spec-1.1.0              | NOASSERTION |
+| toml                              | 1.2.3+spec-1.1.0              | NOASSERTION |
 | toml_datetime                     | 0.6.3                         | NOASSERTION |
 | toml_datetime                     | 1.1.3+spec-1.1.0              | NOASSERTION |
 | toml_edit                         | 0.19.15                       | NOASSERTION |
 | toml_edit                         | 0.20.2                        | NOASSERTION |
-| toml_edit                         | 0.25.19+spec-1.1.0            | NOASSERTION |
-| toml_parser                       | 1.1.5+spec-1.1.0              | NOASSERTION |
+| toml_edit                         | 0.25.21+spec-1.1.0            | NOASSERTION |
+| toml_parser                       | 1.1.7+spec-1.1.0              | NOASSERTION |
 | toml_writer                       | 1.2.0+spec-1.1.0              | NOASSERTION |
 | tower                             | 0.5.3                         | NOASSERTION |
 | tower-http                        | 0.6.11                        | NOASSERTION |
@@ -480,6 +498,7 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | uds_windows                       | 1.2.1                         | NOASSERTION |
 | unicode-ident                     | 1.0.27                        | NOASSERTION |
 | unicode-segmentation              | 1.13.3                        | NOASSERTION |
+| unicode-xid                       | 0.2.6                         | NOASSERTION |
 | untrusted                         | 0.9.0                         | NOASSERTION |
 | url                               | 2.5.8                         | NOASSERTION |
 | urlpattern                        | 0.6.0                         | NOASSERTION |
@@ -555,7 +574,8 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | winreg                            | 0.56.0                        | NOASSERTION |
 | wit-bindgen                       | 0.57.1                        | NOASSERTION |
 | writeable                         | 0.6.4                         | NOASSERTION |
-| wry                               | 0.57.2                        | NOASSERTION |
+| wry                               | 0.57.4                        | NOASSERTION |
+| xattr                             | 1.7.0                         | NOASSERTION |
 | yoke                              | 0.8.4                         | NOASSERTION |
 | yoke-derive                       | 0.8.4                         | NOASSERTION |
 | zbus                              | 5.19.0                        | NOASSERTION |
@@ -580,6 +600,7 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | 包                                                | 版本         | SPDX              |
 | ------------------------------------------------- | ------------ | ----------------- |
 | @adobe/css-tools                                  | 4.5.0        | MIT               |
+| @axe-core/playwright                              | 4.14.1       | MPL-2.0           |
 | @babel/code-frame                                 | 7.29.7       | MIT               |
 | @babel/compat-data                                | 7.29.7       | MIT               |
 | @babel/core                                       | 7.29.13      | MIT               |
@@ -626,7 +647,6 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | @eslint/config-helpers                            | 0.4.2        | Apache-2.0        |
 | @eslint/core                                      | 0.17.0       | Apache-2.0        |
 | @eslint/eslintrc                                  | 3.3.7        | MIT               |
-| @eslint/js                                        | 10.0.1       | MIT               |
 | @eslint/js                                        | 9.39.5       | MIT               |
 | @eslint/object-schema                             | 2.1.7        | Apache-2.0        |
 | @eslint/plugin-kit                                | 0.4.1        | Apache-2.0        |
@@ -642,6 +662,7 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | @jridgewell/resolve-uri                           | 3.1.3        | MIT               |
 | @jridgewell/sourcemap-codec                       | 1.6.0        | MIT               |
 | @jridgewell/trace-mapping                         | 0.3.31       | MIT               |
+| @playwright/test                                  | 1.65.1       | Apache-2.0        |
 | @rolldown/pluginutils                             | 1.0.0-rc.3   | MIT               |
 | @rollup/rollup-win32-x64-gnu                      | 4.68.5       | MIT               |
 | @rollup/rollup-win32-x64-msvc                     | 4.68.5       | MIT               |
@@ -700,6 +721,7 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | aria-query                                        | 5.3.0        | Apache-2.0        |
 | aria-query                                        | 5.3.2        | Apache-2.0        |
 | assertion-error                                   | 2.0.1        | MIT               |
+| axe-core                                          | 4.14.1       | MPL-2.0           |
 | bail                                              | 2.0.2        | MIT               |
 | balanced-match                                    | 1.0.2        | MIT               |
 | balanced-match                                    | 4.0.4        | MIT               |
@@ -895,6 +917,8 @@ Cargo.lock 不内联许可字段，下表 SPDX 列统一标 `NOASSERTION`；发�
 | path-key                                          | 3.1.1        | MIT               |
 | picocolors                                        | 1.1.1        | ISC               |
 | picomatch                                         | 4.0.7        | MIT               |
+| playwright                                        | 1.65.1       | Apache-2.0        |
+| playwright-core                                   | 1.65.1       | Apache-2.0        |
 | postcss                                           | 8.5.33       | MIT               |
 | prelude-ls                                        | 1.2.1        | MIT               |
 | prettier                                          | 3.10.1       | MIT               |
