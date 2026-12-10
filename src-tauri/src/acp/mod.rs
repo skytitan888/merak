@@ -18,6 +18,7 @@ pub mod codec;
 pub mod error;
 pub mod session;
 pub mod spec;
+pub mod timeline;
 
 #[cfg(windows)]
 mod process_win;
@@ -32,3 +33,4 @@ pub use process_stub::TokioAcpHost;
 pub use error::{AcpRuntimeError, AcpRuntimeResult};
 pub use session::{AcpSession, AcpTransport};
 pub use spec::AgentLaunchSpec;
+pub use timeline::AcpTimelineBridge;

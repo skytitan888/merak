@@ -183,6 +183,40 @@ impl TimelineEmitter {
         });
     }
 
+    /// 构造并发射任意类别节点，由发射器分配全局单调 seq，返回发出的节点。
+    ///
+    /// 供 ACP 桥接器（M2S5）这类需要 plan/observation/artifact 全类别、又要共享同一 seq
+    /// 空间的生产者使用；`emit_tool` 是它在 Tool 类别上的历史特化。返回值让调用方缓存
+    /// seq/startedAt 以便同 id 终态 upsert。
+    #[allow(clippy::too_many_arguments)]
+    pub fn emit_node(
+        &self,
+        id: impl Into<String>,
+        session_id: impl Into<String>,
+        kind: TimelineNodeKind,
+        status: TimelineNodeStatus,
+        title: impl Into<String>,
+        started_at: u64,
+        duration_ms: u64,
+        source: impl Into<String>,
+        detail: Option<String>,
+    ) -> TimelineNode {
+        let node = TimelineNode::new(
+            id,
+            session_id,
+            kind,
+            status,
+            title,
+            self.next_seq(),
+            started_at,
+            duration_ms,
+            source,
+            detail,
+        );
+        self.emit(node.clone());
+        node
+    }
+
     /// 构造并发射一个工具调用节点，返回发出的节点（便于调用方在终态复用时拿 seq/时间）。
     #[allow(clippy::too_many_arguments)]
     pub fn emit_tool(
