@@ -76,8 +76,13 @@ pub fn run() {
     // E3S6：进程内事件总线，Arc 共享给命令/未来 provider 与 MCP 模块发布领域事件。
     let event_bus = Arc::new(EventBus::new());
 
+    // M2S9：多 agent 看板注册表。事件溯源状态机，生命周期事件经同一 event_bus 投影为
+    // board:status 频道；作为 managed state 供 get_board_snapshot 命令注入。
+    let board_registry = Arc::new(crate::orchestr::BoardRegistry::new(Arc::clone(&event_bus)));
+
     tauri::Builder::default()
         .manage(Arc::clone(&event_bus))
+        .manage(board_registry)
         // M1S5：注册 updater 插件以启用构建期 .sig 签名产物（pubkey 读 tauri.conf.json 的
         // plugins.updater）。M1 仅做构建期签名，不写运行时检查更新逻辑，故不授 updater capability。
         .plugin(tauri_plugin_updater::Builder::new().build())

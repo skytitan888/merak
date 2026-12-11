@@ -57,6 +57,15 @@ pub enum DomainEvent {
         status: String,
         detail: Option<String>,
     },
+    /// `board:status`：多 agent 看板快照（M2S9）。payload 为已序列化的
+    /// `orchestr::board::BoardSnapshot`（camelCase JSON 字符串）。
+    ///
+    /// 与 timeline/audit 同构：core 总线不反向依赖顶层 `orchestr` 模块（否则与
+    /// orchestr→core 单向依赖成环），故只携带字符串，强类型 DTO 转换集中在 ipc 层。
+    BoardStatus {
+        board_id: String,
+        snapshot_json: String,
+    },
 }
 
 /// 订阅回调：共享所有权，使派发快照可廉价克隆（见 [`EventBus::publish`]）。

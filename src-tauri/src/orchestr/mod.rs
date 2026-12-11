@@ -12,11 +12,16 @@
 //! 失败隔离是本层的核心约定：单 run 的执行失败落 [`types::RunOutcome`] 而非整体 `Err`，
 //! 一个 run 失败不拖垮兄弟 run。
 
+pub mod board;
 pub mod error;
 pub mod executor;
 pub mod orchestrator;
 pub mod types;
 
+pub use board::{
+    BoardAggregator, BoardClock, BoardCounts, BoardError, BoardLifecycleEvent, BoardRegistry,
+    BoardResult, BoardRun, BoardSnapshot,
+};
 pub use error::{OrchestrError, OrchestrResult};
 pub use executor::{AgentExecutor, CancelGate, Canceller, ExecutorError};
 pub use orchestrator::Orchestrator;

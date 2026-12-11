@@ -49,17 +49,18 @@ use crate::mcp::{
     ApprovalRegistry, ApprovalResolveOutcome, McpConnectionStatus, McpHub,
     PendingApproval as DomainPendingApproval,
 };
+use crate::orchestr::BoardRegistry as DomainBoardRegistry;
 use crate::providers::error::ProviderError;
 
 use super::types::{
-    AppConfig, AppError, ApprovalMode, AuditAction, AuditEvent, AuditExportResult,
-    AuditQueryFilter, ChatMessage, CheckpointDetail, CheckpointSummary, ConnectionTestResult,
-    DirectoryRollbackResult, DirectorySnapshotSummary, HotkeyInput, LanguageInput, LocalGrantInput,
-    LocalGrantView, McpServerConfig, McpServerInput, McpServerStatus, McpServerView, McpStatusItem,
-    McpTool, McpToolCallResult, MessagePage, MessagePageInput, MessageRole, PendingApproval,
-    PolicyDecision, PrivacyToggleInput, ProviderInfo, ProviderInput, ProviderKind, ProviderModel,
-    RollbackResult, SecretWrite, SessionArchiveScopeDto, SessionSummary, ThemePreference,
-    TrustedToolGrant,
+    board_snapshot_to_dto, AppConfig, AppError, ApprovalMode, AuditAction, AuditEvent,
+    AuditExportResult, AuditQueryFilter, BoardSnapshot as BoardSnapshotDto, ChatMessage,
+    CheckpointDetail, CheckpointSummary, ConnectionTestResult, DirectoryRollbackResult,
+    DirectorySnapshotSummary, HotkeyInput, LanguageInput, LocalGrantInput, LocalGrantView,
+    McpServerConfig, McpServerInput, McpServerStatus, McpServerView, McpStatusItem, McpTool,
+    McpToolCallResult, MessagePage, MessagePageInput, MessageRole, PendingApproval, PolicyDecision,
+    PrivacyToggleInput, ProviderInfo, ProviderInput, ProviderKind, ProviderModel, RollbackResult,
+    SecretWrite, SessionArchiveScopeDto, SessionSummary, ThemePreference, TrustedToolGrant,
 };
 
 /// E3S1 阶段未实现命令的统一错误码；实现落地后替换为领域错误。
@@ -1598,6 +1599,17 @@ pub struct McpStatusEvent {
     pub detail: Option<String>,
 }
 
+/// `board:status`：多 agent 看板快照事件（M2S9）。
+///
+/// core 总线以 JSON 字符串发布（不反向依赖 orchestr），桥接层反序列化为领域快照再转
+/// 强类型 DTO；一条坏投影不打断主流程，降级为日志（同 audit 桥的失败关闭纪律）。
+/// `seq` 单调递增，前端据此检测事件缺口/乱序并在重连后用快照命令对账。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardStatusEvent {
+    pub snapshot: BoardSnapshotDto,
+}
+
 // ───────────────────────── system 域（E2S7：tray 驻留 / 全局快捷键） ─────────────────────────
 
 /// 唤起并聚焦主窗口。前端在快捷键提示、tray 相关 UI 中可显式调用；
@@ -1617,6 +1629,26 @@ pub fn show_main_window(app: tauri::AppHandle) -> Result<(), AppError> {
 #[specta::specta]
 pub fn register_hotkey(manager: State<'_, HotkeyManager>) -> Result<String, AppError> {
     Ok(manager.current_wire())
+}
+
+/// 读取某看板的最新聚合快照（M2S9）。
+///
+/// 事件之外的轮询/重连对账兜底：前端正常经 `board:status` 事件增量更新，断连后用本命令
+/// 按 boardId 拉权威快照、以 `seq` 校准本地状态。板尚未创建（无任何生命周期事件）时返回
+/// 稳定错误码 `board.not_found`，由前端区分「未开始」与「空板」。
+#[tauri::command]
+#[specta::specta]
+pub fn get_board_snapshot(
+    board_id: String,
+    registry: State<'_, DomainBoardRegistry>,
+) -> Result<BoardSnapshotDto, AppError> {
+    registry
+        .snapshot(&board_id)
+        .map(board_snapshot_to_dto)
+        .ok_or_else(|| AppError {
+            code: "board.not_found".to_string(),
+            message: format!("no board registered for board_id {board_id}"),
+        })
 }
 
 /// 在命令定义模块内完成登记。
@@ -1681,6 +1713,7 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             store_secret,
             show_main_window,
             register_hotkey,
+            get_board_snapshot,
         ])
         .events(collect_events![
             StreamChunkEvent,
@@ -1690,6 +1723,7 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             ApprovalRequestEvent,
             AuditEventEvent,
             McpStatusEvent,
+            BoardStatusEvent,
         ])
 }
 
@@ -1767,6 +1801,23 @@ pub fn emit_domain_event(app: &tauri::AppHandle, event: &DomainEvent) {
             detail: detail.clone(),
         }
         .emit(app),
+        DomainEvent::BoardStatus {
+            board_id: _,
+            snapshot_json,
+        } => {
+            // core 总线只携带 JSON 字符串（不反向依赖 orchestr，避模块环）。这里反序列化回
+            // 领域快照再走唯一转换函数进强类型频道。坏投影只降级日志，不打断主流程（同 Audit 臂）。
+            match serde_json::from_str::<crate::orchestr::BoardSnapshot>(snapshot_json) {
+                Ok(snapshot) => BoardStatusEvent {
+                    snapshot: board_snapshot_to_dto(snapshot),
+                }
+                .emit(app),
+                Err(err) => {
+                    tracing::warn!(error = %err, "eventbus bridge: skip malformed board event");
+                    return;
+                }
+            }
+        }
     };
     if let Err(err) = result {
         // 前端无监听者时 emit 也可能报错；总线不因此中断，E1S6 起经 tracing 记录。

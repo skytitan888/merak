@@ -502,6 +502,102 @@ pub struct SecretWrite {
     pub value: String,
 }
 
+// ───────────────────────── board 域（M2S9 多 agent 看板） ─────────────────────────
+
+/// 看板单 run 的执行状态（领域 `orchestr::types::RunStatus` 的 IPC 投影，snake_case 线值）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum BoardRunStatus {
+    Queued,
+    Running,
+    Succeeded,
+    Failed,
+    Cancelled,
+}
+
+impl From<crate::orchestr::RunStatus> for BoardRunStatus {
+    fn from(value: crate::orchestr::RunStatus) -> Self {
+        match value {
+            crate::orchestr::RunStatus::Queued => BoardRunStatus::Queued,
+            crate::orchestr::RunStatus::Running => BoardRunStatus::Running,
+            crate::orchestr::RunStatus::Succeeded => BoardRunStatus::Succeeded,
+            crate::orchestr::RunStatus::Failed => BoardRunStatus::Failed,
+            crate::orchestr::RunStatus::Cancelled => BoardRunStatus::Cancelled,
+        }
+    }
+}
+
+/// 看板单 run 投影（执行状态 + 正交审批标记 + 时间戳）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardRun {
+    pub run_id: String,
+    pub agent_id: String,
+    pub status: BoardRunStatus,
+    pub waiting_approval: bool,
+    pub created_at: f64,
+    pub updated_at: f64,
+}
+
+/// 看板五态计数（待审批独立，因与执行状态正交）。
+///
+/// 计数在 IPC 边界用 `u32` 而非 `usize`：specta 禁止导出 bigint 风格类型（JS Number 仅
+/// 53 位精度），领域层仍用 `usize`，转换函数以 `as u32` 收窄（看板规模远低于 u32 上限）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardCounts {
+    pub queued: u32,
+    pub running: u32,
+    pub waiting_approval: u32,
+    pub succeeded: u32,
+    pub failed: u32,
+    pub cancelled: u32,
+}
+
+/// 完整看板快照 DTO（事件流折叠投影，前端可整包替换本地状态）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardSnapshot {
+    pub board_id: String,
+    /// 单调递增投影序号，前端据此检测缺口/乱序并做重放对账。
+    pub seq: u32,
+    pub runs: Vec<BoardRun>,
+    pub counts: BoardCounts,
+    pub total: u32,
+    pub all_terminal: bool,
+}
+
+/// 领域看板快照 → IPC DTO（逐字段映射，传输类型不进 core/orchestr）。
+#[must_use]
+pub fn board_snapshot_to_dto(snapshot: crate::orchestr::BoardSnapshot) -> BoardSnapshot {
+    BoardSnapshot {
+        board_id: snapshot.board_id,
+        seq: snapshot.seq,
+        runs: snapshot
+            .runs
+            .into_iter()
+            .map(|run| BoardRun {
+                run_id: run.run_id,
+                agent_id: run.agent_id,
+                status: run.status.into(),
+                waiting_approval: run.waiting_approval,
+                created_at: run.created_at,
+                updated_at: run.updated_at,
+            })
+            .collect(),
+        counts: BoardCounts {
+            queued: snapshot.counts.queued as u32,
+            running: snapshot.counts.running as u32,
+            waiting_approval: snapshot.counts.waiting_approval as u32,
+            succeeded: snapshot.counts.succeeded as u32,
+            failed: snapshot.counts.failed as u32,
+            cancelled: snapshot.counts.cancelled as u32,
+        },
+        total: snapshot.total as u32,
+        all_terminal: snapshot.all_terminal,
+    }
+}
+
 // ───────────────────────── 统一错误 ─────────────────────────
 
 /// 跨 IPC 边界的结构化错误。命令返回 `Result<T, AppError>`，

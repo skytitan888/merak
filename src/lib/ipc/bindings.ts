@@ -144,12 +144,21 @@ export const commands = {
 	 *  规范化线格式（FFI 注册失败时仍返回配置值），供前端设置页回显。
 	 */
 	registerHotkey: (options?: InvokeOptions) => __TAURI_INVOKE<string>("register_hotkey", undefined, options),
+	/**
+	 *  读取某看板的最新聚合快照（M2S9）。
+	 * 
+	 *  事件之外的轮询/重连对账兜底：前端正常经 `board:status` 事件增量更新，断连后用本命令
+	 *  按 boardId 拉权威快照、以 `seq` 校准本地状态。板尚未创建（无任何生命周期事件）时返回
+	 *  稳定错误码 `board.not_found`，由前端区分「未开始」与「空板」。
+	 */
+	getBoardSnapshot: (boardId: string, options?: InvokeOptions) => __TAURI_INVOKE<BoardSnapshot>("get_board_snapshot", { boardId }, options),
 };
 
 /** Events */
 export const events = {
 	approvalRequestEvent: makeEvent<ApprovalRequestEvent, ApprovalRequestEvent>("approval-request-event"),
 	auditEventEvent: makeEvent<AuditEventEvent_Serialize, AuditEventEvent_Deserialize>("audit-event-event"),
+	boardStatusEvent: makeEvent<BoardStatusEvent, BoardStatusEvent>("board-status-event"),
 	mcpStatusEvent: makeEvent<McpStatusEvent_Serialize, McpStatusEvent_Deserialize>("mcp-status-event"),
 	streamChunkEvent: makeEvent<StreamChunkEvent, StreamChunkEvent>("stream-chunk-event"),
 	streamDoneEvent: makeEvent<StreamDoneEvent, StreamDoneEvent>("stream-done-event"),
@@ -314,6 +323,56 @@ export type AuditQueryFilter_Serialize = {
 	untilMs: number | null,
 	action: string | null,
 	sessionId: string | null,
+};
+
+/**
+ *  看板五态计数（待审批独立，因与执行状态正交）。
+ * 
+ *  计数在 IPC 边界用 `u32` 而非 `usize`：specta 禁止导出 bigint 风格类型（JS Number 仅
+ *  53 位精度），领域层仍用 `usize`，转换函数以 `as u32` 收窄（看板规模远低于 u32 上限）。
+ */
+export type BoardCounts = {
+	queued: number,
+	running: number,
+	waitingApproval: number,
+	succeeded: number,
+	failed: number,
+	cancelled: number,
+};
+
+/**  看板单 run 投影（执行状态 + 正交审批标记 + 时间戳）。 */
+export type BoardRun = {
+	runId: string,
+	agentId: string,
+	status: BoardRunStatus,
+	waitingApproval: boolean,
+	createdAt: number | null,
+	updatedAt: number | null,
+};
+
+/**  看板单 run 的执行状态（领域 `orchestr::types::RunStatus` 的 IPC 投影，snake_case 线值）。 */
+export type BoardRunStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+
+/**  完整看板快照 DTO（事件流折叠投影，前端可整包替换本地状态）。 */
+export type BoardSnapshot = {
+	boardId: string,
+	/**  单调递增投影序号，前端据此检测缺口/乱序并做重放对账。 */
+	seq: number,
+	runs: BoardRun[],
+	counts: BoardCounts,
+	total: number,
+	allTerminal: boolean,
+};
+
+/**
+ *  `board:status`：多 agent 看板快照事件（M2S9）。
+ * 
+ *  core 总线以 JSON 字符串发布（不反向依赖 orchestr），桥接层反序列化为领域快照再转
+ *  强类型 DTO；一条坏投影不打断主流程，降级为日志（同 audit 桥的失败关闭纪律）。
+ *  `seq` 单调递增，前端据此检测事件缺口/乱序并在重连后用快照命令对账。
+ */
+export type BoardStatusEvent = {
+	snapshot: BoardSnapshot,
 };
 
 export type ChatMessage = {
