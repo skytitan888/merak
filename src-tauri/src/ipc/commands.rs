@@ -19,6 +19,7 @@ use crate::core::audit::{
 use crate::core::checkpoint::{
     CheckpointError, CheckpointRecord as DomainCheckpointRecord, CheckpointStore,
     DirectorySnapshotRecord as DomainDirectorySnapshotRecord, DirectorySnapshotStore,
+    RunCheckpointRecord as DomainRunCheckpointRecord, RunCheckpointStore,
 };
 use crate::core::config::{
     AppConfig as DomainAppConfig, ApprovalMode as DomainApprovalMode, ConfigError, ConfigStore,
@@ -60,7 +61,8 @@ use super::types::{
     McpServerConfig, McpServerInput, McpServerStatus, McpServerView, McpStatusItem, McpTool,
     McpToolCallResult, MessagePage, MessagePageInput, MessageRole, PendingApproval, PolicyDecision,
     PrivacyToggleInput, ProviderInfo, ProviderInput, ProviderKind, ProviderModel, RollbackResult,
-    SecretWrite, SessionArchiveScopeDto, SessionSummary, ThemePreference, TrustedToolGrant,
+    RunCheckpointDetail, RunCheckpointSummary, RunRollbackResult, SecretWrite,
+    SessionArchiveScopeDto, SessionSummary, ThemePreference, TrustedToolGrant,
 };
 
 /// E3S1 阶段未实现命令的统一错误码；实现落地后替换为领域错误。
@@ -957,6 +959,140 @@ pub fn rollback_directory_snapshot(
     })
 }
 
+// ───────────────────────── run 检查点域（M2S11 多 agent 审查/回滚） ─────────────────────────
+
+/// 领域 run 检查点 → 列表 DTO（不含 payload 明细）。
+fn domain_run_checkpoint_to_summary(record: DomainRunCheckpointRecord) -> RunCheckpointSummary {
+    RunCheckpointSummary {
+        id: record.id,
+        run_id: record.run_id,
+        label: record.label,
+        created_at: record.created_at,
+    }
+}
+
+/// 领域 run 检查点 → 详情 DTO（额外回传快照提交 sha）。
+fn domain_run_checkpoint_to_detail(record: DomainRunCheckpointRecord) -> RunCheckpointDetail {
+    RunCheckpointDetail {
+        id: record.id,
+        run_id: record.run_id,
+        label: record.label,
+        created_at: record.created_at,
+        commit: record.payload.commit,
+    }
+}
+
+/// 旁路记录一条 run 检查点审计；审计失败只告警，不回滚已成功的检查点动作
+/// （与隐私开关/热键命令同一旁路策略：可观测性不能让主操作不可用）。
+fn record_run_checkpoint_audit(
+    audit: &State<'_, AuditStore>,
+    action: &str,
+    run_id: &str,
+    checkpoint_id: Option<&str>,
+    result: &str,
+) {
+    let entry = AuditEntry {
+        id: format!("{action}-{}", now_audit_ms()),
+        action: action.to_string(),
+        target: format!("run:{run_id}"),
+        decision: DomainDecision::Allow,
+        result: result.to_string(),
+        // run 不是聊天会话：session_id 留空，run 归属由 target 承载。
+        session_id: None,
+        checkpoint_id: checkpoint_id.map(str::to_string),
+    };
+    if let Err(err) = audit.record(entry) {
+        tracing::warn!(error = %err, action, run_id, "run checkpoint audit failed; action kept");
+    }
+}
+
+/// 动作前为某 run 创建检查点；返回含快照 commit 的详情，供前端发起 diff/回滚。
+#[tauri::command]
+#[specta::specta]
+pub fn create_run_checkpoint(
+    run_id: String,
+    label: String,
+    store: State<'_, RunCheckpointStore>,
+    audit: State<'_, AuditStore>,
+) -> Result<RunCheckpointDetail, AppError> {
+    let record = store
+        .create_run_checkpoint(&run_id, label)
+        .map_err(checkpoint_to_app_error)?;
+    record_run_checkpoint_audit(
+        &audit,
+        "run_checkpoint.create",
+        &run_id,
+        Some(&record.id),
+        "ok",
+    );
+    Ok(domain_run_checkpoint_to_detail(record))
+}
+
+/// 列出某 run 的全部检查点（创建时间升序）。
+#[tauri::command]
+#[specta::specta]
+pub fn list_run_checkpoints(
+    run_id: String,
+    store: State<'_, RunCheckpointStore>,
+) -> Result<Vec<RunCheckpointSummary>, AppError> {
+    let rows = store
+        .list_run_checkpoints(&run_id)
+        .map_err(checkpoint_to_app_error)?;
+    Ok(rows
+        .into_iter()
+        .map(domain_run_checkpoint_to_summary)
+        .collect())
+}
+
+/// 生成某 run 检查点与其当前工作树的 unified diff 文本（空串表示无差异）。
+#[tauri::command]
+#[specta::specta]
+pub fn diff_run_checkpoint(
+    run_id: String,
+    checkpoint_id: String,
+    store: State<'_, RunCheckpointStore>,
+    audit: State<'_, AuditStore>,
+) -> Result<String, AppError> {
+    let diff = store
+        .diff_run_checkpoint(&run_id, &checkpoint_id)
+        .map_err(checkpoint_to_app_error)?;
+    record_run_checkpoint_audit(
+        &audit,
+        "run_checkpoint.diff",
+        &run_id,
+        Some(&checkpoint_id),
+        "ok",
+    );
+    Ok(diff)
+}
+
+/// 回滚指定 run 到其检查点；core 已做 blob 清单字节对拍，只影响该 run worktree，其他 run 不动。
+#[tauri::command]
+#[specta::specta]
+pub fn rollback_run_checkpoint(
+    run_id: String,
+    checkpoint_id: String,
+    store: State<'_, RunCheckpointStore>,
+    audit: State<'_, AuditStore>,
+) -> Result<RunRollbackResult, AppError> {
+    let outcome = store
+        .rollback_run(&run_id, &checkpoint_id)
+        .map_err(checkpoint_to_app_error)?;
+    record_run_checkpoint_audit(
+        &audit,
+        "run_checkpoint.rollback",
+        &run_id,
+        Some(&checkpoint_id),
+        "ok",
+    );
+    Ok(RunRollbackResult {
+        checkpoint_id: outcome.checkpoint_id,
+        run_id: outcome.run_id,
+        tracked_files: outcome.tracked_files as u32,
+        byte_identical: outcome.byte_identical,
+    })
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn send_message(
@@ -1689,6 +1825,10 @@ pub fn register(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
             create_directory_snapshot,
             list_directory_snapshots,
             rollback_directory_snapshot,
+            create_run_checkpoint,
+            list_run_checkpoints,
+            diff_run_checkpoint,
+            rollback_run_checkpoint,
             send_message,
             cancel_stream,
             list_mcp_servers,

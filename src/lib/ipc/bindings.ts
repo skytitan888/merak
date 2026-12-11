@@ -82,6 +82,14 @@ export const commands = {
 	listDirectorySnapshots: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<DirectorySnapshotSummary[]>("list_directory_snapshots", { sessionId }, options),
 	/**  回滚通用目录快照；core 层已逐文件字节对拍，不一致即错误而非假成功。 */
 	rollbackDirectorySnapshot: (sessionId: string, snapshotId: string, options?: InvokeOptions) => __TAURI_INVOKE<DirectoryRollbackResult>("rollback_directory_snapshot", { sessionId, snapshotId }, options),
+	/**  动作前为某 run 创建检查点；返回含快照 commit 的详情，供前端发起 diff/回滚。 */
+	createRunCheckpoint: (runId: string, label: string, options?: InvokeOptions) => __TAURI_INVOKE<RunCheckpointDetail>("create_run_checkpoint", { runId, label }, options),
+	/**  列出某 run 的全部检查点（创建时间升序）。 */
+	listRunCheckpoints: (runId: string, options?: InvokeOptions) => __TAURI_INVOKE<RunCheckpointSummary[]>("list_run_checkpoints", { runId }, options),
+	/**  生成某 run 检查点与其当前工作树的 unified diff 文本（空串表示无差异）。 */
+	diffRunCheckpoint: (runId: string, checkpointId: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("diff_run_checkpoint", { runId, checkpointId }, options),
+	/**  回滚指定 run 到其检查点；core 已做 blob 清单字节对拍，只影响该 run worktree，其他 run 不动。 */
+	rollbackRunCheckpoint: (runId: string, checkpointId: string, options?: InvokeOptions) => __TAURI_INVOKE<RunRollbackResult>("rollback_run_checkpoint", { runId, checkpointId }, options),
 	sendMessage: (sessionId: string, content: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_message", { sessionId, content }, options),
 	cancelStream: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_stream", { sessionId }, options),
 	/**  列出 server 卡片：配置（不含密钥）+ 实时连通状态 + 已连接 server 的工具数。 */
@@ -758,6 +766,32 @@ export type ProviderModel_Serialize = {
 /**  回滚结果：带回滚后字节对拍确认（`byte_identical` 恒为 true 才返回 Ok）。 */
 export type RollbackResult = {
 	checkpointId: string,
+	trackedFiles: number,
+	byteIdentical: boolean,
+};
+
+/**  run 检查点详情：额外回传快照提交 sha（diff/回滚的锚点）。 */
+export type RunCheckpointDetail = {
+	id: string,
+	runId: string,
+	label: string,
+	createdAt: number | null,
+	commit: string,
+};
+
+/**  并行 run 检查点列表项（不含 payload 明细，供看板按 run 分组展示）。 */
+export type RunCheckpointSummary = {
+	id: string,
+	runId: string,
+	label: string,
+	/**  Unix epoch ms（f64，全仓时间戳约定）。 */
+	createdAt: number | null,
+};
+
+/**  run 回滚结果：带 run 归属与字节对拍确认（`byte_identical` 恒 true 才返回 Ok）。 */
+export type RunRollbackResult = {
+	checkpointId: string,
+	runId: string,
 	trackedFiles: number,
 	byteIdentical: boolean,
 };

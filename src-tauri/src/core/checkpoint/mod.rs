@@ -16,10 +16,12 @@
 
 mod error;
 mod fs_snapshot;
+mod run_review;
 mod run_worktree;
 
 pub use error::{CheckpointError, CheckpointResult};
 pub use fs_snapshot::{DirectorySnapshotRecord, DirectorySnapshotStore};
+pub use run_review::{RunCheckpointRecord, RunCheckpointStore, RunRollbackOutcome};
 pub use run_worktree::{RunWorktree, RunWorktreeAllocator};
 
 use std::path::{Path, PathBuf};

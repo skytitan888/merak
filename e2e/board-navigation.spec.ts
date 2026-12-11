@@ -13,9 +13,7 @@ test.describe('多 agent 看板导航', () => {
     await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
 
     // NavRail 的看板入口是指向 #/board 的链接（href 结构化定位，避免折叠态无可访问文本）。
-    const boardEntry = page.locator(
-      'nav[aria-label="Primary navigation"] a[href="#/board"]'
-    );
+    const boardEntry = page.locator('nav[aria-label="Primary navigation"] a[href="#/board"]');
     await boardEntry.click();
     await expect(page).toHaveURL(/#\/board/);
 

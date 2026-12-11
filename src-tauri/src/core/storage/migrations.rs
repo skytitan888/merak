@@ -232,6 +232,30 @@ CREATE TABLE active_agent (
 INSERT INTO active_agent (id, agent_id) VALUES (1, NULL);
 ";
 
+/// schema v10：并行 run 的检查点（M2S11 多 agent diff 审查与独立回滚）。
+///
+/// 与 v1 `checkpoints`（会话级 git worktree 检查点）**分表**，理由：
+/// - 隔离维度不同：本表以 `run_id` 为键（并行编排的 run，见 M2S8 linked worktree），
+///   而 v1 表以 `session_id` 为键且外键挂 `sessions(id)`；run 不是聊天会话、没有
+///   session 行，强复用会破坏外键约束，故本表**不设 sessions 外键**。
+/// - 拓扑不同：run worktree 是同一个 base 仓的 linked working tree（分支 `merak-run-<id>`），
+///   会话 worktree 是各自独立 `git init` 的仓，二者生命周期与回收路径不同。
+/// - 与 v5 `directory_snapshots`（非 git 通用快照）同样按场景分表，避免 god table。
+///
+/// `payload` 与 v1 同构：存快照提交 sha + `git ls-files -s` blob 清单（回滚字节对拍基线），
+/// 清单已按路径排序。run_id 经应用层白名单校验（`[A-Za-z0-9_-]`）防路径穿越，不依赖外键。
+/// 时间列沿用全仓 REAL（Unix epoch 毫秒）约定。
+const SCHEMA_V10: &str = "
+CREATE TABLE run_checkpoints (
+    id          TEXT PRIMARY KEY,
+    run_id      TEXT NOT NULL,
+    label       TEXT NOT NULL,
+    created_at  REAL NOT NULL,
+    payload     TEXT NOT NULL
+);
+CREATE INDEX idx_run_checkpoints_run ON run_checkpoints(run_id, created_at);
+";
+
 /// 构建全量迁移序列。新增 schema 版本时向 Vec 末尾追加 `M::up(...)`，禁止改动既有项。
 #[must_use]
 pub fn migrations() -> Migrations<'static> {
@@ -245,6 +269,7 @@ pub fn migrations() -> Migrations<'static> {
         M::up(SCHEMA_V7),
         M::up(SCHEMA_V8),
         M::up(SCHEMA_V9),
+        M::up(SCHEMA_V10),
     ])
 }
 
@@ -277,6 +302,7 @@ mod tests {
             "mcp_servers",
             "messages",
             "provider_configs",
+            "run_checkpoints",
             "sessions",
             "sessions_fts",
             "timeline_nodes",
@@ -287,11 +313,11 @@ mod tests {
             );
         }
 
-        // 迁移版本停在 9。
+        // 迁移版本停在 10。
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 9);
+        assert_eq!(user_version, 10);
     }
 
     #[test]
@@ -303,6 +329,6 @@ mod tests {
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 9);
+        assert_eq!(user_version, 10);
     }
 }

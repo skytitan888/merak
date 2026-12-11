@@ -106,9 +106,9 @@ mod tests {
             // schema 随迁移演进：v1 四表，v2 增 mcp_servers，v3 增 provider_configs，
             // v4 增 timeline_nodes，v5 增 directory_snapshots，v6 增 local_mcp_grants，
             // v7 增 sessions_fts（FTS5 trigram），v8 增 sessions.archived，
-            // v9 增 external_agents/active_agent，当前最新为 9。
+            // v9 增 external_agents/active_agent，v10 增 run_checkpoints，当前最新为 10。
             let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-            assert_eq!(v, 9, "schema must migrate to the latest version");
+            assert_eq!(v, 10, "schema must migrate to the latest version");
             Ok(())
         })
         .expect("pragma checks");

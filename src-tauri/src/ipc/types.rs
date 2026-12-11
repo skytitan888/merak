@@ -492,6 +492,40 @@ pub struct DirectoryRollbackResult {
     pub byte_identical: bool,
 }
 
+// ───────────────────────── run 检查点域（M2S11 多 agent 审查/回滚） ─────────────────────────
+
+/// 并行 run 检查点列表项（不含 payload 明细，供看板按 run 分组展示）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RunCheckpointSummary {
+    pub id: String,
+    pub run_id: String,
+    pub label: String,
+    /// Unix epoch ms（f64，全仓时间戳约定）。
+    pub created_at: f64,
+}
+
+/// run 检查点详情：额外回传快照提交 sha（diff/回滚的锚点）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RunCheckpointDetail {
+    pub id: String,
+    pub run_id: String,
+    pub label: String,
+    pub created_at: f64,
+    pub commit: String,
+}
+
+/// run 回滚结果：带 run 归属与字节对拍确认（`byte_identical` 恒 true 才返回 Ok）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RunRollbackResult {
+    pub checkpoint_id: String,
+    pub run_id: String,
+    pub tracked_files: u32,
+    pub byte_identical: bool,
+}
+
 // ───────────────────────── vault 域 ─────────────────────────
 
 /// 保险库写入入参（值只进不出现在日志；get_secret 仅在受控命令内调用）。
