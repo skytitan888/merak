@@ -2,6 +2,8 @@
 dist
 node_modules
 target
+# 工具链产物（本地 MCP 依赖、Playwright Edge profile），非项目源码
+.toolchain
 src-tauri/icons
 pnpm-lock.yaml
 Cargo.lock

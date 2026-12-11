@@ -5,6 +5,7 @@
 import type { ReactNode } from 'react';
 
 import { ApprovalCenter } from '../features/mcp/ApprovalCenter';
+import { BoardPanel } from '../features/board/BoardPanel';
 import { McpSettingsView } from '../features/mcp/McpSettingsView';
 import { ProviderSettingsView } from '../features/providers/ProviderSettingsView';
 import { SecuritySettingsView } from '../features/security/SecuritySettingsView';
@@ -24,7 +25,6 @@ import './app.css';
 /** 未交付一级入口的名称 i18n 键（与 NavRail labelKey 同源），用于 ComingSoon 标题。 */
 const COMING_SOON_LABEL_KEYS: Partial<Record<RouteId, MessageKey>> = {
   agents: 'nav.agents',
-  board: 'nav.board',
   knowledge: 'nav.knowledge',
   market: 'nav.market',
   devices: 'nav.devices',
@@ -96,6 +96,13 @@ export function App(): React.JSX.Element {
       break;
     case 'settings':
       routeView = <SettingsRoute sub={route.settingsSub ?? 'providers'} />;
+      break;
+    case 'board':
+      routeView = (
+        <ShellRoute activeNav="board">
+          <BoardPanel />
+        </ShellRoute>
+      );
       break;
     default: {
       // 5 个未交付入口：保留可直达 hash，但渲染 ComingSoon 占位（非死链）。

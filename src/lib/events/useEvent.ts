@@ -16,6 +16,7 @@ import { ipcEvents, isTauriRuntime } from '../ipc';
 import type {
   ApprovalRequestEvent,
   AuditEventEvent,
+  BoardStatusEvent,
   McpStatusEvent,
   StreamChunkEvent,
   StreamDoneEvent,
@@ -27,6 +28,7 @@ import type {
 export interface EventPayloadMap {
   approvalRequestEvent: ApprovalRequestEvent;
   auditEventEvent: AuditEventEvent;
+  boardStatusEvent: BoardStatusEvent;
   mcpStatusEvent: McpStatusEvent;
   streamChunkEvent: StreamChunkEvent;
   streamDoneEvent: StreamDoneEvent;

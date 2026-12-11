@@ -39,6 +39,22 @@ test.describe('axe 无障碍回归', () => {
     );
     expect(blocking, formatViolations(blocking)).toEqual([]);
   });
+
+  test('多 agent 看板无 critical/serious 违规', async ({ page }) => {
+    await page.goto('/#/board');
+    // 空态标题可见即证明 BoardPanel 已挂载（非 ComingSoon 占位）。
+    await expect(page.getByRole('heading', { name: 'Multi-agent board' })).toBeVisible();
+    await expect(page.getByText('No agent run yet')).toBeVisible();
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+
+    const blocking = results.violations.filter(
+      (v) => v.impact === 'critical' || v.impact === 'serious'
+    );
+    expect(blocking, formatViolations(blocking)).toEqual([]);
+  });
 });
 
 function formatViolations(

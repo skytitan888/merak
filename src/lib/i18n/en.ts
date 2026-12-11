@@ -570,6 +570,38 @@ export const en = {
   'security.fieldCheckpoint': 'Checkpoint',
   'security.error.pathRequired': 'The export path cannot be empty',
   'security.error.sessionRequired': 'Select a session first',
+
+  // ── Multi-agent board (M2S10) ─────────────────────────────────────
+  'board.title': 'Multi-agent board',
+  'board.subtitle': 'Live status of parallel agent runs, grouped per run with approval state.',
+  'board.seqLabel': 'Projection #{seq}',
+  'board.reconcile.reconciling': 'Reconciling with the authoritative snapshot…',
+  'board.reconcile.reconciled': 'Snapshot reconciled',
+  'board.reconcile.failed': 'Snapshot out of sync — retry',
+  'board.reconcile.action': 'Re-sync now',
+  'board.empty.title': 'No agent run yet',
+  'board.empty.description':
+    'When a goal fans out into parallel agent runs, each run appears here with its live status, approval requests and outcome.',
+  'board.listAria': 'Agent runs',
+  'board.run.agentLabel': 'Agent',
+  'board.run.runLabel': 'Run',
+  'board.run.updatedAt': 'Updated {time}',
+  'board.run.neverUpdated': 'Not started yet',
+  'board.status.queued': 'Queued',
+  'board.status.running': 'Running',
+  'board.status.succeeded': 'Succeeded',
+  'board.status.failed': 'Failed',
+  'board.status.cancelled': 'Cancelled',
+  'board.approval.waiting': 'Waiting for approval',
+  'board.counts.queued': 'Queued',
+  'board.counts.running': 'Running',
+  'board.counts.waitingApproval': 'Awaiting approval',
+  'board.counts.succeeded': 'Succeeded',
+  'board.counts.failed': 'Failed',
+  'board.counts.cancelled': 'Cancelled',
+  'board.summary.total': '{total} run(s)',
+  'board.summary.allTerminal': 'All runs finished',
+  'board.liveRegion': 'Board status updated',
 } as const;
 
 export type EnMessageKey = keyof typeof en;

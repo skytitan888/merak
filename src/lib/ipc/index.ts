@@ -61,6 +61,11 @@ export type {
   RollbackResult,
   DirectorySnapshotSummary,
   DirectoryRollbackResult,
+  BoardCounts,
+  BoardRun,
+  BoardRunStatus,
+  BoardSnapshot,
+  BoardStatusEvent,
 } from './bindings';
 
 /** 是否运行在 Tauri WebView 内（具备原生 IPC 桥）。 */

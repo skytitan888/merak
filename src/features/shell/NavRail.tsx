@@ -40,7 +40,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { id: 'chat', labelKey: 'nav.chat', icon: ChatIcon, href: HASH_BY_NAV.chat },
   { id: 'agents', labelKey: 'nav.agents', icon: AgentIcon, disabledReason: 'Coming soon' },
-  { id: 'board', labelKey: 'nav.board', icon: BoardIcon, disabledReason: 'Coming soon' },
+  { id: 'board', labelKey: 'nav.board', icon: BoardIcon, href: HASH_BY_NAV.board },
   {
     id: 'knowledge',
     labelKey: 'nav.knowledge',

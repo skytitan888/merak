@@ -12,6 +12,9 @@ export default tseslint.config(
       'dist/**',
       'node_modules/**',
       'target/**',
+      // 工具链产物（本地 MCP server 依赖、Playwright Edge profile/扩展），非项目源码；
+      // 与 check-license-headers 的 EXCLUDE_PARTS 保持同一排除面。
+      '.toolchain/**',
       'src-tauri/**',
       'src-tauri/icons/**',
       // tauri-specta 生成的绑定：内部含 specta 固定输出（type 别名/断言），不手改也不参与 lint。
