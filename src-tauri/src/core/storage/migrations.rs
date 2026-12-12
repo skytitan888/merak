@@ -256,6 +256,42 @@ CREATE TABLE run_checkpoints (
 CREATE INDEX idx_run_checkpoints_run ON run_checkpoints(run_id, created_at);
 ";
 
+/// schema v11：本地知识库文档与分块（M2S19 摄取/分块，RAG epic E4）。
+///
+/// 与既有分表纪律一致，按「文档 1—N 分块」拆两张表而非 god table：
+/// - `rag_documents`：文档元数据 + 全文 + 内容指纹（增量去重依据）+ 冗余分块计数。
+/// - `rag_chunks`：分块正文 + 来源定位 JSON（文件行区间/会话消息，见 `rag::SourceLocator`），
+///   经 `document_id` 外键 `ON DELETE CASCADE` 挂文档，删文档自动清块。
+///
+/// 本版本**不引入 sqlite-vec、不建向量列/虚表**：向量存储是下一 Story（S20）的职责，
+/// 届时向量虚表将复用本表的 `document_id`/`id` 外键，继承同一条级联清理；分块器与嵌入路线
+/// （OQ-M2-2 本地模型 vs BYOK）解耦，因此本迁移零新原生依赖、不 `load_extension`。
+/// - `content_hash` 用标准库 hasher 的 hex（仅同进程增量判定，不承担跨版本一致性契约）。
+/// - `chunk_index` 为应用层从 0 起的块序号，联合索引支撑按文档顺序取回与来源回溯。
+/// - 时间列沿用全仓 REAL（Unix epoch 毫秒）；计数用 INTEGER，过 IPC 时由仓储收窄为 u32。
+const SCHEMA_V11: &str = "
+CREATE TABLE rag_documents (
+    id            TEXT PRIMARY KEY,
+    title         TEXT NOT NULL,
+    content       TEXT NOT NULL,
+    content_hash  TEXT NOT NULL,
+    chunk_count   INTEGER NOT NULL,
+    created_at    REAL NOT NULL,
+    updated_at    REAL NOT NULL
+);
+CREATE INDEX idx_rag_documents_updated ON rag_documents(updated_at DESC, id);
+
+CREATE TABLE rag_chunks (
+    id            TEXT PRIMARY KEY,
+    document_id   TEXT NOT NULL REFERENCES rag_documents(id) ON DELETE CASCADE,
+    chunk_index   INTEGER NOT NULL,
+    content       TEXT NOT NULL,
+    source_json   TEXT NOT NULL,
+    created_at    REAL NOT NULL
+);
+CREATE INDEX idx_rag_chunks_document ON rag_chunks(document_id, chunk_index, id);
+";
+
 /// 构建全量迁移序列。新增 schema 版本时向 Vec 末尾追加 `M::up(...)`，禁止改动既有项。
 #[must_use]
 pub fn migrations() -> Migrations<'static> {
@@ -270,6 +306,7 @@ pub fn migrations() -> Migrations<'static> {
         M::up(SCHEMA_V8),
         M::up(SCHEMA_V9),
         M::up(SCHEMA_V10),
+        M::up(SCHEMA_V11),
     ])
 }
 
@@ -302,6 +339,8 @@ mod tests {
             "mcp_servers",
             "messages",
             "provider_configs",
+            "rag_chunks",
+            "rag_documents",
             "run_checkpoints",
             "sessions",
             "sessions_fts",
@@ -313,11 +352,11 @@ mod tests {
             );
         }
 
-        // 迁移版本停在 10。
+        // 迁移版本停在 11。
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 10);
+        assert_eq!(user_version, 11);
     }
 
     #[test]
@@ -329,6 +368,6 @@ mod tests {
         let user_version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 10);
+        assert_eq!(user_version, 11);
     }
 }

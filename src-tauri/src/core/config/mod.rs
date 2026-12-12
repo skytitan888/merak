@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 /// → v3（M1S31 新增 `data_egress_enabled`/`model_training_enabled` 两个隐私开关，默认关）
 /// → v4（M1S7 新增可自定义全局快捷键 `hotkey`，默认 Ctrl+Shift+M）
 /// → v5（M1S6 新增界面语言 `language`，默认英文 en，zh-CN 预留）。
-/// 注意这是 AppConfig **JSON 文件**的 schema 版本，与 SQLite 的 `user_version`（当前 9）
+/// 注意这是 AppConfig **JSON 文件**的 schema 版本，与 SQLite 的 `user_version`（当前 11）
 /// 是两套独立版本号——本模块不碰数据库迁移。
 pub const CURRENT_SCHEMA_VERSION: u32 = 5;
 

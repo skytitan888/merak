@@ -26,6 +26,7 @@ pub mod mcp;
 pub mod paths;
 pub mod policy;
 pub mod provider;
+pub mod rag;
 pub mod session;
 pub mod storage;
 pub mod timeline;
