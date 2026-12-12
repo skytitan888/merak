@@ -56,7 +56,16 @@ async-trait = "0.1.92"
 # 在生产代码直接使用 tokio，必须是正式依赖；feature 只开实际用到的子集。
 # 版本对齐 tauri/rmcp 传递依赖的 tokio 1.x，避免同图双版本。
 # io-util 为 E4S2 reqwest 流式 body（AsyncReadExt）所需；process 供 MCP stdio 子进程。
-tokio = { version = "1", features = ["macros", "rt", "sync", "time", "process", "io-util"] }
+# M2S14：net 供 CDP 回环 TcpStream 预连接（tokio-tungstenite 在其上做 WS 升级）。
+tokio = { version = "1", features = [
+  "macros",
+  "rt",
+  "sync",
+  "time",
+  "process",
+  "io-util",
+  "net",
+] }
 # E4S2：模型 provider HTTP 客户端。
 # 版本对齐本地缓存/Cargo.lock 里 rmcp 传递引入的 0.13.5，避免联网拉新版本。
 # 0.13 默认 rustls 走 aws-lc-rs（需 cmake/nasm/clang，本机无），改用 rustls-no-provider
@@ -95,6 +104,13 @@ rmcp = { version = "3.10.0", default-features = false, features = [
 # 传输与进程托管复用 mcp/stdio.rs 的 tokio process + 换行成帧，不引第二套 async 运行时
 # （见 ADR-0061 决策③、ADR-0062）。MSRV 1.88 与本仓对齐，许可 Apache-2.0。
 agent-client-protocol = { version = "5.7.0", default-features = false }
+# M2S14：CDP 浏览器自动化的薄 WebSocket 传输（见 ADR-0065 决策④）。刻意只开 handshake：
+# 回环走 ws://127.0.0.1 无 TLS，不启 connect/url/http/native-tls/rustls/data-encoding 重特性；
+# 在预连接的 TcpStream 上 client_async 升级，规避 url/idna 依赖链（与 ADR-0062「借 schema
+# 自管传输」同构，拒绝高层 chromiumoxide）。净新增 7 个 MIT/Apache 纯 Rust crate，链接增量
+# debug 仅 +13KB，不碰 aws-lc-rs/cmake/nasm，不破 30MB 安装预算。tungstenite 显式同版锁齐。
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 # E1S6：结构化日志 facade 与统一错误派生。版本对齐 Cargo.lock 既有传递版本（离线可编译，
 # 本地 registry 缓存已含）。刻意不引 tracing-subscriber/tracing-appender：本机离线拉取有
 # TLS/安全软件风险，改为自研轻量 Subscriber + 按天滚动 writer（见 core/logging.rs 与 ADR-0016）。

@@ -26,6 +26,7 @@ use crate::ipc::ChatRuntime;
 use crate::mcp::{ApprovalRegistry, IpcApprovalPrompter, McpHub, PolicyApprovalGate};
 
 pub mod acp;
+pub mod cdp;
 pub mod core;
 pub mod ipc;
 pub mod mcp;
