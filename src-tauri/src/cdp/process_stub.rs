@@ -13,6 +13,7 @@
 
 use std::time::Duration;
 
+use super::action::BrowserActionChannel;
 use super::error::{CdpError, CdpResult};
 use super::process::BrowserLaunchSpec;
 use super::protocol::TargetInfo;
@@ -95,6 +96,18 @@ impl CdpBrowserHost {
     /// 不可达；签名对齐 Windows 实现（消费 self 与 Windows 版一致）。
     #[allow(clippy::unused_async)]
     pub async fn shutdown(self) -> CdpResult<()> {
+        unreachable!("stub host is never constructed: launch/attach always return NotSupported")
+    }
+}
+
+/// 签名对齐 Windows 宿主的动作通道适配；桩实例不可构造，方法不可达（M2S15）。
+#[async_trait::async_trait]
+impl BrowserActionChannel for CdpBrowserHost {
+    async fn command(
+        &self,
+        _method: &str,
+        _params: Option<serde_json::Value>,
+    ) -> CdpResult<serde_json::Value> {
         unreachable!("stub host is never constructed: launch/attach always return NotSupported")
     }
 }

@@ -45,6 +45,16 @@ pub enum CdpError {
     /// IO 失败（TCP 连接、WebSocket 读写、进程管道等）。
     #[error("CDP IO error on port {port}: {detail}")]
     Io { port: u16, detail: String },
+    /// 定位不到元素（AX 语义零命中或 DOM 兜底 querySelector 未命中）；失败关闭，绝不盲点。
+    #[error("CDP element not found on port {port}: {detail}")]
+    ElementNotFound { port: u16, detail: String },
+    /// 选择器命中多个元素（歧义）；不替用户猜第一个，失败关闭交还决策。
+    #[error("CDP selector matched {count} elements ambiguously on port {port}: {detail}")]
+    AmbiguousMatch {
+        port: u16,
+        count: usize,
+        detail: String,
+    },
 }
 
 /// 稳定错误码，供前端按码分支处理与展示。
@@ -62,6 +72,8 @@ impl CdpError {
             CdpError::TargetNotFound { .. } => "cdp.target_not_found",
             CdpError::NotSupported => "cdp.not_supported",
             CdpError::Io { .. } => "cdp.io_error",
+            CdpError::ElementNotFound { .. } => "cdp.element_not_found",
+            CdpError::AmbiguousMatch { .. } => "cdp.ambiguous_match",
         }
     }
 
@@ -77,6 +89,8 @@ impl CdpError {
             | CdpError::UnmatchedResponse { port, .. }
             | CdpError::Discovery { port, .. }
             | CdpError::TargetNotFound { port, .. }
+            | CdpError::ElementNotFound { port, .. }
+            | CdpError::AmbiguousMatch { port, .. }
             | CdpError::Io { port, .. } => Some(*port),
             CdpError::NotSupported => None,
         }
@@ -92,7 +106,7 @@ mod tests {
 
     #[test]
     fn error_codes_are_stable() {
-        let cases: [(CdpError, &str); 10] = [
+        let cases: [(CdpError, &str); 12] = [
             (
                 CdpError::Launch {
                     port: 9222,
@@ -154,6 +168,21 @@ mod tests {
                     detail: "broken pipe".into(),
                 },
                 "cdp.io_error",
+            ),
+            (
+                CdpError::ElementNotFound {
+                    port: 9222,
+                    detail: "role=button, name=Save".into(),
+                },
+                "cdp.element_not_found",
+            ),
+            (
+                CdpError::AmbiguousMatch {
+                    port: 9222,
+                    count: 3,
+                    detail: "role=button".into(),
+                },
+                "cdp.ambiguous_match",
             ),
         ];
         for (err, code) in cases {

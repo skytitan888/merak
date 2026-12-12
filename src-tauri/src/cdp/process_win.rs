@@ -28,6 +28,7 @@ use tokio_tungstenite::client_async;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::WebSocketStream;
 
+use super::action::BrowserActionChannel;
 use super::discovery::{fetch_browser_version, fetch_targets, page_targets};
 use super::error::{CdpError, CdpResult};
 use super::process::{BrowserLaunchSpec, DISCOVERY_BACKOFF_START_MS, DISCOVERY_TIMEOUT_MS};
@@ -314,6 +315,22 @@ impl CdpBrowserHost {
             let _ = child.wait().await;
         }
         Ok(())
+    }
+}
+
+/// 把真实 WebSocket 宿主适配为 M2S15 动作执行器的命令端口（M2S15）。
+///
+/// 动作执行器（[`super::action::BrowserActionExecutor`]）只依赖 [`BrowserActionChannel`] 抽象，
+/// 这里把每条动作命令经既有的带超时往返（[`CdpBrowserHost::send_command`]）下发到浏览器，
+/// 复用同一套在途表、断连门禁与稳定错误码，不另开 WebSocket 通道。
+#[async_trait::async_trait]
+impl BrowserActionChannel for CdpBrowserHost {
+    async fn command(
+        &self,
+        method: &str,
+        params: Option<serde_json::Value>,
+    ) -> CdpResult<serde_json::Value> {
+        self.send_command(method, params).await
     }
 }
 

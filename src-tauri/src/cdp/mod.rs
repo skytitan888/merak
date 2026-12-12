@@ -16,8 +16,10 @@
 //! （`tokio-tungstenite` 仅 `handshake`，预连接 TcpStream 上 `client_async`），拒绝高层 chromiumoxide；
 //! 元素定位/动作语义留给 M2S15，本层只做进程托管与帧 I/O。
 
+pub mod action;
 pub mod discovery;
 pub mod error;
+pub mod locator;
 pub mod process;
 pub mod protocol;
 pub mod transport;
@@ -32,7 +34,15 @@ mod process_stub;
 #[cfg(not(windows))]
 pub use process_stub::CdpBrowserHost;
 
+pub use action::{
+    run_browser_plan, BrowserAction, BrowserActionChannel, BrowserActionExecutor,
+    BrowserActionObserver, BrowserActionOutcome, NoopBrowserObserver,
+};
 pub use error::{CdpError, CdpResult};
+pub use locator::{
+    locate_in_ax_tree, located_from_dom_backend, parse_ax_tree, AxNode, AxValue, BrowserSelector,
+    LocatedElement,
+};
 pub use process::BrowserLaunchSpec;
 pub use protocol::{BrowserVersion, TargetInfo};
 pub use transport::{CdpSession, ConnectionState};
