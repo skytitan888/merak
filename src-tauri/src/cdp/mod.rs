@@ -17,11 +17,13 @@
 //! 元素定位/动作语义留给 M2S15，本层只做进程托管与帧 I/O。
 
 pub mod action;
+pub mod approval;
 pub mod discovery;
 pub mod error;
 pub mod locator;
 pub mod process;
 pub mod protocol;
+pub mod takeover;
 pub mod transport;
 
 #[cfg(windows)]
@@ -38,6 +40,11 @@ pub use action::{
     run_browser_plan, BrowserAction, BrowserActionChannel, BrowserActionExecutor,
     BrowserActionObserver, BrowserActionOutcome, NoopBrowserObserver,
 };
+pub use approval::{
+    classify_browser_action, evaluate_permission, BrowserApprovalPrompter, BrowserControlGate,
+    BrowserPermissionGate, BrowserPermissionRequest, DenyAllBrowserPrompter,
+    IpcBrowserApprovalPrompter,
+};
 pub use error::{CdpError, CdpResult};
 pub use locator::{
     locate_in_ax_tree, located_from_dom_backend, parse_ax_tree, AxNode, AxValue, BrowserSelector,
@@ -45,4 +52,7 @@ pub use locator::{
 };
 pub use process::BrowserLaunchSpec;
 pub use protocol::{BrowserVersion, TargetInfo};
+pub use takeover::{
+    AllowAllGate, BrowserActionGate, BrowserTakeover, TakeoverError, TakeoverState,
+};
 pub use transport::{CdpSession, ConnectionState};

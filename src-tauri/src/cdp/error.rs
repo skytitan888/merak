@@ -55,6 +55,14 @@ pub enum CdpError {
         count: usize,
         detail: String,
     },
+    /// 浏览器正处于人工接管（M2S16）：agent 动作必须暂停，绝不发出隐藏动作。
+    #[error(
+        "browser on port {port} is under manual human control; agent actions are paused: {detail}"
+    )]
+    TakeoverActive { port: u16, detail: String },
+    /// 浏览器动作被策略/人工审批拒绝（M2S16）：失败关闭，动作绝不执行。
+    #[error("browser action on port {port} denied by policy or human approval: {detail}")]
+    ApprovalDenied { port: u16, detail: String },
 }
 
 /// 稳定错误码，供前端按码分支处理与展示。
@@ -74,6 +82,8 @@ impl CdpError {
             CdpError::Io { .. } => "cdp.io_error",
             CdpError::ElementNotFound { .. } => "cdp.element_not_found",
             CdpError::AmbiguousMatch { .. } => "cdp.ambiguous_match",
+            CdpError::TakeoverActive { .. } => "cdp.takeover_active",
+            CdpError::ApprovalDenied { .. } => "cdp.approval_denied",
         }
     }
 
@@ -91,6 +101,8 @@ impl CdpError {
             | CdpError::TargetNotFound { port, .. }
             | CdpError::ElementNotFound { port, .. }
             | CdpError::AmbiguousMatch { port, .. }
+            | CdpError::TakeoverActive { port, .. }
+            | CdpError::ApprovalDenied { port, .. }
             | CdpError::Io { port, .. } => Some(*port),
             CdpError::NotSupported => None,
         }
@@ -106,7 +118,7 @@ mod tests {
 
     #[test]
     fn error_codes_are_stable() {
-        let cases: [(CdpError, &str); 12] = [
+        let cases: [(CdpError, &str); 14] = [
             (
                 CdpError::Launch {
                     port: 9222,
@@ -183,6 +195,20 @@ mod tests {
                     detail: "role=button".into(),
                 },
                 "cdp.ambiguous_match",
+            ),
+            (
+                CdpError::TakeoverActive {
+                    port: 9222,
+                    detail: "manual control".into(),
+                },
+                "cdp.takeover_active",
+            ),
+            (
+                CdpError::ApprovalDenied {
+                    port: 9222,
+                    detail: "human deny".into(),
+                },
+                "cdp.approval_denied",
             ),
         ];
         for (err, code) in cases {
