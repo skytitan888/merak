@@ -17,6 +17,7 @@ mod chunk;
 mod error;
 mod source;
 mod store;
+mod vector;
 
 pub use chunk::{chunk_document, content_hash, ChunkConfig, DraftChunk, LineSpan};
 pub use error::{RagError, RagResult};
@@ -24,3 +25,4 @@ pub use source::SourceLocator;
 pub use store::{
     IngestOutcome, IngestRequest, RagChunkRecord, RagDocumentRecord, RagStore, SourceResolver,
 };
+pub use vector::{RagVectorStore, VectorNeighbor, EMBEDDING_DIMENSIONS};

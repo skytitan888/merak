@@ -21,6 +21,12 @@ pub enum RagError {
     /// 分块/来源元数据序列化或反序列化失败。
     #[error("rag serialization failure: {0}")]
     Serde(#[from] serde_json::Error),
+    /// 向量扩展（sqlite-vec/vec0）不可用：扩展文件缺失/损坏、加载失败或虚表未就绪。
+    ///
+    /// 失败关闭：向量能力不静默降级，调用方据此提示用户「向量检索暂不可用」，
+    /// 文本/FTS5 检索等不依赖该扩展的能力仍可独立工作。
+    #[error("rag vector extension unavailable: {0}")]
+    Extension(String),
 }
 
 /// RAG 域结果别名。
@@ -35,6 +41,7 @@ impl RagError {
             RagError::NotFound(_) => "rag.not_found",
             RagError::Storage(_) => "rag.storage_error",
             RagError::Serde(_) => "rag.serde_error",
+            RagError::Extension(_) => "rag.extension_unavailable",
         }
     }
 }

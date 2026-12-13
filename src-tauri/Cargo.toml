@@ -49,7 +49,7 @@ specta = { version = "=2.0.0-rc.28", features = ["derive", "function", "serde_js
 specta-typescript = "=0.0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.41.1", features = ["bundled"] }
+rusqlite = { version = "0.41.1", features = ["bundled", "load_extension"] }
 rusqlite_migration = "2.7"
 async-trait = "0.1.92"
 # E5S3：MCP 运行时（select 超时/取消、RwLock 连接表）与 stdio 后端（process::Command）
